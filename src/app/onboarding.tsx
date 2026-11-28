@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { TextInput, View } from 'react-native';
 
 import { Icon } from '../components/Icon';
+import { NumField } from '../components/NumField';
 import { Screen } from '../components/Screen';
 import { Label, Txt } from '../components/Txt';
 import { Bar, Btn, Card, IconBtn, Press, Rise, Row, success } from '../components/ui';
@@ -132,9 +133,12 @@ export default function Onboarding() {
 
         {step === 5 && (
           <>
-            <Stepper label={t('ob.body.weight')} unit={t('common.kg')} value={app.weight} step={0.5} onChange={(v) => set({ weight: v })} n={n} />
-            <Stepper label={t('ob.body.height')} unit={t('common.cm')} value={app.height} step={1} onChange={(v) => set({ height: v })} n={n} />
-            <Stepper label={t('ob.body.goal')} unit={t('common.kg')} value={app.goalWeight} step={0.5} onChange={(v) => set({ goalWeight: v })} n={n} />
+            <Txt size={12} muted>
+              {t('ob.body.tap')}
+            </Txt>
+            <Stepper label={t('ob.body.weight')} unit={t('common.kg')} value={app.weight} step={0.5} min={30} max={300} onChange={(v) => set({ weight: v })} />
+            <Stepper label={t('ob.body.height')} unit={t('common.cm')} value={app.height} step={1} min={120} max={230} onChange={(v) => set({ height: v })} />
+            <Stepper label={t('ob.body.goal')} unit={t('common.kg')} value={app.goalWeight} step={0.5} min={30} max={300} onChange={(v) => set({ goalWeight: v })} />
           </>
         )}
       </Rise>
@@ -169,47 +173,17 @@ function Choice({ on, onPress, title, sub, check }: { on: boolean; onPress: () =
   );
 }
 
-function Stepper({
-  label,
-  unit,
-  value,
-  step,
-  onChange,
-  n,
-}: {
-  label: string;
-  unit: string;
-  value: number;
-  step: number;
-  onChange: (v: number) => void;
-  n: (v: string | number) => string;
-}) {
-  const { c } = useApp();
-  const btn = (delta: number, sign: string) => (
-    <Press onPress={() => onChange(Math.round((value + delta) * 10) / 10)} accessibilityLabel={sign}>
-      <View style={{ width: sc(38), height: sc(38), borderRadius: sc(19), backgroundColor: c.panel2, alignItems: 'center', justifyContent: 'center' }}>
-        <Txt v="num" size={18} align="center">
-          {sign}
-        </Txt>
-      </View>
-    </Press>
-  );
+function Stepper({ label, unit, value, step, min, max, onChange }: { label: string; unit: string; value: number; step: number; min: number; max: number; onChange: (v: number) => void }) {
   return (
     <Card>
       <Row between>
         <View>
           <Label>{label}</Label>
-          <Txt v="num" size={24}>
-            {n(value.toFixed(step < 1 ? 1 : 0))}{' '}
-            <Txt size={11} muted>
-              {unit}
-            </Txt>
+          <Txt size={11} muted>
+            {unit}
           </Txt>
         </View>
-        <Row gap={8}>
-          {btn(-step, '−')}
-          {btn(step, '+')}
-        </Row>
+        <NumField label={label} value={value} step={step} min={min} max={max} onChange={onChange} />
       </Row>
     </Card>
   );

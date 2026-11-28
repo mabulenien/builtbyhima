@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, IconName } from '../components/Icon';
 import { Txt } from '../components/Txt';
-import { Divider, Press, Rise, Row, success } from '../components/ui';
+import { Divider, Press, Rise, Row } from '../components/ui';
 import { goBack } from '../data/nav';
 import { todayWorkout } from '../data/sample';
 import { useApp } from '../state/app';
@@ -14,7 +14,7 @@ import { sc } from '../theme/scale';
 
 // Quick add sheet opened by the lime + button
 export default function QuickAdd() {
-  const { c, t, set, waterMl, showToast } = useApp();
+  const { c, t, coached } = useApp();
   const insets = useSafeAreaInsets();
 
   const go = (path: string) => {
@@ -25,18 +25,9 @@ export default function QuickAdd() {
   const items: { icon: IconName; label: string; onPress: () => void }[] = [
     { icon: 'train', label: t('qa.workout'), onPress: () => go(`/exercise/${todayWorkout.exercises[0].id}`) },
     { icon: 'food', label: t('qa.meal'), onPress: () => go('/(tabs)/food') },
-    {
-      icon: 'drop',
-      label: t('qa.water'),
-      onPress: () => {
-        success();
-        set({ waterMl: Math.min(5000, waterMl + 250) });
-        showToast(t('qa.waterToast'));
-        goBack();
-      },
-    },
+    { icon: 'drop', label: t('qa.water'), onPress: () => go('/water') },
     { icon: 'scale', label: t('qa.weight'), onPress: () => go('/checkin') },
-    { icon: 'coach', label: t('qa.msg'), onPress: () => go('/(tabs)/coach') },
+    { icon: coached ? 'coach' : 'chart', label: t(coached ? 'qa.msg' : 'qa.plans'), onPress: () => go('/(tabs)/coach') },
   ];
 
   return (

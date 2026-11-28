@@ -18,7 +18,7 @@ const REST_INDEX = 3; // sample plan: the 4th day from today is a rest day
 
 // 04 · Train: the week, muscle recovery map and today's workout
 export default function Train() {
-  const { c, t, n, lang } = useApp();
+  const { c, t, n, lang, coached } = useApp();
   const d = useDir();
   const [sel, setSel] = useState(0);
   const orangeDim = c.mode === 'dark' ? '#C9672F' : '#F29A6C';
@@ -111,7 +111,7 @@ export default function Train() {
             </Txt>
           </Row>
           <Txt size={11} muted>
-            {t('train.why')}
+            {t(coached ? 'train.why' : 'train.whySelf')}
           </Txt>
           <View>
             {todayWorkout.exercises.map((ex, i) => (
@@ -137,14 +137,6 @@ export default function Train() {
                       </Txt>
                       <Txt size={11} muted>
                         {n(`${ex.sets} × ${ex.reps.replace(' each', '')}`)}
-                        {lang === 'en' ? (
-                          <>
-                            {' · '}
-                            <Txt size={11} muted arabic>
-                              {ex.ar}
-                            </Txt>
-                          </>
-                        ) : null}
                       </Txt>
                     </View>
                     <View style={{ transform: d.mirror }}>

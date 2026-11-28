@@ -3,7 +3,7 @@
     "name": "BuiltByHima",
     "slug": "builtbyhima",
     "scheme": "builtbyhima",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -15,10 +15,9 @@
     "android": {
       "package": "com.builtbyhima.app",
       "adaptiveIcon": {
-        "backgroundColor": "#0B0C0E",
+        "backgroundColor": "#030A0D",
         "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundImage": "./assets/android-icon-background.png"
       },
       "predictiveBackGestureEnabled": false
     },
@@ -35,8 +34,8 @@
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
-          "imageWidth": 120,
-          "backgroundColor": "#0B0C0E"
+          "imageWidth": 170,
+          "backgroundColor": "#030A0D"
         }
       ]
     ],

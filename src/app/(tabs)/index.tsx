@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import React from 'react';
 import { View } from 'react-native';
+import Svg, { Circle, Polyline } from 'react-native-svg';
 
 import { Icon } from '../../components/Icon';
 import { limeShades, Mannequin } from '../../components/Mannequin';
@@ -8,22 +9,29 @@ import { Screen } from '../../components/Screen';
 import { Label, Txt } from '../../components/Txt';
 import { Avatar, Bar, Btn, Card, IconBtn, Press, Rise, Ring, Row } from '../../components/ui';
 import { longDate } from '../../data/date';
-import { mealPlan, profileSample, quotes, todayWorkout, watch, weights } from '../../data/sample';
+import { mealPlan, profileSample, quotes, selfTips, todayWorkout, watch, weights } from '../../data/sample';
 import { StringKey } from '../../i18n/strings';
-import { useApp } from '../../state/app';
+import { useApp, useDir } from '../../state/app';
 import { sc } from '../../theme/scale';
 
 // 03 · Home dashboard (12 · the same screen in Arabic)
 export default function Home() {
-  const { c, t, n, lang, name, mealsDone, waterMl, workoutDone, set, showToast, checkinDay, lastCheckin } = useApp();
+  const { c, t, n, lang, name, mealsDone, waterMl, waterGoal, workoutDone, showToast, checkinDay, lastCheckin, coached, goalWeight } = useApp();
+  const dir = useDir();
 
   const mealsCount = mealPlan.meals.filter((m) => mealsDone[m.id]).length;
   const mealsTotal = mealPlan.meals.length;
   const waterL = waterMl / 1000;
-  const today = (Number(workoutDone) + mealsCount / mealsTotal + Math.min(1, waterL / 3)) / 3;
-  const quote = quotes[(new Date().getDate() + new Date().getMonth()) % quotes.length];
+  const goalL = waterGoal / 1000;
+  const today = (Number(workoutDone) + mealsCount / mealsTotal + Math.min(1, waterL / goalL)) / 3;
+  // coached clients hear from Hima; people on their own get a neutral tip
+  const pool = coached ? quotes : selfTips;
+  const quote = pool[(new Date().getDate() + new Date().getMonth()) % pool.length];
   const current = lastCheckin?.weight ?? weights[weights.length - 1];
   const lost = weights[0] - current;
+  const toGo = Math.max(0, current - goalWeight);
+  const trend = [...weights.slice(0, -1), current];
+  const goalPct = Math.max(0, Math.min(1, lost / Math.max(0.1, weights[0] - goalWeight)));
 
   return (
     <Screen tabs>
@@ -58,25 +66,20 @@ export default function Home() {
             <View style={{ flex: 1, gap: sc(6) }}>
               <Press onPress={() => router.navigate('/(tabs)/train')}>
                 <View style={{ gap: sc(6) }}>
-                  <Line label={t('home.workout')} value={`${n(Number(workoutDone))} / ${n(1)}`} />
+                  <Line label={t('home.workout')} value={`\u2066${n(Number(workoutDone))} / ${n(1)}\u2069`} />
                   <Bar value={Number(workoutDone)} />
                 </View>
               </Press>
               <Press onPress={() => router.navigate('/(tabs)/food')}>
                 <View style={{ gap: sc(6) }}>
-                  <Line label={t('home.meals')} value={`${n(mealsCount)} / ${n(mealsTotal)}`} />
+                  <Line label={t('home.meals')} value={`\u2066${n(mealsCount)} / ${n(mealsTotal)}\u2069`} />
                   <Bar value={mealsCount / mealsTotal} />
                 </View>
               </Press>
-              <Press
-                onPress={() => {
-                  set({ waterMl: Math.min(5000, waterMl + 250) });
-                }}
-                accessibilityLabel={t('home.waterTap')}
-              >
+              <Press onPress={() => router.push('/water')} accessibilityLabel={t('home.waterTap')}>
                 <View style={{ gap: sc(6) }}>
-                  <Line label={t('home.water')} value={`${n(waterL.toFixed(1))} / ${n(3)} ${t('home.l')}`} plus />
-                  <Bar value={waterL / 3} color={c.blue} />
+                  <Line label={t('home.water')} value={`\u2066${n(waterL.toFixed(1))} / ${n(goalL % 1 ? goalL.toFixed(1) : goalL)}\u2069 ${t('home.l')}`} plus />
+                  <Bar value={waterL / goalL} color={c.blue} />
                 </View>
               </Press>
             </View>
@@ -86,7 +89,7 @@ export default function Home() {
 
       <Rise i={2}>
         <Card highlight>
-          <Label lime>{t('home.himaSays')}</Label>
+          <Label lime>{t(coached ? 'home.himaSays' : 'home.focus')}</Label>
           <Txt w={700} size={13} style={{ marginTop: sc(4), lineHeight: sc(18) }}>
             “{quote[lang]}”
           </Txt>
@@ -97,7 +100,7 @@ export default function Home() {
         <Card>
           <Row>
             <View style={{ flex: 1 }}>
-              <Label>{t('home.plan')}</Label>
+              <Label>{t(coached ? 'home.plan' : 'home.planSelf')}</Label>
               <Txt v="display" size={19} style={{ marginVertical: sc(3) }}>
                 {todayWorkout[lang]}
               </Txt>
@@ -118,6 +121,36 @@ export default function Home() {
       </Rise>
 
       <Rise i={4}>
+        <Card onPress={() => router.navigate('/(tabs)/progress')}>
+          <Row between>
+            <Label>{t('home.progress')}</Label>
+            <Row gap={3}>
+              <Txt size={11} w={700} lime>
+                {t('home.seeAll')}
+              </Txt>
+              <View style={{ transform: dir.mirror }}>
+                <Icon name="chev" size={sc(12)} color={c.limeText} />
+              </View>
+            </Row>
+          </Row>
+          <Row gap={12} style={{ marginTop: sc(8) }}>
+            <View style={{ flex: 1 }}>
+              <Txt v="num" size={24} lime>
+                {t('home.lost', { n: lost.toFixed(1) })}
+              </Txt>
+              <Txt size={11} muted>
+                {t('home.toGo', { n: toGo.toFixed(1) })}
+              </Txt>
+            </View>
+            <MiniChart data={trend} color={c.lime} />
+          </Row>
+          <View style={{ marginTop: sc(10) }}>
+            <Bar value={goalPct} />
+          </View>
+        </Card>
+      </Rise>
+
+      <Rise i={5}>
         <Row gap={8} align="stretch">
           <Card pad={10} style={{ flex: 1 }}>
             <Row gap={4}>
@@ -128,18 +161,6 @@ export default function Home() {
             </Row>
             <Txt size={11} muted>
               {t('home.streak')}
-            </Txt>
-          </Card>
-          <Card pad={10} style={{ flex: 1 }} onPress={() => router.navigate('/(tabs)/progress')}>
-            <Txt v="num" size={20} lime>
-              {n(`-${lost.toFixed(1)}`)}
-              <Txt size={12} lime>
-                {' '}
-                {t('common.kg')}
-              </Txt>
-            </Txt>
-            <Txt size={11} muted>
-              {t('home.since')}
             </Txt>
           </Card>
           <Card pad={10} style={{ flex: 1 }} onPress={() => router.push('/checkin')}>
@@ -153,7 +174,7 @@ export default function Home() {
         </Row>
       </Rise>
 
-      <Rise i={5}>
+      <Rise i={6}>
         <Card pad={11}>
           <Row between>
             <Stat icon="steps" color={c.limeText} text={n(watch.steps.toLocaleString('en-US'))} />
@@ -169,6 +190,22 @@ export default function Home() {
         </Card>
       </Rise>
     </Screen>
+  );
+}
+
+/** Small weight trend line for the Home progress card. */
+function MiniChart({ data, color }: { data: number[]; color: string }) {
+  const w = sc(112);
+  const h = sc(44);
+  const min = Math.min(...data);
+  const max = Math.max(...data);
+  const pts = data.map((v, i) => [4 + (i * (w - 8)) / (data.length - 1), 4 + ((max - v) / Math.max(0.1, max - min)) * (h - 8)]);
+  const last = pts[pts.length - 1];
+  return (
+    <Svg width={w} height={h}>
+      <Polyline points={pts.map((p) => p.join(',')).join(' ')} fill="none" stroke={color} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+      <Circle cx={last[0]} cy={last[1]} r={4} fill={color} />
+    </Svg>
   );
 }
 

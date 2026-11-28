@@ -6,6 +6,7 @@ import Svg, { Rect } from 'react-native-svg';
 
 import { Icon } from '../../components/Icon';
 import { TAB_SPACE } from '../../components/Screen';
+import { Plans } from '../../components/Plans';
 import { Label, Txt } from '../../components/Txt';
 import { Avatar, Btn, Card, Pill, Press, Row, thud } from '../../components/ui';
 import { ChatMessage, useApp, useDir } from '../../state/app';
@@ -13,8 +14,14 @@ import { sc } from '../../theme/scale';
 
 const WAVE = [6, 14, 8, 20, 12, 6, 16, 10, 18, 8, 14, 6, 12, 20, 8, 14, 6, 10];
 
+// The 4th tab: coach chat for Hima's clients, Plans for people training on their own
+export default function CoachTab() {
+  const { coached } = useApp();
+  return coached ? <Coach /> : <Plans />;
+}
+
 // 09 · Coach chat: messages, voice notes and plan cards from Hima
-export default function Coach() {
+function Coach() {
   const { c, t, n, messages, set, showToast, rtl } = useApp();
   const d = useDir();
   const insets = useSafeAreaInsets();

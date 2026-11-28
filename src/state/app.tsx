@@ -3,7 +3,7 @@ import { getLocales } from 'expo-localization';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { I18nManager, useColorScheme } from 'react-native';
 
-import { Lang, StringKey, toArabicDigits, translate } from '../i18n/strings';
+import { Lang, StringKey, translate } from '../i18n/strings';
 import { dark, light, Palette } from '../theme/tokens';
 
 export type ThemePref = 'dark' | 'light' | 'auto';
@@ -32,12 +32,19 @@ type Persisted = {
   lang: Lang;
   reminders: { meals: boolean; workout: boolean; water: boolean; rest: boolean };
   mealsDone: Record<string, boolean>;
-  waterMl: number;
+  /** today's water entries, newest last */
+  waterLog: WaterEntry[];
+  /** daily water goal in ml */
+  waterGoal: number;
+  /** self-coached users: the program they are running */
+  program: string;
   workoutDone: boolean;
   ramadan: boolean;
   messages: ChatMessage[];
   lastCheckin?: { weight: number; bf: number };
 };
+
+export type WaterEntry = { id: string; ml: number; at: string };
 
 const defaultMessages: ChatMessage[] = [
   { id: 'm1', from: 'me', textKey: 'coach.m1' },
@@ -68,7 +75,14 @@ const defaults: Persisted = {
   lang: deviceLang(),
   reminders: { meals: true, workout: true, water: true, rest: false },
   mealsDone: { b: true, l: true, s: true },
-  waterMl: 2100,
+  waterLog: [
+    { id: 'w1', ml: 500, at: '' },
+    { id: 'w2', ml: 500, at: '' },
+    { id: 'w3', ml: 350, at: '' },
+    { id: 'w4', ml: 750, at: '' },
+  ],
+  waterGoal: 3000,
+  program: 'p1',
   workoutDone: false,
   ramadan: false,
   messages: defaultMessages,
@@ -80,9 +94,11 @@ const KEY = 'bbh:v1';
 const nativeRTL: boolean = I18nManager.getConstants?.().isRTL ?? I18nManager.isRTL ?? false;
 
 type Ctx = Persisted & {
+  /** total water logged today, in ml */
+  waterMl: number;
   hydrated: boolean;
   t: (key: StringKey, vars?: Record<string, string | number>) => string;
-  /** Format a number/string for the current language (Arabic digits in Arabic). */
+  /** Format a number for display (always 123 digits). */
   n: (v: string | number) => string;
   c: Palette;
   isDark: boolean;
@@ -136,11 +152,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ...state,
       hydrated,
       t: (key, vars) => translate(state.lang, key, vars),
+      waterMl: state.waterLog.reduce((sum, e) => sum + e.ml, 0),
       n: (v) => {
-        if (state.lang !== 'ar') return String(v);
-        const s = toArabicDigits(String(v));
-        // keep a leading minus on the left of the number in right-to-left text
-        return s.startsWith('-') ? `\u200E${s}` : s;
+        // numbers are always 123; in Arabic keep a leading minus on the left of the number
+        const s = String(v);
+        return state.lang === 'ar' && s.startsWith('-') ? `\u200E${s}` : s;
       },
       c: isDark ? dark : light,
       isDark,

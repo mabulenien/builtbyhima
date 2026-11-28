@@ -9,7 +9,7 @@ const daysAr = ['السبت', 'الحد', 'الاتنين', 'التلات', 'ا�
 /** Day index with Saturday = 0 (the Egyptian week). */
 export const weekIndex = (d: Date) => (d.getDay() + 1) % 7;
 
-/** "Saturday, 28 Nov" / "السبت، ٢٨ نوفمبر" */
+/** "Saturday, 28 Nov" / "السبت، 28 نوفمبر" */
 export function longDate(d: Date, lang: Lang) {
   if (lang === 'ar') return `${daysAr[weekIndex(d)]}، ${toArabicDigits(String(d.getDate()))} ${monthsAr[d.getMonth()]}`;
   return `${daysEn[weekIndex(d)]}, ${d.getDate()} ${monthsEn[d.getMonth()]}`;

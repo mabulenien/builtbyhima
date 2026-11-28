@@ -196,14 +196,9 @@ export default function ExerciseScreen() {
       </Rise>
 
       <Rise key={`title-${ex.id}`} i={1} style={{ gap: sc(8) }}>
-        <View>
-          <Txt v="display" size={22}>
-            {lang === 'ar' ? ex.ar : ex.en}
-          </Txt>
-          <Txt size={13} muted arabic={lang === 'en'} latin={lang === 'ar'}>
-            {lang === 'ar' ? ex.en : ex.ar}
-          </Txt>
-        </View>
+        <Txt v="display" size={22}>
+          {lang === 'ar' ? ex.ar : ex.en}
+        </Txt>
         <Row gap={6}>
           <Pill lime>
             {muscleName[ex.primary][lang]} · {t('ex.primary')}

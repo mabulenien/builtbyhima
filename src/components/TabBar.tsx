@@ -21,7 +21,7 @@ const TABS: Record<string, { icon: IconName; label: StringKey }> = {
 
 /** iOS 26 style floating glass capsule with 4 tabs and a round lime + button. */
 export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
-  const { c, t } = useApp();
+  const { c, t, coached } = useApp();
   const d = useDir();
   const insets = useSafeAreaInsets();
   const h = sc(62);
@@ -57,7 +57,8 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
           style={{ flex: 1, flexDirection: d.row, padding: 4, backgroundColor: c.glass }}
         >
           {state.routes.map((route, index) => {
-            const meta = TABS[route.name];
+            // self-coached users get Plans in place of the Coach chat
+            const meta = route.name === 'coach' && !coached ? { icon: 'chart' as IconName, label: 'tab.plans' as StringKey } : TABS[route.name];
             if (!meta) return null;
             const currentName = state.routes[state.index].name;
             // Progress opens from Home, so Home stays lit there

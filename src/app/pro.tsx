@@ -96,7 +96,7 @@ export default function Pro() {
       </Row>
 
       <Rise i={0} style={{ alignItems: 'center', gap: sc(6), marginTop: sc(2) }}>
-        <Logo size={52} />
+        <Logo kind="mark" height={30} />
         <Txt v="display" latin size={30} align="center">
           BBH{' '}
           <Txt v="display" latin size={30} lime>

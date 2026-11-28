@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { View } from 'react-native';
 
 import { Icon } from '../components/Icon';
-import { Mannequin } from '../components/Mannequin';
+import { Figure, FIGURE_BG } from '../components/Figure';
+import { NumField } from '../components/NumField';
 import { Screen } from '../components/Screen';
 import { Label, Txt } from '../components/Txt';
 import { Btn, Card, Divider, IconBtn, Pill, Press, Rise, Row, success } from '../components/ui';
@@ -16,11 +17,9 @@ import { sc } from '../theme/scale';
 // 07 · Weekly check-in: weight, measurements, Navy body fat, 3 photos, week ratings
 export default function CheckIn() {
   const app = useApp();
-  const { c, t, n, set, showToast, sex, height, checkinDay } = app;
+  const { c, t, n, set, showToast, sex, height, checkinDay, coached } = app;
   const prevWeight = weights[weights.length - 2];
-  const [weightText, setWeightText] = useState((app.lastCheckin?.weight ?? app.weight).toFixed(1));
-  const weight = Math.min(300, Math.max(20, parseFloat(weightText.replace(',', '.')) || 0));
-  const setWeight = (v: number) => setWeightText(v.toFixed(1));
+  const [weight, setWeight] = useState(app.lastCheckin?.weight ?? app.weight);
   const [waist, setWaist] = useState(84);
   const [neck, setNeck] = useState(38);
   const [hips, setHips] = useState(98);
@@ -34,12 +33,20 @@ export default function CheckIn() {
 
   const send = () => {
     success();
-    set({
-      weight,
-      lastCheckin: { weight, bf },
-      messages: [...app.messages, { id: `ci${Date.now()}`, from: 'me', text: t('ci.chat', { w: weight.toFixed(1), bf: bf.toFixed(1) }) }],
-    });
-    showToast(t('ci.sent'));
+    if (coached) {
+      // Hima's clients: the check-in goes to him in the chat
+      set({
+        weight,
+        lastCheckin: { weight, bf },
+        messages: [...app.messages, { id: `ci${Date.now()}`, from: 'me', text: t('ci.chat', { w: weight.toFixed(1), bf: bf.toFixed(1) }) }],
+      });
+      showToast(t('ci.sent'));
+    } else {
+      // on their own: it is saved privately and the app gives the feedback
+      set({ weight, lastCheckin: { weight, bf } });
+      const diff = Math.abs(dw).toFixed(1);
+      showToast(t(Math.abs(dw) < 0.05 ? 'ci.fbSame' : dw < 0 ? 'ci.fbDown' : 'ci.fbUp', { n: diff }));
+    }
     goBack();
   };
 
@@ -56,39 +63,44 @@ export default function CheckIn() {
       >
         <View
           style={{
-            height: sc(96),
+            height: sc(124),
             borderRadius: sc(14),
-            backgroundColor: on ? c.panel2 : 'transparent',
-            borderWidth: on ? 1 : 1.5,
-            borderStyle: on ? 'solid' : 'dashed',
+            backgroundColor: FIGURE_BG,
+            borderWidth: on ? 1.5 : 1,
             borderColor: on ? c.limeText : c.line,
             alignItems: 'center',
-            justifyContent: 'center',
+            paddingTop: sc(6),
             overflow: 'hidden',
           }}
         >
-          {on ? (
-            <>
-              <Mannequin height={sc(84)} opacity={0.85} scaleX={key === 'side' ? 0.55 : 1} />
-              <Pill lime icon="check" style={{ position: 'absolute', left: sc(5), bottom: sc(5) }}>
-                {t(label)}
-              </Pill>
-            </>
-          ) : (
-            <>
-              <Icon name="cam" size={sc(22)} color={c.muted} />
-              <Txt size={11} muted align="center">
+          {/* each tile shows how to stand for that photo */}
+          <Figure view={key} height={sc(88)} opacity={on ? 1 : 0.45} />
+          <View style={{ position: 'absolute', left: sc(5), right: sc(5), bottom: sc(5), flexDirection: 'row', justifyContent: 'center' }}>
+            {/* fixed colours: the tile is always dark, in both themes */}
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: sc(4),
+                paddingHorizontal: sc(8),
+                paddingVertical: sc(3),
+                borderRadius: 99,
+                backgroundColor: on ? '#D4FF3F' : 'rgba(255,255,255,0.14)',
+              }}
+            >
+              <Icon name={on ? 'check' : 'cam'} size={sc(10)} color={on ? '#030A0D' : '#F4F1EA'} />
+              <Txt size={10} w={700} color={on ? '#030A0D' : '#F4F1EA'}>
                 {t(label)}
               </Txt>
-            </>
-          )}
+            </View>
+          </View>
         </View>
       </Press>
     );
   };
 
   return (
-    <Screen footer={<Btn title={t('ci.send')} onPress={send} />}>
+    <Screen footer={<Btn title={t(coached ? 'ci.send' : 'ci.save')} onPress={send} />}>
       <Row between>
         <IconBtn name="back" mirror onPress={goBack} label={t('common.back')} />
         <Txt v="display" size={17}>
@@ -104,26 +116,13 @@ export default function CheckIn() {
           <Card pad={10} style={{ flex: 1 }}>
             <Row between gap={4}>
               <Label>{t('ci.weight')}</Label>
-              <Row gap={4}>
-                <Mini sign="−" onPress={() => setWeight(Math.round((weight - 0.1) * 10) / 10)} />
-                <Mini sign="+" onPress={() => setWeight(Math.round((weight + 0.1) * 10) / 10)} />
-              </Row>
-            </Row>
-            <Row gap={4} align="baseline">
-              <TextInput
-                value={weightText}
-                onChangeText={setWeightText}
-                onBlur={() => setWeight(weight)}
-                keyboardType="decimal-pad"
-                selectTextOnFocus
-                maxLength={5}
-                accessibilityLabel={t('ci.weight')}
-                style={{ fontFamily: 'Oswald_600SemiBold', fontSize: sc(22), color: c.fg, minWidth: sc(58), padding: 0, borderBottomWidth: 1, borderBottomColor: c.line }}
-              />
               <Txt size={11} muted>
                 {t('common.kg')}
               </Txt>
             </Row>
+            <View style={{ marginVertical: sc(6), alignItems: 'flex-start' }}>
+              <NumField label={t('ci.weight')} value={weight} step={0.1} min={30} max={300} size={22} noButtons onChange={setWeight} />
+            </View>
             <Txt size={11} lime={dw <= 0} color={dw > 0 ? c.orange : undefined}>
               {arrow(dw)} {t('ci.thisWeek', { n: Math.abs(dw).toFixed(1) })}
             </Txt>
@@ -164,6 +163,9 @@ export default function CheckIn() {
 
       <Rise i={2} style={{ gap: sc(8) }}>
         <Label>{t('ci.photos')}</Label>
+        <Txt size={11} muted>
+          {t('ci.photoHint')}
+        </Txt>
         <Row gap={8}>
           {photoTile('front', 'ci.front')}
           {photoTile('side', 'ci.side')}
@@ -192,33 +194,14 @@ export default function CheckIn() {
   );
 }
 
-function Mini({ sign, onPress }: { sign: string; onPress: () => void }) {
-  const { c } = useApp();
-  return (
-    <Press onPress={onPress} accessibilityLabel={sign}>
-      <View style={{ width: sc(30), height: sc(30), borderRadius: sc(15), backgroundColor: c.panel2, alignItems: 'center', justifyContent: 'center' }}>
-        <Txt v="num" latin size={14} align="center">
-          {sign}
-        </Txt>
-      </View>
-    </Press>
-  );
-}
-
 function Measure({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
-  const { n, t } = useApp();
+  const { t } = useApp();
   return (
     <Row between style={{ paddingVertical: sc(6) }}>
       <Txt size={13} muted>
-        {label}
+        {label} · {t('common.cm')}
       </Txt>
-      <Row gap={8}>
-        <Mini sign="−" onPress={() => onChange(value - 0.5)} />
-        <Txt v="num" size={14} align="center" style={{ minWidth: sc(58) }}>
-          {n(value % 1 ? value.toFixed(1) : value)} {t('common.cm')}
-        </Txt>
-        <Mini sign="+" onPress={() => onChange(value + 0.5)} />
-      </Row>
+      <NumField label={label} value={value} step={0.5} min={20} max={200} size={15} onChange={onChange} />
     </Row>
   );
 }

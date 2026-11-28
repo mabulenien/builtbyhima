@@ -53,7 +53,7 @@ export const todayWorkout = {
       en: 'Walking lunges',
       ar: 'لانجز',
       sets: 3,
-      reps: '12 each',
+      reps: '12',
       primary: 'quads',
       secondary: 'glutes',
       last: [
@@ -125,11 +125,11 @@ export const mealPlan = {
   carbs: 220,
   fat: 65,
   meals: [
-    { id: 'b', time: '8:30', en: 'Breakfast · Ful & eggs', ar: 'فطار · فول وبيض', kcal: 520, protein: 34, carbs: 52, fat: 18, itemsEn: '200 g ful · 2 eggs · 1 baladi bread', itemsAr: '٢٠٠ جم فول · ٢ بيضة · رغيف بلدي' },
-    { id: 'l', time: '1:30', en: 'Lunch · Grilled chicken, rice', ar: 'غدا · فراخ مشوية ورز', kcal: 640, protein: 48, carbs: 70, fat: 14, itemsEn: '180 g chicken breast · 150 g rice · salad', itemsAr: '١٨٠ جم صدور فراخ · ١٥٠ جم رز · سلطة' },
-    { id: 's', time: '4:30', en: 'Snack · Greek yogurt, oats', ar: 'سناك · زبادي يوناني وشوفان', kcal: 310, protein: 24, carbs: 38, fat: 6, itemsEn: '200 g Greek yogurt · 40 g oats · 1 banana', itemsAr: '٢٠٠ جم زبادي يوناني · ٤٠ جم شوفان · موزة' },
+    { id: 'b', time: '8:30', en: 'Breakfast · Ful & eggs', ar: 'فطار · فول وبيض', kcal: 520, protein: 34, carbs: 52, fat: 18, itemsEn: '200 g ful · 2 eggs · 1 baladi bread', itemsAr: '200 جم فول · 2 بيضة · رغيف بلدي' },
+    { id: 'l', time: '1:30', en: 'Lunch · Grilled chicken, rice', ar: 'غدا · فراخ مشوية ورز', kcal: 640, protein: 48, carbs: 70, fat: 14, itemsEn: '180 g chicken breast · 150 g rice · salad', itemsAr: '180 جم صدور فراخ · 150 جم رز · سلطة' },
+    { id: 's', time: '4:30', en: 'Snack · Greek yogurt, oats', ar: 'سناك · زبادي يوناني وشوفان', kcal: 310, protein: 24, carbs: 38, fat: 6, itemsEn: '200 g Greek yogurt · 40 g oats · 1 banana', itemsAr: '200 جم زبادي يوناني · 40 جم شوفان · موزة' },
     { id: 'd', time: '8:00', en: 'Dinner · Tuna salad', ar: 'عشا · سلطة تونة', kcal: 420, protein: 40, carbs: 18, fat: 16, itemsEn: '1 can tuna · big salad · 1 tbsp olive oil', itemsAr: 'علبة تونة · سلطة كبيرة · معلقة زيت زيتون' },
-    { id: 'n', time: '10:30', en: 'Before bed · Cottage cheese', ar: 'قبل النوم · جبنة قريش', kcal: 180, protein: 22, carbs: 8, fat: 5, itemsEn: '200 g cottage cheese · cucumber', itemsAr: '٢٠٠ جم جبنة قريش · خيار' },
+    { id: 'n', time: '10:30', en: 'Before bed · Cottage cheese', ar: 'قبل النوم · جبنة قريش', kcal: 180, protein: 22, carbs: 8, fat: 5, itemsEn: '200 g cottage cheese · cucumber', itemsAr: '200 جم جبنة قريش · خيار' },
   ] as Meal[],
 };
 
@@ -147,7 +147,15 @@ export const quotes: { en: string; ar: string }[] = [
   { en: 'You showed up yesterday. Do it again today.', ar: 'جيت امبارح. اعملها تاني النهارده.' },
 ];
 
-export const watch = { steps: 8412, bpm: 62, sleep: '7h 10m', sleepAr: '٧س ١٠د' };
+/** Tips for people training on their own (no coach voice). */
+export const selfTips: { en: string; ar: string }[] = [
+  { en: 'Add a little weight or one more rep than last time. That is the whole game.', ar: 'زوّد وزن بسيط أو عدّة واحدة عن آخر مرة. هي دي اللعبة كلها.' },
+  { en: 'Protein at every meal. Your muscles are built in the kitchen too.', ar: 'بروتين في كل وجبة. العضل بيتبني في المطبخ كمان.' },
+  { en: 'Missed a day? Do not chase it. Just show up for the next one.', ar: 'فوّتّ يوم؟ ما تجريش وراه. المهم تيجي اللي بعده.' },
+  { en: 'Sleep is training. Seven hours or more tonight.', ar: 'النوم تمرين. 7 ساعات أو أكتر الليلة.' },
+];
+
+export const watch = { steps: 8412, bpm: 62, sleep: '7h 10m', sleepAr: '7 س 10 د' };
 
 export const profileSample = {
   week: 4,
