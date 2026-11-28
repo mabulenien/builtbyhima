@@ -2,13 +2,14 @@ import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 
+import { Cardio } from '../../components/Cardio';
 import { Icon } from '../../components/Icon';
-import { Mannequin } from '../../components/Mannequin';
+import { BODY_BG, Mannequin } from '../../components/Mannequin';
 import { Screen } from '../../components/Screen';
 import { Label, Txt } from '../../components/Txt';
 import { Card, Divider, Pill, Press, Rise, Row } from '../../components/ui';
 import { nextDays, weekIndex } from '../../data/date';
-import { todayWorkout } from '../../data/sample';
+import { todayWorkout, type Exercise } from '../../data/sample';
 import { StringKey } from '../../i18n/strings';
 import { useApp, useDir } from '../../state/app';
 import { sc } from '../../theme/scale';
@@ -83,7 +84,8 @@ export default function Train() {
             </View>
             <Mannequin
               height={sc(121)}
-              colors={{ quads: c.lime, glutes: c.lime, calves: c.lime, chest: c.orange, arms: orangeDim, delts: orangeDim }}
+              view="front"
+              colors={{ quads: c.lime, calves: c.lime, abs: c.lime, chest: c.orange, arms: orangeDim, delts: orangeDim }}
             />
           </Row>
         </Card>
@@ -113,39 +115,17 @@ export default function Train() {
           <Txt size={11} muted>
             {t(coached ? 'train.why' : 'train.whySelf')}
           </Txt>
-          <View>
-            {todayWorkout.exercises.map((ex, i) => (
-              <View key={ex.id}>
-                {i > 0 ? <Divider /> : null}
-                <Press onPress={() => router.push(`/exercise/${ex.id}`)}>
-                  <Row style={{ paddingVertical: sc(9) }}>
-                    <View
-                      style={{
-                        width: sc(42),
-                        height: sc(42),
-                        borderRadius: sc(14),
-                        backgroundColor: c.panel2,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      <Mannequin height={sc(34)} colors={{ [ex.primary]: c.lime }} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Txt w={700} size={13}>
-                        {lang === 'ar' ? ex.ar : ex.en}
-                      </Txt>
-                      <Txt size={11} muted>
-                        {n(`${ex.sets} × ${ex.reps.replace(' each', '')}`)}
-                      </Txt>
-                    </View>
-                    <View style={{ transform: d.mirror }}>
-                      <Icon name="chev" size={sc(14)} color={c.muted} />
-                    </View>
-                  </Row>
-                </Press>
-              </View>
-            ))}
+          <Label style={{ marginTop: sc(8) }}>{t('train.strength')}</Label>
+          <ExList list={todayWorkout.exercises} />
+          <Row between style={{ marginTop: sc(10) }}>
+            <Label>{t('train.abs')}</Label>
+            <Txt size={11} muted>
+              {t('train.absD')}
+            </Txt>
+          </Row>
+          <ExList list={todayWorkout.abs} />
+          <View style={{ marginTop: sc(10) }}>
+            <Cardio planned={todayWorkout.cardio.minutes} />
           </View>
         </Rise>
       )}
@@ -159,5 +139,37 @@ function Legend({ color, text }: { color: string; text: string }) {
       <View style={{ width: sc(9), height: sc(9), borderRadius: 3, backgroundColor: color }} />
       <Txt size={11}>{text}</Txt>
     </Row>
+  );
+}
+
+function ExList({ list }: { list: Exercise[] }) {
+  const { c, n, lang } = useApp();
+  const d = useDir();
+  return (
+    <View>
+      {list.map((ex, i) => (
+        <View key={ex.id}>
+          {i > 0 ? <Divider /> : null}
+          <Press onPress={() => router.push(`/exercise/${ex.id}`)}>
+            <Row style={{ paddingVertical: sc(9) }}>
+              <View style={{ width: sc(42), height: sc(46), borderRadius: sc(14), backgroundColor: c.mode === 'light' ? BODY_BG : c.panel2, alignItems: 'center', justifyContent: 'center' }}>
+                <Mannequin bare height={sc(40)} colors={{ [ex.primary]: c.lime }} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Txt w={700} size={13}>
+                  {lang === 'ar' ? ex.ar : ex.en}
+                </Txt>
+                <Txt size={11} muted>
+                  {n(`${ex.sets} × ${ex.reps.replace(' each', '')}`)}
+                </Txt>
+              </View>
+              <View style={{ transform: d.mirror }}>
+                <Icon name="chev" size={sc(14)} color={c.muted} />
+              </View>
+            </Row>
+          </Press>
+        </View>
+      ))}
+    </View>
   );
 }

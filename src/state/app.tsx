@@ -39,11 +39,16 @@ type Persisted = {
   /** self-coached users: the program they are running */
   program: string;
   workoutDone: boolean;
+  /** cardio: the machine the user picked, minutes done and whether today's is logged */
+  cardioMachine: CardioMachine;
+  cardioMin?: number;
+  cardioDone: boolean;
   ramadan: boolean;
   messages: ChatMessage[];
   lastCheckin?: { weight: number; bf: number };
 };
 
+export type CardioMachine = 'treadmill' | 'stair' | 'elliptical' | 'bike';
 export type WaterEntry = { id: string; ml: number; at: string };
 
 const defaultMessages: ChatMessage[] = [
@@ -84,6 +89,8 @@ const defaults: Persisted = {
   waterGoal: 3000,
   program: 'p1',
   workoutDone: false,
+  cardioMachine: 'treadmill',
+  cardioDone: false,
   ramadan: false,
   messages: defaultMessages,
 };

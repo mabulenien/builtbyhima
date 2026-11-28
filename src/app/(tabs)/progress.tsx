@@ -188,16 +188,16 @@ function BeforeAfter() {
         });
       }}
       {...pan.panHandlers}
-      style={{ height: h, borderRadius: sc(12), overflow: 'hidden', marginTop: sc(8), backgroundColor: c.panel2 }}
+      style={{ height: h, borderRadius: sc(12), overflow: 'hidden', marginTop: sc(8), backgroundColor: c.mode === 'light' ? '#030A0D' : c.panel2 }}
     >
       <View style={{ position: 'absolute', left: 0, right: 0, top: sc(6), alignItems: 'center' }}>
-        <Mannequin height={sc(118)} opacity={0.7} scaleX={1.18} />
+        <Mannequin bare height={sc(118)} opacity={0.7} />
       </View>
       <Pill style={{ position: 'absolute', left: sc(6), top: sc(6), backgroundColor: c.panel }}>{wk(1)}</Pill>
 
-      <View style={{ position: 'absolute', left: xPx, right: 0, top: 0, bottom: 0, overflow: 'hidden', backgroundColor: c.mode === 'dark' ? '#20251A' : '#E3F0B0' }}>
+      <View style={{ position: 'absolute', left: xPx, right: 0, top: 0, bottom: 0, overflow: 'hidden', backgroundColor: '#20251A' }}>
         <View style={{ position: 'absolute', left: -xPx, width, top: sc(6), alignItems: 'center' }}>
-          <Mannequin height={sc(118)} colors={{ abs: c.mode === 'dark' ? '#6E8420' : '#A9C93A', quads: c.mode === 'dark' ? '#5F7320' : '#B7D64A' }} />
+          <Mannequin bare height={sc(118)} colors={{ abs: '#A9CC32', quads: '#D4FF3F' }} />
         </View>
         <Pill lime style={{ position: 'absolute', right: sc(6), top: sc(6) }}>
           {wk(8)}

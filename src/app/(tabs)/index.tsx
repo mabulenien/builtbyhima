@@ -106,6 +106,8 @@ export default function Home() {
               </Txt>
               <Txt size={11} muted>
                 {t('home.planMeta', { n: todayWorkout.exercises.length, m: todayWorkout.minutes })}
+                {'\n'}
+                {t('train.extras', { m: n(todayWorkout.cardio.minutes) })}
               </Txt>
               <Btn
                 small

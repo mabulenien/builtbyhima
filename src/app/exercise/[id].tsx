@@ -8,7 +8,7 @@ import { limeShades, Mannequin, Muscle } from '../../components/Mannequin';
 import { Screen } from '../../components/Screen';
 import { Txt } from '../../components/Txt';
 import { Btn, Card, IconBtn, Pill, Press, Rise, Row, success, thud } from '../../components/ui';
-import { todayWorkout } from '../../data/sample';
+import { todayList } from '../../data/sample';
 import { goBack } from '../../data/nav';
 import { StringKey } from '../../i18n/strings';
 import { useApp, useDir } from '../../state/app';
@@ -24,6 +24,8 @@ const muscleName: Record<Muscle, { en: string; ar: string }> = {
   arms: { en: 'Arms', ar: 'الدراع' },
   glutes: { en: 'Glutes', ar: 'المؤخرة' },
   quads: { en: 'Quads', ar: 'الفخذ' },
+  back: { en: 'Back', ar: 'الظهر' },
+  hams: { en: 'Hamstrings', ar: 'الخلفية' },
   calves: { en: 'Calves', ar: 'السمانة' },
 };
 
@@ -34,7 +36,7 @@ export default function ExerciseScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { c, t, n, lang, set, showToast } = useApp();
   const d = useDir();
-  const list = todayWorkout.exercises;
+  const list = todayList;
   const index = Math.max(0, list.findIndex((e) => e.id === id));
   const ex = list[index];
 
@@ -42,7 +44,7 @@ export default function ExerciseScreen() {
     () =>
       Array.from({ length: ex.sets }, (_, i) => {
         const last = ex.last[i] ?? ex.last[ex.last.length - 1];
-        return { kg: String(last.kg + 2.5), reps: String(last.reps), done: false };
+        return { kg: ex.bodyweight ? '0' : String(last.kg + 2.5), reps: String(last.reps), done: false };
       }),
     [ex],
   );
@@ -173,14 +175,19 @@ export default function ExerciseScreen() {
           <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100" style={{ position: 'absolute' }}>
             <Defs>
               <RadialGradient id="stage" cx="50%" cy="45%" r="60%">
-                <Stop offset="0" stopColor={c.stageInner} />
-                <Stop offset="0.7" stopColor={c.stageOuter} />
+                <Stop offset="0" stopColor={c.mode === 'light' ? '#1B2A12' : c.stageInner} />
+                <Stop offset="0.7" stopColor={c.mode === 'light' ? '#030A0D' : c.stageOuter} />
               </RadialGradient>
             </Defs>
             <Rect width="100" height="100" fill="url(#stage)" />
           </Svg>
           <View style={{ alignItems: 'center', paddingTop: sc(10) }}>
-            <Mannequin height={sc(180)} colors={{ [ex.primary]: c.lime, ...(ex.secondary ? { [ex.secondary]: limeShades.b } : {}) }} />
+            {/* front and back together, so the working muscles are always in view */}
+            <Row gap={14} align="flex-end">
+              {(['front', 'back'] as const).map((v) => (
+                <Mannequin bare key={v} view={v} height={sc(178)} colors={{ [ex.primary]: c.lime, ...(ex.secondary ? { [ex.secondary]: limeShades.b } : {}) }} />
+              ))}
+            </Row>
           </View>
           <Press onPress={() => showToast(t('ex.video'))} style={{ position: 'absolute', left: sc(10), bottom: sc(10) }} accessibilityLabel="play">
             <View style={{ width: sc(36), height: sc(36), borderRadius: sc(18), backgroundColor: c.lime, alignItems: 'center', justifyContent: 'center' }}>
@@ -230,9 +237,14 @@ export default function ExerciseScreen() {
                   {n(i + 1)}
                 </Txt>
                 <Txt size={11} muted style={{ flex: 1 }}>
-                  {n(`${last.kg} × ${last.reps}`)}
+                  {ex.bodyweight ? n(last.reps) : n(`${last.kg} × ${last.reps}`)}
                 </Txt>
                 <View style={{ width: sc(58), paddingHorizontal: sc(4) }}>
+                  {ex.bodyweight ? (
+                    <Txt size={11} muted align="center" style={{ paddingVertical: sc(6) }}>
+                      {t('ex.bw')}
+                    </Txt>
+                  ) : (
                   <TextInput
                     value={r.kg}
                     onChangeText={(v) => edit(i, { kg: v.replace(',', '.') })}
@@ -241,6 +253,7 @@ export default function ExerciseScreen() {
                     editable={!r.done}
                     style={[cell, { borderRadius: 7, borderWidth: 1, borderColor: isActive ? c.limeText : 'transparent' }]}
                   />
+                  )}
                 </View>
                 <View style={{ width: sc(48), paddingHorizontal: sc(4) }}>
                   <TextInput

@@ -11,6 +11,8 @@ export type Exercise = {
   reps: string;
   primary: Muscle;
   secondary?: Muscle;
+  /** no added weight: the weight box is hidden */
+  bodyweight?: boolean;
   last: { kg: number; reps: number }[];
 };
 
@@ -103,7 +105,56 @@ export const todayWorkout = {
       ],
     },
   ] as Exercise[],
+  // Abs block: only on the days the plan sets it.
+  abs: [
+    {
+      id: 'cable-crunch',
+      en: 'Cable crunch',
+      ar: 'كرانش كابل',
+      sets: 3,
+      reps: '15',
+      primary: 'abs',
+      last: [
+        { kg: 25, reps: 15 },
+        { kg: 25, reps: 14 },
+        { kg: 25, reps: 12 },
+      ],
+    },
+    {
+      id: 'leg-raise',
+      en: 'Hanging leg raise',
+      ar: 'رفع رجل معلّق',
+      sets: 3,
+      reps: '12',
+      primary: 'abs',
+      bodyweight: true,
+      last: [
+        { kg: 0, reps: 12 },
+        { kg: 0, reps: 10 },
+        { kg: 0, reps: 9 },
+      ],
+    },
+    {
+      id: 'plank',
+      en: 'Plank (seconds)',
+      ar: 'بلانك (بالثواني)',
+      sets: 3,
+      reps: '45',
+      primary: 'abs',
+      bodyweight: true,
+      last: [
+        { kg: 0, reps: 45 },
+        { kg: 0, reps: 40 },
+        { kg: 0, reps: 35 },
+      ],
+    },
+  ] as Exercise[],
+  // Cardio block: minutes come from the plan, the user picks the machine.
+  cardio: { minutes: 20 },
 };
+
+/** Everything logged set by set today, in order: strength first, then abs. */
+export const todayList: Exercise[] = [...todayWorkout.exercises, ...todayWorkout.abs];
 
 export type Meal = {
   id: string;

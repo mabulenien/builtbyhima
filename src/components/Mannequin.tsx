@@ -1,50 +1,126 @@
 import React from 'react';
-import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
+import { Image, View } from 'react-native';
 
 import { useApp } from '../state/app';
 
-// Placeholder BBH mannequin (front view) from the approved design. Each muscle
-// group can be lit with its own color. It will be swapped for the real
-// male/female BBH mannequin artwork once it's made.
+// The BuiltByHima character with the muscles of the day lit up.
+// The artwork is one drawing per view, plus one mask per muscle group that is
+// tinted with the highlight colour. Female users get the female character.
 
-export type Muscle = 'head' | 'delts' | 'chest' | 'abs' | 'arms' | 'glutes' | 'quads' | 'calves';
+export type Muscle = 'head' | 'delts' | 'chest' | 'abs' | 'arms' | 'back' | 'glutes' | 'hams' | 'quads' | 'calves';
+export type BodyView = 'front' | 'back';
+
+const art = {
+  m: {
+    front: {
+      ratio: 0.4263,
+      base: require('../../assets/brand/body/m-front.png'),
+      masks: {
+        delts: require('../../assets/brand/body/m-front-delts.png'),
+        chest: require('../../assets/brand/body/m-front-chest.png'),
+        abs: require('../../assets/brand/body/m-front-abs.png'),
+        arms: require('../../assets/brand/body/m-front-arms.png'),
+        quads: require('../../assets/brand/body/m-front-quads.png'),
+        calves: require('../../assets/brand/body/m-front-calves.png'),
+      },
+    },
+    back: {
+      ratio: 0.425,
+      base: require('../../assets/brand/body/m-back.png'),
+      masks: {
+        delts: require('../../assets/brand/body/m-back-delts.png'),
+        back: require('../../assets/brand/body/m-back-back.png'),
+        arms: require('../../assets/brand/body/m-back-arms.png'),
+        glutes: require('../../assets/brand/body/m-back-glutes.png'),
+        hams: require('../../assets/brand/body/m-back-hams.png'),
+        calves: require('../../assets/brand/body/m-back-calves.png'),
+      },
+    },
+  },
+  f: {
+    front: {
+      ratio: 0.3684,
+      base: require('../../assets/brand/body/f-front.png'),
+      masks: {
+        delts: require('../../assets/brand/body/f-front-delts.png'),
+        chest: require('../../assets/brand/body/f-front-chest.png'),
+        abs: require('../../assets/brand/body/f-front-abs.png'),
+        arms: require('../../assets/brand/body/f-front-arms.png'),
+        quads: require('../../assets/brand/body/f-front-quads.png'),
+        calves: require('../../assets/brand/body/f-front-calves.png'),
+      },
+    },
+    back: {
+      ratio: 0.3592,
+      base: require('../../assets/brand/body/f-back.png'),
+      masks: {
+        delts: require('../../assets/brand/body/f-back-delts.png'),
+        back: require('../../assets/brand/body/f-back-back.png'),
+        arms: require('../../assets/brand/body/f-back-arms.png'),
+        glutes: require('../../assets/brand/body/f-back-glutes.png'),
+        hams: require('../../assets/brand/body/f-back-hams.png'),
+        calves: require('../../assets/brand/body/f-back-calves.png'),
+      },
+    },
+  },
+} as const;
+
+/** Which view shows more of the lit muscles. */
+export function bestView(colors: Partial<Record<Muscle, string>>): BodyView {
+  const keys = Object.keys(colors) as Muscle[];
+  const count = (v: BodyView) => keys.filter((k) => k in art.m[v].masks).length;
+  return count('back') > count('front') ? 'back' : 'front';
+}
 
 type Props = {
   height: number;
   colors?: Partial<Record<Muscle, string>>;
   opacity?: number;
+  /** 'auto' picks the side that shows the lit muscles best */
+  view?: BodyView | 'auto';
+  /** kept for older callers, no longer used */
   scaleX?: number;
+  /** force a character instead of following the user's choice */
+  sex?: 'male' | 'female';
+  /** draw only the lit muscles (used to fade highlights over a base figure) */
+  maskOnly?: boolean;
+  /** no dark plate behind the figure in the light theme (the caller already gives it a dark background) */
+  bare?: boolean;
 };
 
-export function Mannequin({ height, colors = {}, opacity = 1, scaleX = 1 }: Props) {
-  const { c } = useApp();
-  const col = (m: Muscle, fallback = c.body) => colors[m] ?? fallback;
-  const width = (height * 120) / 250;
+/** The character is drawn light on dark, so in the light theme it sits on a dark plate. */
+export const BODY_BG = '#030A0D';
+
+/** Three matching shades for primary / secondary / third muscle. */
+export const limeShades = { a: '#D4FF3F', b: '#A9CC32', c: '#7F9A2A' };
+
+export function Mannequin({ height, colors = {}, opacity = 1, view = 'auto', sex: sexProp, maskOnly, bare }: Props) {
+  const app = useApp();
+  const sex = sexProp ?? app.sex;
+  const v = view === 'auto' ? bestView(colors) : view;
+  const a = art[sex === 'female' ? 'f' : 'm'][v];
+  const width = height * a.ratio;
+  const fill = { position: 'absolute' as const, left: 0, top: 0, width, height };
+  const masks = a.masks as Record<string, number>;
+  const plate = !bare && !maskOnly && app.c.mode === 'light';
+  const pad = plate ? Math.max(4, height * 0.06) : 0;
   return (
-    <Svg width={width} height={height} viewBox="0 0 120 250" opacity={opacity} style={scaleX !== 1 ? { transform: [{ scaleX }] } : undefined}>
-      <G stroke={c.manStroke} strokeWidth={1.6}>
-        <Circle cx="60" cy="20" r="13" fill={col('head', c.bodyHead)} />
-        <Rect x="54" y="31" width="12" height="11" rx="4" fill={c.body} />
-        <Ellipse cx="37" cy="54" rx="11" ry="10" fill={col('delts')} />
-        <Ellipse cx="83" cy="54" rx="11" ry="10" fill={col('delts')} />
-        <Path d="M47 46 Q60 42 59.5 48 L59.5 74 Q48 76 45 66 Z" fill={col('chest')} />
-        <Path d="M73 46 Q60 42 60.5 48 L60.5 74 Q72 76 75 66 Z" fill={col('chest')} />
-        <Path d="M45 68 Q44 96 47 118 L52 120 L52 76 Z" fill={c.body} />
-        <Path d="M75 68 Q76 96 73 118 L68 120 L68 76 Z" fill={c.body} />
-        <Rect x="52" y="76" width="16" height="44" rx="5" fill={col('abs')} />
-        <Rect x="23" y="62" width="12" height="36" rx="6" fill={col('arms')} />
-        <Rect x="85" y="62" width="12" height="36" rx="6" fill={col('arms')} />
-        <Rect x="19" y="99" width="11" height="36" rx="5.5" fill={c.body} />
-        <Rect x="90" y="99" width="11" height="36" rx="5.5" fill={c.body} />
-        <Path d="M46 118 L74 118 L77 136 L43 136 Z" fill={col('glutes')} />
-        <Rect x="41" y="134" width="18" height="58" rx="9" fill={col('quads')} />
-        <Rect x="61" y="134" width="18" height="58" rx="9" fill={col('quads')} />
-        <Rect x="43" y="194" width="14" height="46" rx="7" fill={col('calves')} />
-        <Rect x="63" y="194" width="14" height="46" rx="7" fill={col('calves')} />
-      </G>
-    </Svg>
+    <View
+      style={
+        plate
+          ? { width: width + pad * 2.4, height: height + pad * 2, paddingVertical: pad, paddingHorizontal: pad * 1.2, borderRadius: Math.min(18, height * 0.16), backgroundColor: BODY_BG, opacity }
+          : { width, height, opacity }
+      }
+      accessible={false}
+    >
+      <View style={{ width, height }}>
+      {maskOnly ? null : <Image source={a.base} style={fill} resizeMode="stretch" />}
+      {(Object.keys(colors) as Muscle[]).map((m) =>
+        masks[m] && colors[m] ? (
+          <Image key={m} source={masks[m]} style={[fill, { tintColor: colors[m], opacity: 0.86 }]} resizeMode="stretch" />
+        ) : null,
+      )}
+      </View>
+    </View>
   );
 }
-
-/** Lime shades for primary / secondary / tertiary muscles. */
-export const limeShades = { a: '#D4FF3F', b: '#9DBE2C', c: '#7E9A22' };
