@@ -37,7 +37,8 @@
           "imageWidth": 170,
           "backgroundColor": "#030A0D"
         }
-      ]
+      ],
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": false

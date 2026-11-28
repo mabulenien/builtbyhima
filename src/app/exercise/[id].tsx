@@ -9,6 +9,7 @@ import { Screen } from '../../components/Screen';
 import { Txt } from '../../components/Txt';
 import { Btn, Card, IconBtn, Pill, Press, Rise, Row, success, thud } from '../../components/ui';
 import { ExerciseDemo } from '../../components/ExerciseDemo';
+import { Live3D, live3d } from '../../components/Live3D';
 import { demos, library } from '../../data/demos';
 import { dayList, findDay } from '../../data/plan';
 import { goBack } from '../../data/nav';
@@ -62,7 +63,8 @@ export default function ExerciseScreen() {
   const [playing, setPlaying] = useState(true);
   const [stageW, setStageW] = useState(0);
   const demo = demos[ex.id];
-  const stageH = sc(demo ? 236 : 198);
+  const model = live3d[ex.id];
+  const stageH = sc(model ? 300 : demo ? 236 : 198);
   const [best, setBest] = useState<{ kg: string; reps: string } | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -187,9 +189,11 @@ export default function ExerciseScreen() {
       <Rise key={`stage-${ex.id}`} i={0}>
         <View
           onLayout={(e) => setStageW(e.nativeEvent.layout.width)}
-          style={{ height: stageH, borderRadius: sc(20), borderWidth: 1, borderColor: c.line, overflow: 'hidden', backgroundColor: demo ? '#030A0D' : c.stageOuter }}
+          style={{ height: stageH, borderRadius: sc(20), borderWidth: 1, borderColor: c.line, overflow: 'hidden', backgroundColor: demo || model ? '#030A0D' : c.stageOuter }}
         >
-          {demo ? (
+          {model ? (
+            <Live3D model={model} height={stageH} />
+          ) : demo ? (
             <>
               {/* the demo: start and end drawing of the character, gliding in a loop */}
               <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
@@ -268,7 +272,7 @@ export default function ExerciseScreen() {
         ) : null}
           </View>
           {/* with a demo on the stage, the muscle map sits beside the title */}
-          {demo ? (
+          {demo || model ? (
             <View style={{ flexDirection: 'row', gap: sc(4), backgroundColor: '#030A0D', borderRadius: sc(12), paddingVertical: sc(6), paddingHorizontal: sc(8) }}>
               {(['front', 'back'] as const).map((v) => (
                 <Mannequin bare key={v} view={v} height={sc(58)} colors={{ [ex.primary]: '#D4FF3F', ...(ex.secondary ? { [ex.secondary]: limeShades.b } : {}) }} />
