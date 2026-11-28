@@ -11,13 +11,12 @@ import { Card, Divider, Pill, Press, Rise, Row } from '../../components/ui';
 import { nextDays, weekIndex } from '../../data/date';
 import { DemoThumb } from '../../components/ExerciseDemo';
 import { demos, library } from '../../data/demos';
-import { todayWorkout, type Exercise } from '../../data/sample';
-import { StringKey } from '../../i18n/strings';
+import { week, type Exercise } from '../../data/plan';
+import { keepRanges, StringKey } from '../../i18n/strings';
 import { useApp, useDir } from '../../state/app';
 import { sc } from '../../theme/scale';
 
-const days = nextDays(6);
-const REST_INDEX = 3; // sample plan: the 4th day from today is a rest day
+const days = nextDays(7); // the plan is a 7-day cycle that starts today
 
 // 04 · Train: the week, muscle recovery map and today's workout
 export default function Train() {
@@ -25,7 +24,8 @@ export default function Train() {
   const d = useDir();
   const [sel, setSel] = useState(0);
   const orangeDim = c.mode === 'dark' ? '#C9672F' : '#F29A6C';
-  const isRest = sel === REST_INDEX;
+  const day = week[sel % week.length];
+  const isRest = !!day.rest;
 
   return (
     <Screen tabs>
@@ -39,10 +39,10 @@ export default function Train() {
       </Rise>
 
       <Rise i={1}>
-        <Row between>
+        <Row between gap={3}>
           {days.map((day, i) => {
             const on = i === sel;
-            const rest = i === REST_INDEX;
+            const rest = !!week[i % week.length].rest;
             return (
               <Press key={i} onPress={() => setSel(i)}>
                 <View style={{ alignItems: 'center', gap: sc(3) }}>
@@ -51,7 +51,7 @@ export default function Train() {
                   </Txt>
                   <View
                     style={{
-                      width: sc(38),
+                      width: sc(33),
                       height: sc(38),
                       borderRadius: sc(12),
                       alignItems: 'center',
@@ -94,10 +94,13 @@ export default function Train() {
       </Rise>
 
       {isRest ? (
-        <Rise key="rest" i={3}>
+        <Rise key={day.id} i={3}>
           <Card highlight>
             <Txt v="display" size={17}>
-              {t('train.rest')}
+              {day[lang]}
+            </Txt>
+            <Txt size={12} muted style={{ marginTop: sc(4) }}>
+              {keepRanges(n(`${day.cardio[lang]} · ${day.cardio.minutes} ${t('common.min')}`))}
             </Txt>
             <Txt size={12} muted style={{ marginTop: sc(4) }}>
               {t('train.restD')}
@@ -105,29 +108,33 @@ export default function Train() {
           </Card>
         </Rise>
       ) : (
-        <Rise key="work" i={3} style={{ gap: sc(6) }}>
+        <Rise key={day.id} i={3} style={{ gap: sc(6) }}>
           <Row between>
-            <Txt v="display" size={17}>
-              {todayWorkout[lang]}
+            <Txt v="display" size={17} style={{ flex: 1 }}>
+              {day[lang]}
             </Txt>
             <Txt size={11} muted>
-              {n(todayWorkout.minutes)} {t('common.min')}
+              {n(day.minutes)} {t('common.min')}
             </Txt>
           </Row>
           <Txt size={11} muted>
-            {t(coached ? 'train.why' : 'train.whySelf')}
+            {keepRanges(t(coached ? 'train.rules' : 'train.rulesSelf'))}
           </Txt>
           <Label style={{ marginTop: sc(8) }}>{t('train.strength')}</Label>
-          <ExList list={todayWorkout.exercises} />
-          <Row between style={{ marginTop: sc(10) }}>
-            <Label>{t('train.abs')}</Label>
-            <Txt size={11} muted>
-              {t('train.absD')}
-            </Txt>
-          </Row>
-          <ExList list={todayWorkout.abs} />
+          <ExList list={day.exercises} dayId={day.id} />
+          {day.abs.length ? (
+            <>
+              <Row between style={{ marginTop: sc(10) }}>
+                <Label>{t('train.abs')}</Label>
+                <Txt size={11} muted>
+                  {t('train.absD', { n: n(day.abs.length) })}
+                </Txt>
+              </Row>
+              <ExList list={day.abs} dayId={day.id} />
+            </>
+          ) : null}
           <View style={{ marginTop: sc(10) }}>
-            <Cardio planned={todayWorkout.cardio.minutes} />
+            <Cardio planned={day.cardio.minutes} note={day.cardio[lang]} />
           </View>
           <Row between style={{ marginTop: sc(14) }}>
             <Label>{t('train.demos')}</Label>
@@ -151,7 +158,7 @@ function Legend({ color, text }: { color: string; text: string }) {
   );
 }
 
-function ExList({ list }: { list: Exercise[] }) {
+function ExList({ list, dayId }: { list: Exercise[]; dayId?: string }) {
   const { c, n, lang } = useApp();
   const d = useDir();
   return (
@@ -159,7 +166,7 @@ function ExList({ list }: { list: Exercise[] }) {
       {list.map((ex, i) => (
         <View key={ex.id}>
           {i > 0 ? <Divider /> : null}
-          <Press onPress={() => router.push(`/exercise/${ex.id}`)}>
+          <Press onPress={() => router.push(`/exercise/${ex.id}${dayId ? `?day=${dayId}` : ''}` as never)}>
             <Row style={{ paddingVertical: sc(9) }}>
               <View style={{ width: sc(42), height: sc(46), borderRadius: sc(14), backgroundColor: demos[ex.id] || c.mode === 'light' ? BODY_BG : c.panel2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
                 {demos[ex.id] ? <DemoThumb demo={demos[ex.id]} size={sc(46)} /> : <Mannequin bare height={sc(40)} colors={{ [ex.primary]: c.lime }} />}
@@ -169,7 +176,8 @@ function ExList({ list }: { list: Exercise[] }) {
                   {lang === 'ar' ? ex.ar : ex.en}
                 </Txt>
                 <Txt size={11} muted>
-                  {n(`${ex.sets} × ${ex.reps.replace(' each', '')}`)}
+                  {/* isolate the numbers so a range like 5–6 keeps its order in Arabic */}
+                  {`\u2066${n(`${ex.sets} × ${ex.reps}`)}\u2069`}
                 </Txt>
               </View>
               <View style={{ transform: d.mirror }}>

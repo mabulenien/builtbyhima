@@ -10,13 +10,13 @@ import { Txt } from '../../components/Txt';
 import { Btn, Card, IconBtn, Pill, Press, Rise, Row, success, thud } from '../../components/ui';
 import { ExerciseDemo } from '../../components/ExerciseDemo';
 import { demos, library } from '../../data/demos';
-import { todayList } from '../../data/sample';
+import { dayList, findDay } from '../../data/plan';
 import { goBack } from '../../data/nav';
-import { StringKey } from '../../i18n/strings';
+import { keepRanges, StringKey } from '../../i18n/strings';
 import { useApp, useDir } from '../../state/app';
 import { sc } from '../../theme/scale';
 
-const REST_SECONDS = 90;
+const DEFAULT_REST = 90;
 
 const muscleName: Record<Muscle, { en: string; ar: string }> = {
   head: { en: 'Head', ar: 'الراس' },
@@ -31,17 +31,23 @@ const muscleName: Record<Muscle, { en: string; ar: string }> = {
   calves: { en: 'Calves', ar: 'السمانة' },
 };
 
+/** 150 -> "2:30", 75 -> "1:15" */
+const restLabel = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+
 type SetRow = { kg: string; reps: string; done: boolean };
 
 // 05 · Exercise logging: demo stage, sets table, auto rest timer, new-best alert
 export default function ExerciseScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, day } = useLocalSearchParams<{ id: string; day?: string }>();
   const { c, t, n, lang, set, showToast } = useApp();
   const d = useDir();
-  // exercises from the library open as their own short list
-  const list = library.some((e) => e.id === id) ? library : todayList;
+  // an exercise opens inside its plan day; one that is only in the demo library opens as that short list
+  const planDay = findDay(id, day);
+  const list = planDay ? dayList(planDay) : library;
+  const dayQuery = planDay ? `?day=${planDay.id}` : '';
   const index = Math.max(0, list.findIndex((e) => e.id === id));
   const ex = list[index];
+  const restSeconds = ex.rest ?? DEFAULT_REST;
 
   const initial = useMemo<SetRow[]>(
     () =>
@@ -97,7 +103,8 @@ export default function ExerciseScreen() {
     setRows(rows.map((r, j) => (j === i ? { ...r, done } : r)));
     if (done) {
       thud();
-      setRest(REST_SECONDS);
+      // a superset's first move has no rest: go straight to the next one
+      if (restSeconds > 0) setRest(restSeconds);
       const kg = parseFloat(row.kg) || 0;
       const reps = parseInt(row.reps, 10) || 0;
       if (kg * reps > lastBest) setBest({ kg: row.kg, reps: row.reps });
@@ -113,7 +120,7 @@ export default function ExerciseScreen() {
       showToast(t('ex.doneToast'));
       goBack();
     } else {
-      router.replace(`/exercise/${list[index + 1].id}`);
+      router.replace(`/exercise/${list[index + 1].id}${dayQuery}` as never);
     }
   };
 
@@ -137,7 +144,7 @@ export default function ExerciseScreen() {
                       {`${mm}:${ss}`}
                     </Txt>
                     <View style={{ height: 3, borderRadius: 2, backgroundColor: 'rgba(11,12,14,0.25)', marginTop: sc(6), overflow: 'hidden', flexDirection: d.row }}>
-                      <View style={{ height: '100%', width: `${(rest / REST_SECONDS) * 100}%`, backgroundColor: '#0B0C0E' }} />
+                      <View style={{ height: '100%', width: `${(rest / Math.max(1, restSeconds)) * 100}%`, backgroundColor: '#0B0C0E' }} />
                     </View>
                   </View>
                   {best ? (
@@ -251,6 +258,14 @@ export default function ExerciseScreen() {
             </Pill>
           ) : null}
         </Row>
+        <Txt size={12} muted>
+          {keepRanges(n(t(ex.rest === 0 ? 'ex.planNoRest' : 'ex.plan', { sets: ex.sets, reps: ex.reps, rest: restLabel(restSeconds) })))}
+        </Txt>
+        {ex.note ? (
+          <Txt size={12} w={600} color={c.limeText}>
+            {keepRanges(ex.note[lang])}
+          </Txt>
+        ) : null}
           </View>
           {/* with a demo on the stage, the muscle map sits beside the title */}
           {demo ? (

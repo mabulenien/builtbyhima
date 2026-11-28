@@ -120,8 +120,13 @@ const en = {
   'cardio.saved': '{m} min on the {machine} saved',
   'train.strength': 'Weights',
   'train.abs': 'Abs',
-  'train.absD': '3 moves · about 8 min',
+  'train.absD': '{n} moves · 3 rounds as a circuit',
   'train.extras': '+ abs · {m} min cardio',
+  'train.extrasNoAbs': '+ {m} min cardio',
+  'train.rules': 'Hima’s rules: rest 2–3 min on the big lifts and 60–90 sec on the rest. Stop most sets 1–2 reps before failure.',
+  'train.rulesSelf': 'Rest 2–3 min on the big lifts and 60–90 sec on the rest. Stop most sets 1–2 reps before failure.',
+  'ex.plan': '{sets} sets × {reps} · rest {rest}',
+  'ex.planNoRest': '{sets} sets × {reps} · no rest, straight to the next one',
   'ex.bw': 'Body',
   'train.demos': 'Exercise demos',
   'train.demosD': 'New. More are added every week.',
@@ -134,7 +139,7 @@ const en = {
   'train.why': 'Why today: your legs are fully recovered and Hima set this for week 3.',
   'train.whySelf': 'Why today: your legs are fully recovered since your last session.',
   'train.rest': 'Rest day',
-  'train.restD': 'Walk 8,000 steps and stretch for 10 minutes.',
+  'train.restD': 'No weights today. Stretch for 10 minutes and sleep well.',
 
   // 05 exercise
   'ex.of': 'Exercise {n} of {total}',
@@ -448,8 +453,13 @@ const ar: Record<StringKey, string> = {
   'cardio.saved': 'اتسجّل {m} دقيقة على {machine}',
   'train.strength': 'الحديد',
   'train.abs': 'البطن',
-  'train.absD': '3 تمارين · حوالي 8 دقايق',
+  'train.absD': '{n} تمارين ورا بعض · 3 لفّات',
   'train.extras': '+ بطن · كارديو {m} دقيقة',
+  'train.extrasNoAbs': '+ كارديو {m} دقيقة',
+  'train.rules': 'قواعد هيما: ارتاح 2–3 دقايق في التمارين التقيلة و60–90 ثانية في الباقي. وقّف معظم الجولات وفاضلك عدّة أو اتنين.',
+  'train.rulesSelf': 'ارتاح 2–3 دقايق في التمارين التقيلة و60–90 ثانية في الباقي. وقّف معظم الجولات وفاضلك عدّة أو اتنين.',
+  'ex.plan': '{sets} جولات × {reps} · راحة {rest}',
+  'ex.planNoRest': '{sets} جولات × {reps} · من غير راحة، ادخل على اللي بعده',
   'ex.bw': 'جسمك',
   'train.demos': 'شرح التمارين',
   'train.demosD': 'جديد. وكل أسبوع بنزوّد.',
@@ -462,7 +472,7 @@ const ar: Record<StringKey, string> = {
   'train.why': 'ليه النهارده؟ رجلك ارتاحت تمام، وهيما حاطط التمرين ده في أسبوعك التالت.',
   'train.whySelf': 'ليه النهارده؟ رجلك ارتاحت تمام من آخر تمرينة.',
   'train.rest': 'يوم راحة',
-  'train.restD': 'اتمشى 8,000 خطوة وافرد جسمك 10 دقايق.',
+  'train.restD': 'مفيش حديد النهارده. افرد جسمك 10 دقايق ونام كويس.',
 
   'ex.of': 'تمرين {n} من {total}',
   'ex.primary': 'أساسي',
@@ -672,3 +682,6 @@ export function translate(lang: Lang, key: StringKey, vars?: Record<string, stri
   }
   return s;
 }
+
+/** Keep a number range like 5–6 or 10–12% in reading order inside right-to-left text. */
+export const keepRanges = (s: string) => s.replace(/\d+(?:[–.:]\d+)+%?/g, (m) => `\u2066${m}\u2069`);

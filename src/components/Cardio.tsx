@@ -2,7 +2,7 @@ import React from 'react';
 import { View } from 'react-native';
 
 import { useApp, type CardioMachine } from '../state/app';
-import type { StringKey } from '../i18n/strings';
+import { keepRanges, type StringKey } from '../i18n/strings';
 import { sc } from '../theme/scale';
 import { Icon } from './Icon';
 import { NumField } from './NumField';
@@ -18,7 +18,7 @@ const machines: { id: CardioMachine; name: StringKey; target: StringKey }[] = [
   { id: 'bike', name: 'cardio.bike', target: 'cardio.bikeT' },
 ];
 
-export function Cardio({ planned }: { planned: number }) {
+export function Cardio({ planned, note }: { planned: number; note?: string }) {
   const { c, t, n, set, cardioMachine, cardioMin, cardioDone, showToast } = useApp();
   const minutes = cardioMin ?? planned;
   const current = machines.find((m) => m.id === cardioMachine) ?? machines[0];
@@ -37,6 +37,11 @@ export function Cardio({ planned }: { planned: number }) {
           </Txt>
         )}
       </Row>
+      {note ? (
+        <Txt size={13} w={700} style={{ marginTop: sc(6) }}>
+          {keepRanges(n(note))}
+        </Txt>
+      ) : null}
       <Txt size={11} muted style={{ marginTop: sc(4) }}>
         {t('cardio.pick')}
       </Txt>

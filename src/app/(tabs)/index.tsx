@@ -10,6 +10,7 @@ import { Label, Txt } from '../../components/Txt';
 import { Avatar, Bar, Btn, Card, IconBtn, Press, Rise, Ring, Row } from '../../components/ui';
 import { longDate } from '../../data/date';
 import { mealPlan, profileSample, quotes, selfTips, todayWorkout, watch, weights } from '../../data/sample';
+import { dayMuscles } from '../../data/plan';
 import { StringKey } from '../../i18n/strings';
 import { useApp, useDir } from '../../state/app';
 import { sc } from '../../theme/scale';
@@ -107,17 +108,17 @@ export default function Home() {
               <Txt size={11} muted>
                 {t('home.planMeta', { n: todayWorkout.exercises.length, m: todayWorkout.minutes })}
                 {'\n'}
-                {t('train.extras', { m: n(todayWorkout.cardio.minutes) })}
+                {t(todayWorkout.abs.length ? 'train.extras' : 'train.extrasNoAbs', { m: n(todayWorkout.cardio.minutes) })}
               </Txt>
               <Btn
                 small
                 glow
                 title={`${t('home.start')} ${lang === 'ar' ? '←' : '→'}`}
                 style={{ marginTop: sc(8) }}
-                onPress={() => router.push(`/exercise/${todayWorkout.exercises[0].id}`)}
+                onPress={() => router.push(`/exercise/${todayWorkout.exercises[0].id}?day=${todayWorkout.id}` as never)}
               />
             </View>
-            <Mannequin height={sc(108)} colors={{ quads: c.lime, glutes: limeShades.b, calves: limeShades.c }} />
+            <Mannequin height={sc(108)} colors={Object.fromEntries(dayMuscles(todayWorkout).slice(0, 3).map((m, i) => [m, [c.lime, limeShades.b, limeShades.c][i]]))} />
           </Row>
         </Card>
       </Rise>

@@ -23,7 +23,7 @@ export default function QuickAdd() {
   };
 
   const items: { icon: IconName; label: string; onPress: () => void }[] = [
-    { icon: 'train', label: t('qa.workout'), onPress: () => go(`/exercise/${todayWorkout.exercises[0].id}`) },
+    { icon: 'train', label: t('qa.workout'), onPress: () => go(`/exercise/${todayWorkout.exercises[0].id}?day=${todayWorkout.id}`) },
     { icon: 'food', label: t('qa.meal'), onPress: () => go('/(tabs)/food') },
     { icon: 'drop', label: t('qa.water'), onPress: () => go('/water') },
     { icon: 'scale', label: t('qa.weight'), onPress: () => go('/checkin') },
