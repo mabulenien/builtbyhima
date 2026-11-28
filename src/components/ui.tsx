@@ -1,0 +1,479 @@
+import * as Haptics from 'expo-haptics';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useEffect, useRef } from 'react';
+import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleProp, View, ViewProps, ViewStyle } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
+
+import { useApp, useDir } from '../state/app';
+import { sc } from '../theme/scale';
+import { Icon, IconName } from './Icon';
+import { Txt } from './Txt';
+
+// Respect the phone's "Reduce Motion" setting: animations finish instantly.
+let reduceMotion = false;
+AccessibilityInfo.isReduceMotionEnabled()
+  .then((v) => {
+    reduceMotion = v;
+  })
+  .catch(() => {});
+AccessibilityInfo.addEventListener('reduceMotionChanged', (v) => {
+  reduceMotion = v;
+});
+const dur = (ms: number) => (reduceMotion ? 0 : ms);
+
+export const tap = () => {
+  if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
+};
+export const thud = () => {
+  if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+};
+export const success = () => {
+  if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+};
+
+/** A row that follows the language direction. */
+export function Row({ style, gap = 10, between, align = 'center', ...rest }: ViewProps & { gap?: number; between?: boolean; align?: ViewStyle['alignItems'] }) {
+  const d = useDir();
+  return (
+    <View
+      {...rest}
+      style={[{ flexDirection: d.row, alignItems: align, gap: sc(gap), justifyContent: between ? 'space-between' : undefined }, style]}
+    />
+  );
+}
+
+/** Wrapper that adds a press effect and a light haptic. */
+export function Press({
+  onPress,
+  style,
+  children,
+  haptic = true,
+  disabled,
+  accessibilityLabel,
+}: {
+  onPress?: () => void;
+  style?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+  haptic?: boolean;
+  disabled?: boolean;
+  accessibilityLabel?: string;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      disabled={disabled}
+      // Apple asks for touch targets of at least 44 pt; this widens small controls
+      hitSlop={8}
+      onPress={() => {
+        if (haptic) tap();
+        onPress?.();
+      }}
+      style={({ pressed }) => [style, { opacity: pressed ? 0.75 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] }]}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
+type CardProps = {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+  pad?: number;
+  padV?: number;
+  padH?: number;
+  highlight?: boolean;
+  dashed?: boolean;
+  border?: string;
+  bg?: string;
+  onPress?: () => void;
+};
+
+/** Rounded card with the soft gradient from the design. */
+export function Card({ children, style, pad = 14, padV, padH, highlight, dashed, border, bg, onPress }: CardProps) {
+  const { c } = useApp();
+  const colors: [string, string] = highlight ? [c.hlTop, c.hlBottom] : [c.cardTop, c.cardBottom];
+  const inner = (
+    <View
+      style={[
+        {
+          borderRadius: sc(22),
+          borderWidth: dashed ? 1.5 : 1,
+          borderStyle: dashed ? 'dashed' : 'solid',
+          borderColor: border ?? (highlight ? c.hlBorder : dashed ? c.line : c.cardBorder),
+          overflow: 'hidden',
+          backgroundColor: bg ?? c.panel,
+        },
+        c.shadow && !bg
+          ? { shadowColor: '#0E1012', shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 2 }
+          : null,
+        style,
+      ]}
+    >
+      {!bg && !dashed ? (
+        <LinearGradient
+          colors={colors}
+          start={{ x: 0, y: 0 }}
+          end={highlight ? { x: 1, y: 0.6 } : { x: 0, y: 1 }}
+          style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}
+        />
+      ) : null}
+      <View style={{ paddingVertical: sc(padV ?? pad), paddingHorizontal: sc(padH ?? pad) }}>{children}</View>
+    </View>
+  );
+  if (onPress) return <Press onPress={onPress}>{inner}</Press>;
+  return inner;
+}
+
+export function Btn({
+  title,
+  onPress,
+  ghost,
+  small,
+  icon,
+  style,
+  glow,
+  stretch,
+}: {
+  title: string;
+  onPress?: () => void;
+  ghost?: boolean;
+  small?: boolean;
+  icon?: IconName;
+  style?: StyleProp<ViewStyle>;
+  glow?: boolean;
+  /** small button that still fills its container */
+  stretch?: boolean;
+}) {
+  const { c } = useApp();
+  const d = useDir();
+  const pulse = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!glow) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.ease), useNativeDriver: false }),
+        Animated.timing(pulse, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.ease), useNativeDriver: false }),
+      ]),
+    );
+    const t = setTimeout(() => loop.start(), 1500);
+    return () => {
+      clearTimeout(t);
+      loop.stop();
+    };
+  }, [glow, pulse]);
+  const fg = ghost ? c.fg : c.onLime;
+  return (
+    <Press onPress={onPress} style={style}>
+      <Animated.View
+        style={{
+          borderRadius: 999,
+          paddingVertical: sc(small ? 8 : 13),
+          paddingHorizontal: sc(small ? 14 : 16),
+          backgroundColor: ghost ? 'transparent' : c.lime,
+          borderWidth: ghost ? 1 : 0,
+          borderColor: c.line,
+          flexDirection: d.row,
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: sc(7),
+          alignSelf: small && !stretch ? d.alignStart : 'stretch',
+          ...(glow
+            ? {
+                shadowColor: c.lime,
+                shadowOffset: { width: 0, height: 0 },
+                shadowOpacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0, 0.55] }) as unknown as number,
+                shadowRadius: 10,
+              }
+            : null),
+        }}
+      >
+        {icon ? <Icon name={icon} size={sc(small ? 14 : 16)} color={fg} strokeWidth={2} /> : null}
+        <Txt w={800} size={small ? 12 : 14} color={fg} align="center">
+          {title}
+        </Txt>
+      </Animated.View>
+    </Press>
+  );
+}
+
+export function Pill({
+  children,
+  lime,
+  solid,
+  icon,
+  style,
+  onPress,
+  big,
+}: {
+  children: React.ReactNode;
+  lime?: boolean;
+  solid?: boolean;
+  icon?: IconName;
+  style?: StyleProp<ViewStyle>;
+  onPress?: () => void;
+  big?: boolean;
+}) {
+  const { c } = useApp();
+  const d = useDir();
+  const color = solid ? c.onLime : lime ? c.limeText : c.muted;
+  const content = (
+    <View
+      style={[
+        {
+          flexDirection: d.row,
+          alignItems: 'center',
+          gap: sc(4),
+          borderRadius: 999,
+          paddingVertical: sc(big ? 6 : 3),
+          paddingHorizontal: sc(big ? 11 : 9),
+          backgroundColor: solid ? c.lime : lime ? c.limeSoft : c.panel2,
+          alignSelf: 'flex-start',
+        },
+        style,
+      ]}
+    >
+      {icon ? <Icon name={icon} size={sc(12)} color={color} /> : null}
+      <Txt w={700} size={10} color={color}>
+        {children}
+      </Txt>
+    </View>
+  );
+  return onPress ? <Press onPress={onPress}>{content}</Press> : content;
+}
+
+/** Progress bar that fills in when it appears. */
+export function Bar({ value, color, height = 6, delay = 400 }: { value: number; color?: string; height?: number; delay?: number }) {
+  const { c, flip } = useApp();
+  const anim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(anim, {
+      toValue: Math.max(0, Math.min(1, value)),
+      duration: dur(1100),
+      delay: dur(delay),
+      easing: Easing.bezier(0.2, 0.8, 0.2, 1),
+      useNativeDriver: false,
+    }).start();
+  }, [value, anim, delay]);
+  return (
+    <View style={{ height: sc(height), borderRadius: 4, backgroundColor: c.line, overflow: 'hidden', flexDirection: flip ? 'row-reverse' : 'row' }}>
+      <Animated.View
+        style={{
+          height: '100%',
+          borderRadius: 4,
+          backgroundColor: color ?? c.lime,
+          width: anim.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }),
+        }}
+      />
+    </View>
+  );
+}
+
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+
+/** Progress ring that draws itself when it appears. */
+export function Ring({
+  size,
+  stroke,
+  value,
+  color,
+  children,
+}: {
+  size: number;
+  stroke: number;
+  value: number;
+  color?: string;
+  children?: React.ReactNode;
+}) {
+  const { c, rtl } = useApp();
+  const r = (size - stroke) / 2;
+  const circ = 2 * Math.PI * r;
+  const anim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(anim, {
+      toValue: Math.max(0, Math.min(1, value)),
+      duration: dur(1400),
+      delay: dur(300),
+      easing: Easing.bezier(0.2, 0.8, 0.2, 1),
+      useNativeDriver: false,
+    }).start();
+  }, [value, anim]);
+  const offset = anim.interpolate({ inputRange: [0, 1], outputRange: [circ, 0] });
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={size} height={size} style={{ position: 'absolute', transform: [{ rotate: '-90deg' }, ...(rtl ? [{ scaleY: -1 }] : [])] }}>
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={c.line} strokeWidth={stroke} fill="none" />
+        <AnimatedCircle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          stroke={color ?? c.lime}
+          strokeWidth={stroke}
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={`${circ} ${circ}`}
+          strokeDashoffset={offset as unknown as number}
+        />
+      </Svg>
+      {children}
+    </View>
+  );
+}
+
+export function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+  const { c, rtl } = useApp();
+  const anim = useRef(new Animated.Value(on ? 1 : 0)).current;
+  useEffect(() => {
+    Animated.timing(anim, { toValue: on ? 1 : 0, duration: 180, useNativeDriver: false }).start();
+  }, [on, anim]);
+  const w = sc(40);
+  const h = sc(24);
+  const k = h - 4;
+  return (
+    <Press onPress={() => onChange(!on)} accessibilityLabel={on ? 'on' : 'off'}>
+      <View style={{ width: w, height: h, borderRadius: h / 2, backgroundColor: on ? c.lime : c.line, justifyContent: 'center', transform: rtl ? [{ scaleX: -1 }] : [] }}>
+        <Animated.View
+          style={{
+            position: 'absolute',
+            left: anim.interpolate({ inputRange: [0, 1], outputRange: [2, w - k - 2] }),
+            width: k,
+            height: k,
+            borderRadius: k / 2,
+            backgroundColor: on ? '#0B0C0E' : '#8A8F88',
+          }}
+        />
+      </View>
+    </Press>
+  );
+}
+
+/** Segmented control, e.g. Dark / Light / Auto. */
+export function Seg<T extends string>({ options, value, onChange }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+  const { c } = useApp();
+  const d = useDir();
+  return (
+    <View style={{ flexDirection: d.row, padding: 3, gap: 2, borderRadius: 999, backgroundColor: c.panel2 }}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Press key={o.value} onPress={() => onChange(o.value)}>
+            <View style={{ paddingVertical: sc(5), paddingHorizontal: sc(10), borderRadius: 999, backgroundColor: on ? c.fg : 'transparent' }}>
+              <Txt w={700} size={10.5} color={on ? c.bg : c.muted}>
+                {o.label}
+              </Txt>
+            </View>
+          </Press>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Round glass icon button (back, bell, swap). */
+export function IconBtn({ name, onPress, mirror, label }: { name: IconName; onPress?: () => void; mirror?: boolean; label?: string }) {
+  const { c } = useApp();
+  const d = useDir();
+  const size = sc(38);
+  return (
+    <Press onPress={onPress} accessibilityLabel={label ?? name}>
+      <View
+        style={{
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: c.chip,
+          borderWidth: 1,
+          borderColor: c.chipBorder,
+          alignItems: 'center',
+          justifyContent: 'center',
+          transform: mirror ? d.mirror : [],
+        }}
+      >
+        <Icon name={name} size={sc(17)} color={c.fg} />
+      </View>
+    </Press>
+  );
+}
+
+/** Circle avatar with the first letter of a name. */
+export function Avatar({ name, size = 34, onPress }: { name: string; size?: number; onPress?: () => void }) {
+  const { c } = useApp();
+  const s = sc(size);
+  const inner = (
+    <View
+      style={{
+        width: s,
+        height: s,
+        borderRadius: s / 2,
+        backgroundColor: c.panel2,
+        borderWidth: 1.5,
+        borderColor: c.limeText,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Txt v="num" size={size * 0.38} lime>
+        {(name.trim()[0] ?? 'B').toUpperCase()}
+      </Txt>
+    </View>
+  );
+  return onPress ? (
+    <Press onPress={onPress} accessibilityLabel="profile">
+      {inner}
+    </Press>
+  ) : (
+    inner
+  );
+}
+
+/** Small lime check circle (done) or empty ring (not done). */
+export function CheckDot({ done, size = 22, onPress }: { done: boolean; size?: number; onPress?: () => void }) {
+  const { c } = useApp();
+  const s = sc(size);
+  const dot = (
+    <View
+      style={{
+        width: s,
+        height: s,
+        borderRadius: s / 2,
+        backgroundColor: done ? c.lime : 'transparent',
+        borderWidth: done ? 0 : 1.5,
+        borderColor: c.line,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      {done ? <Icon name="check" size={s * 0.6} color={c.onLime} /> : null}
+    </View>
+  );
+  return onPress ? <Press onPress={onPress}>{dot}</Press> : dot;
+}
+
+/** Fades and slides children up when the screen opens (staggered by index). */
+export function Rise({ i = 0, children, style }: { i?: number; children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  const anim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(anim, {
+      toValue: 1,
+      duration: dur(600),
+      delay: dur(Math.min(i, 6) * 60),
+      easing: Easing.bezier(0.2, 0.8, 0.2, 1),
+      useNativeDriver: Platform.OS !== 'web',
+    }).start();
+  }, [anim, i]);
+  return (
+    <Animated.View
+      style={[
+        style,
+        { opacity: anim, transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] },
+      ]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+export function Divider() {
+  const { c } = useApp();
+  return <View style={{ height: 1, backgroundColor: c.line }} />;
+}

@@ -1,0 +1,283 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { TextInput, View } from 'react-native';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+
+import { Icon } from '../../components/Icon';
+import { limeShades, Mannequin, Muscle } from '../../components/Mannequin';
+import { Screen } from '../../components/Screen';
+import { Txt } from '../../components/Txt';
+import { Btn, Card, IconBtn, Pill, Press, Rise, Row, success, thud } from '../../components/ui';
+import { todayWorkout } from '../../data/sample';
+import { goBack } from '../../data/nav';
+import { StringKey } from '../../i18n/strings';
+import { useApp, useDir } from '../../state/app';
+import { sc } from '../../theme/scale';
+
+const REST_SECONDS = 90;
+
+const muscleName: Record<Muscle, { en: string; ar: string }> = {
+  head: { en: 'Head', ar: 'الراس' },
+  delts: { en: 'Shoulders', ar: 'الكتف' },
+  chest: { en: 'Chest', ar: 'الصدر' },
+  abs: { en: 'Abs', ar: 'البطن' },
+  arms: { en: 'Arms', ar: 'الدراع' },
+  glutes: { en: 'Glutes', ar: 'المؤخرة' },
+  quads: { en: 'Quads', ar: 'الفخذ' },
+  calves: { en: 'Calves', ar: 'السمانة' },
+};
+
+type SetRow = { kg: string; reps: string; done: boolean };
+
+// 05 · Exercise logging: demo stage, sets table, auto rest timer, new-best alert
+export default function ExerciseScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { c, t, n, lang, set, showToast } = useApp();
+  const d = useDir();
+  const list = todayWorkout.exercises;
+  const index = Math.max(0, list.findIndex((e) => e.id === id));
+  const ex = list[index];
+
+  const initial = useMemo<SetRow[]>(
+    () =>
+      Array.from({ length: ex.sets }, (_, i) => {
+        const last = ex.last[i] ?? ex.last[ex.last.length - 1];
+        return { kg: String(last.kg + 2.5), reps: String(last.reps), done: false };
+      }),
+    [ex],
+  );
+  const [rows, setRows] = useState<SetRow[]>(initial);
+  const [rest, setRest] = useState(0);
+  const [best, setBest] = useState<{ kg: string; reps: string } | null>(null);
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    setRows(initial);
+    setRest(0);
+    setBest(null);
+  }, [initial]);
+
+  useEffect(() => {
+    if (rest <= 0) {
+      if (timer.current) clearInterval(timer.current);
+      timer.current = null;
+      return;
+    }
+    if (!timer.current) {
+      timer.current = setInterval(() => {
+        setRest((r) => {
+          if (r <= 1) success();
+          return Math.max(0, r - 1);
+        });
+      }, 1000);
+    }
+  }, [rest]);
+  useEffect(
+    () => () => {
+      if (timer.current) clearInterval(timer.current);
+    },
+    [],
+  );
+
+  const lastBest = Math.max(...ex.last.map((l) => l.kg * l.reps));
+  const active = rows.findIndex((r) => !r.done);
+
+  const toggle = (i: number) => {
+    const row = rows[i];
+    const done = !row.done;
+    setRows(rows.map((r, j) => (j === i ? { ...r, done } : r)));
+    if (done) {
+      thud();
+      setRest(REST_SECONDS);
+      const kg = parseFloat(row.kg) || 0;
+      const reps = parseInt(row.reps, 10) || 0;
+      if (kg * reps > lastBest) setBest({ kg: row.kg, reps: row.reps });
+    }
+  };
+  const edit = (i: number, patch: Partial<SetRow>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+
+  const isLast = index === list.length - 1;
+  const next = () => {
+    if (isLast) {
+      set({ workoutDone: true });
+      success();
+      showToast(t('ex.doneToast'));
+      goBack();
+    } else {
+      router.replace(`/exercise/${list[index + 1].id}`);
+    }
+  };
+
+  const mm = Math.floor(rest / 60);
+  const ss = String(rest % 60).padStart(2, '0');
+  const cell = { fontFamily: lang === 'ar' ? 'Cairo_700Bold' : 'Oswald_600SemiBold', fontSize: sc(14), color: c.fg, textAlign: 'center' as const, paddingVertical: sc(3) };
+
+  return (
+    <Screen
+      footer={
+        <View style={{ gap: sc(10) }}>
+          {rest > 0 || best ? (
+            <Press onPress={() => setRest(0)} disabled={rest === 0} accessibilityLabel={t('ex.skip')}>
+              <Card bg={c.lime} border="transparent" padV={10} padH={14}>
+                <Row between>
+                  <View style={{ width: sc(96) }}>
+                    <Txt w={700} size={11} color="#0B0C0E" style={{ opacity: 0.7 }}>
+                      {t('ex.rest')}
+                    </Txt>
+                    <Txt v="num" latin size={24} color="#0B0C0E">
+                      {`${mm}:${ss}`}
+                    </Txt>
+                    <View style={{ height: 3, borderRadius: 2, backgroundColor: 'rgba(11,12,14,0.25)', marginTop: sc(6), overflow: 'hidden', flexDirection: d.row }}>
+                      <View style={{ height: '100%', width: `${(rest / REST_SECONDS) * 100}%`, backgroundColor: '#0B0C0E' }} />
+                    </View>
+                  </View>
+                  {best ? (
+                    <View style={{ alignItems: d.alignEnd }}>
+                      <Row gap={5}>
+                        <Icon name="trophy" size={sc(14)} color="#0B0C0E" />
+                        <Txt w={800} size={11} color="#0B0C0E">
+                          {t('ex.best')}
+                        </Txt>
+                      </Row>
+                      <Txt w={800} size={11} color="#0B0C0E">
+                        {n(`${best.kg} ${t('common.kg')} × ${best.reps}`)}
+                      </Txt>
+                    </View>
+                  ) : rest > 0 ? (
+                    <Txt size={11} w={700} color="#0B0C0E" style={{ opacity: 0.7 }}>
+                      {t('ex.skip')}
+                    </Txt>
+                  ) : null}
+                </Row>
+              </Card>
+            </Press>
+          ) : (
+            <Txt size={11} muted align="center">
+              {t('ex.tapCheck')}
+            </Txt>
+          )}
+          <Btn title={isLast ? t('ex.finish') : t('ex.next')} ghost={active !== -1} onPress={next} />
+        </View>
+      }
+    >
+      <Row between>
+        <IconBtn name="back" mirror onPress={goBack} label={t('common.back')} />
+        <Txt size={11} muted>
+          {t('ex.of', { n: index + 1, total: list.length })}
+        </Txt>
+        <IconBtn name="swap" onPress={() => showToast(t('ex.swap'))} />
+      </Row>
+
+      <Rise key={`stage-${ex.id}`} i={0}>
+        <View style={{ height: sc(198), borderRadius: sc(20), borderWidth: 1, borderColor: c.line, overflow: 'hidden', backgroundColor: c.stageOuter }}>
+          <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100" style={{ position: 'absolute' }}>
+            <Defs>
+              <RadialGradient id="stage" cx="50%" cy="45%" r="60%">
+                <Stop offset="0" stopColor={c.stageInner} />
+                <Stop offset="0.7" stopColor={c.stageOuter} />
+              </RadialGradient>
+            </Defs>
+            <Rect width="100" height="100" fill="url(#stage)" />
+          </Svg>
+          <View style={{ alignItems: 'center', paddingTop: sc(10) }}>
+            <Mannequin height={sc(180)} colors={{ [ex.primary]: c.lime, ...(ex.secondary ? { [ex.secondary]: limeShades.b } : {}) }} />
+          </View>
+          <Press onPress={() => showToast(t('ex.video'))} style={{ position: 'absolute', left: sc(10), bottom: sc(10) }} accessibilityLabel="play">
+            <View style={{ width: sc(36), height: sc(36), borderRadius: sc(18), backgroundColor: c.lime, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="play" size={sc(16)} color={c.onLime} />
+            </View>
+          </Press>
+          <View style={{ position: 'absolute', right: sc(10), bottom: sc(16), backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 999, paddingHorizontal: sc(9), paddingVertical: sc(3) }}>
+            <Txt w={700} size={10} color="#fff">
+              {n('0:08')}
+            </Txt>
+          </View>
+        </View>
+      </Rise>
+
+      <Rise key={`title-${ex.id}`} i={1} style={{ gap: sc(8) }}>
+        <View>
+          <Txt v="display" size={22}>
+            {lang === 'ar' ? ex.ar : ex.en}
+          </Txt>
+          <Txt size={13} muted arabic={lang === 'en'} latin={lang === 'ar'}>
+            {lang === 'ar' ? ex.en : ex.ar}
+          </Txt>
+        </View>
+        <Row gap={6}>
+          <Pill lime>
+            {muscleName[ex.primary][lang]} · {t('ex.primary')}
+          </Pill>
+          {ex.secondary ? (
+            <Pill>
+              {muscleName[ex.secondary][lang]} · {t('ex.secondary')}
+            </Pill>
+          ) : null}
+        </Row>
+      </Rise>
+
+      <Rise key={`sets-${ex.id}`} i={2}>
+        <Card padV={8} padH={12}>
+          <Row gap={0} style={{ paddingBottom: sc(6) }}>
+            {(['ex.set', 'ex.last', 'ex.kg', 'ex.reps'] as StringKey[]).map((k, i) => (
+              <Txt key={k} w={700} size={11} muted align={i > 1 ? 'center' : 'start'} style={i === 0 ? { width: sc(34) } : i === 1 ? { flex: 1 } : { width: sc(i === 2 ? 58 : 48) }}>
+                {t(k)}
+              </Txt>
+            ))}
+            <View style={{ width: sc(34) }} />
+          </Row>
+          {rows.map((r, i) => {
+            const last = ex.last[i] ?? ex.last[ex.last.length - 1];
+            const isActive = i === active;
+            return (
+              <Row key={i} gap={0} style={{ paddingVertical: sc(6), borderTopWidth: 1, borderTopColor: c.line }}>
+                <Txt v="num" size={13} style={{ width: sc(34) }}>
+                  {n(i + 1)}
+                </Txt>
+                <Txt size={11} muted style={{ flex: 1 }}>
+                  {n(`${last.kg} × ${last.reps}`)}
+                </Txt>
+                <View style={{ width: sc(58), paddingHorizontal: sc(4) }}>
+                  <TextInput
+                    value={r.kg}
+                    onChangeText={(v) => edit(i, { kg: v.replace(',', '.') })}
+                    keyboardType="decimal-pad"
+                    selectTextOnFocus
+                    editable={!r.done}
+                    style={[cell, { borderRadius: 7, borderWidth: 1, borderColor: isActive ? c.limeText : 'transparent' }]}
+                  />
+                </View>
+                <View style={{ width: sc(48), paddingHorizontal: sc(4) }}>
+                  <TextInput
+                    value={r.reps}
+                    onChangeText={(v) => edit(i, { reps: v.replace(/[^0-9]/g, '') })}
+                    keyboardType="number-pad"
+                    selectTextOnFocus
+                    editable={!r.done}
+                    style={[cell, { borderRadius: 7, borderWidth: 1, borderColor: 'transparent' }]}
+                  />
+                </View>
+                <Press onPress={() => toggle(i)} haptic={false} accessibilityLabel={`set ${i + 1}`} style={{ width: sc(34), alignItems: d.alignEnd }}>
+                  <View
+                    style={{
+                      width: sc(30),
+                      height: sc(26),
+                      borderRadius: 8,
+                      backgroundColor: r.done ? c.lime : 'transparent',
+                      borderWidth: r.done ? 0 : 1,
+                      borderColor: isActive ? c.limeText : c.line,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {r.done ? <Icon name="check" size={sc(14)} color={c.onLime} /> : null}
+                  </View>
+                </Press>
+              </Row>
+            );
+          })}
+        </Card>
+      </Rise>
+    </Screen>
+  );
+}
