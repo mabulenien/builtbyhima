@@ -8,6 +8,8 @@ import { limeShades, Mannequin, Muscle } from '../../components/Mannequin';
 import { Screen } from '../../components/Screen';
 import { Txt } from '../../components/Txt';
 import { Btn, Card, IconBtn, Pill, Press, Rise, Row, success, thud } from '../../components/ui';
+import { ExerciseDemo } from '../../components/ExerciseDemo';
+import { demos, library } from '../../data/demos';
 import { todayList } from '../../data/sample';
 import { goBack } from '../../data/nav';
 import { StringKey } from '../../i18n/strings';
@@ -36,7 +38,8 @@ export default function ExerciseScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { c, t, n, lang, set, showToast } = useApp();
   const d = useDir();
-  const list = todayList;
+  // exercises from the library open as their own short list
+  const list = library.some((e) => e.id === id) ? library : todayList;
   const index = Math.max(0, list.findIndex((e) => e.id === id));
   const ex = list[index];
 
@@ -50,6 +53,10 @@ export default function ExerciseScreen() {
   );
   const [rows, setRows] = useState<SetRow[]>(initial);
   const [rest, setRest] = useState(0);
+  const [playing, setPlaying] = useState(true);
+  const [stageW, setStageW] = useState(0);
+  const demo = demos[ex.id];
+  const stageH = sc(demo ? 236 : 198);
   const [best, setBest] = useState<{ kg: string; reps: string } | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -171,7 +178,31 @@ export default function ExerciseScreen() {
       </Row>
 
       <Rise key={`stage-${ex.id}`} i={0}>
-        <View style={{ height: sc(198), borderRadius: sc(20), borderWidth: 1, borderColor: c.line, overflow: 'hidden', backgroundColor: c.stageOuter }}>
+        <View
+          onLayout={(e) => setStageW(e.nativeEvent.layout.width)}
+          style={{ height: stageH, borderRadius: sc(20), borderWidth: 1, borderColor: c.line, overflow: 'hidden', backgroundColor: demo ? '#030A0D' : c.stageOuter }}
+        >
+          {demo ? (
+            <>
+              {/* the demo: start and end drawing of the character, gliding in a loop */}
+              <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+                {stageW > 0 ? <ExerciseDemo demo={demo} width={stageW} height={stageH} playing={playing} /> : null}
+              </View>
+              <Press onPress={() => setPlaying((p) => !p)} style={{ position: 'absolute', left: sc(10), bottom: sc(10) }} accessibilityLabel={playing ? 'pause' : 'play'}>
+                <View style={{ width: sc(36), height: sc(36), borderRadius: sc(18), backgroundColor: '#D4FF3F', alignItems: 'center', justifyContent: 'center' }}>
+                  {playing ? (
+                    <View style={{ flexDirection: 'row', gap: sc(4) }}>
+                      <View style={{ width: sc(4), height: sc(13), borderRadius: 2, backgroundColor: '#030A0D' }} />
+                      <View style={{ width: sc(4), height: sc(13), borderRadius: 2, backgroundColor: '#030A0D' }} />
+                    </View>
+                  ) : (
+                    <Icon name="play" size={sc(16)} color="#030A0D" />
+                  )}
+                </View>
+              </Press>
+            </>
+          ) : (
+            <>
           <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100" style={{ position: 'absolute' }}>
             <Defs>
               <RadialGradient id="stage" cx="50%" cy="45%" r="60%">
@@ -199,14 +230,18 @@ export default function ExerciseScreen() {
               {n('0:08')}
             </Txt>
           </View>
+            </>
+          )}
         </View>
       </Rise>
 
-      <Rise key={`title-${ex.id}`} i={1} style={{ gap: sc(8) }}>
+      <Rise key={`title-${ex.id}`} i={1}>
+        <Row gap={10} align="center">
+          <View style={{ flex: 1, gap: sc(8) }}>
         <Txt v="display" size={22}>
           {lang === 'ar' ? ex.ar : ex.en}
         </Txt>
-        <Row gap={6}>
+        <Row gap={6} style={{ flexWrap: "wrap" }}>
           <Pill lime>
             {muscleName[ex.primary][lang]} · {t('ex.primary')}
           </Pill>
@@ -214,6 +249,16 @@ export default function ExerciseScreen() {
             <Pill>
               {muscleName[ex.secondary][lang]} · {t('ex.secondary')}
             </Pill>
+          ) : null}
+        </Row>
+          </View>
+          {/* with a demo on the stage, the muscle map sits beside the title */}
+          {demo ? (
+            <View style={{ flexDirection: 'row', gap: sc(4), backgroundColor: '#030A0D', borderRadius: sc(12), paddingVertical: sc(6), paddingHorizontal: sc(8) }}>
+              {(['front', 'back'] as const).map((v) => (
+                <Mannequin bare key={v} view={v} height={sc(58)} colors={{ [ex.primary]: '#D4FF3F', ...(ex.secondary ? { [ex.secondary]: limeShades.b } : {}) }} />
+              ))}
+            </View>
           ) : null}
         </Row>
       </Rise>

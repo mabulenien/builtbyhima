@@ -9,6 +9,8 @@ import { Screen } from '../../components/Screen';
 import { Label, Txt } from '../../components/Txt';
 import { Card, Divider, Pill, Press, Rise, Row } from '../../components/ui';
 import { nextDays, weekIndex } from '../../data/date';
+import { DemoThumb } from '../../components/ExerciseDemo';
+import { demos, library } from '../../data/demos';
 import { todayWorkout, type Exercise } from '../../data/sample';
 import { StringKey } from '../../i18n/strings';
 import { useApp, useDir } from '../../state/app';
@@ -127,6 +129,13 @@ export default function Train() {
           <View style={{ marginTop: sc(10) }}>
             <Cardio planned={todayWorkout.cardio.minutes} />
           </View>
+          <Row between style={{ marginTop: sc(14) }}>
+            <Label>{t('train.demos')}</Label>
+            <Txt size={11} muted>
+              {t('train.demosD')}
+            </Txt>
+          </Row>
+          <ExList list={library} />
         </Rise>
       )}
     </Screen>
@@ -152,8 +161,8 @@ function ExList({ list }: { list: Exercise[] }) {
           {i > 0 ? <Divider /> : null}
           <Press onPress={() => router.push(`/exercise/${ex.id}`)}>
             <Row style={{ paddingVertical: sc(9) }}>
-              <View style={{ width: sc(42), height: sc(46), borderRadius: sc(14), backgroundColor: c.mode === 'light' ? BODY_BG : c.panel2, alignItems: 'center', justifyContent: 'center' }}>
-                <Mannequin bare height={sc(40)} colors={{ [ex.primary]: c.lime }} />
+              <View style={{ width: sc(42), height: sc(46), borderRadius: sc(14), backgroundColor: demos[ex.id] || c.mode === 'light' ? BODY_BG : c.panel2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+                {demos[ex.id] ? <DemoThumb demo={demos[ex.id]} size={sc(46)} /> : <Mannequin bare height={sc(40)} colors={{ [ex.primary]: c.lime }} />}
               </View>
               <View style={{ flex: 1 }}>
                 <Txt w={700} size={13}>
