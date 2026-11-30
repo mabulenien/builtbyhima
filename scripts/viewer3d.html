@@ -28,7 +28,7 @@ body.shaded .status{color:#23282c}
 
   var INK = new THREE.Color(0x030a0d).convertSRGBToLinear();
   var PAPER = new THREE.Color(0xf1efe6).convertSRGBToLinear();
-  var EQUIP = new THREE.Color(0xf26a35).convertSRGBToLinear();
+  var EQUIP = new THREE.Color(B.equip || '#C9F31D').convertSRGBToLinear();   // equipment in the app's green (owner, 30 Nov); the chest dot stays orange (it is in the body texture)
   var STUDIO = new THREE.Color(0x9a9fa8);
   var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
   renderer.outputEncoding = THREE.sRGBEncoding;
