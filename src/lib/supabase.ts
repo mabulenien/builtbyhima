@@ -27,7 +27,7 @@ if (Platform.OS !== 'web') {
 }
 
 /** Calls one of our server functions (sign-up, delete-account). */
-export async function callFunction(name: string, body: unknown, token?: string): Promise<{ ok: boolean; error?: string }> {
+export async function callFunction(name: string, body: unknown, token?: string): Promise<{ ok: boolean; error?: string; data?: Record<string, unknown> }> {
   try {
     const res = await fetch(`${SUPABASE_URL}/functions/v1/${name}`, {
       method: 'POST',
@@ -39,7 +39,7 @@ export async function callFunction(name: string, body: unknown, token?: string):
       body: JSON.stringify(body ?? {}),
     });
     const json = await res.json().catch(() => ({}));
-    return res.ok ? { ok: true } : { ok: false, error: json.error ?? 'failed' };
+    return res.ok ? { ok: true, data: json } : { ok: false, error: json.error ?? 'failed' };
   } catch {
     return { ok: false, error: 'offline' };
   }

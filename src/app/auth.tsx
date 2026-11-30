@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, TextInput, View } from 'react-native';
 
 import { Icon } from '../components/Icon';
@@ -25,6 +25,63 @@ export default function Auth() {
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // after "Create account": the 6-digit code that was emailed
+  const [codeStep, setCodeStep] = useState(false);
+  const [code, setCode] = useState('');
+  const [wait, setWait] = useState(0);
+  useEffect(() => {
+    if (wait <= 0) return;
+    const id = setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => clearTimeout(id);
+  }, [wait]);
+
+  // the answers from onboarding become the profile, then into the app
+  const finish = async () => {
+    await data.saveProfile({
+      full_name: app.name.trim(),
+      sex: app.sex,
+      goal: app.goal,
+      coached: app.coached,
+      checkin_day: app.checkinDay,
+      height_cm: app.height,
+      start_weight_kg: app.weight,
+      goal_weight_kg: app.goalWeight,
+      lang: app.lang,
+      onboarded: true,
+    });
+    setBusy(false);
+    success();
+    app.set({ onboarded: true });
+    router.dismissAll();
+    router.replace('/(tabs)');
+  };
+
+  const confirmCode = async (value = code) => {
+    if (busy) return;
+    if (value.length !== 6) return setErr('wrong_code');
+    setErr(null);
+    setBusy(true);
+    const error = await data.verifyEmail(email.trim().toLowerCase(), password, value);
+    if (error) {
+      setBusy(false);
+      return setErr(error);
+    }
+    await finish();
+  };
+
+  const resend = async () => {
+    if (busy || wait > 0) return;
+    setErr(null);
+    setBusy(true);
+    const r = await data.signUp(email.trim().toLowerCase(), password);
+    setBusy(false);
+    if (r === 'code') {
+      setCode('');
+      setWait(60);
+      return app.showToast(t('auth.codeSent'));
+    }
+    setErr(r ?? 'failed');
+  };
 
   const submit = async () => {
     if (busy) return;
@@ -35,28 +92,18 @@ export default function Auth() {
     setBusy(true);
     if (signup) {
       const error = await data.signUp(e, password);
+      // 'wait' = a code went out less than a minute ago (he came back to this page): it is still good
+      if (error === 'code' || error === 'wait') {
+        setBusy(false);
+        setCode('');
+        if (error === 'code') setWait(60);
+        return setCodeStep(true);
+      }
       if (error) {
         setBusy(false);
         return setErr(error);
       }
-      // the answers from onboarding become the profile
-      await data.saveProfile({
-        full_name: app.name.trim(),
-        sex: app.sex,
-        goal: app.goal,
-        coached: app.coached,
-        checkin_day: app.checkinDay,
-        height_cm: app.height,
-        start_weight_kg: app.weight,
-        goal_weight_kg: app.goalWeight,
-        lang: app.lang,
-        onboarded: true,
-      });
-      setBusy(false);
-      success();
-      app.set({ onboarded: true });
-      router.dismissAll();
-      router.replace('/(tabs)');
+      await finish();
     } else {
       const error = await data.signIn(e, password);
       setBusy(false);
@@ -110,6 +157,91 @@ export default function Auth() {
       </Row>
     </Card>
   );
+
+  if (codeStep)
+    return (
+      <Screen
+        gap={14}
+        footer={
+          busy ? (
+            <View style={{ paddingVertical: sc(14), alignItems: 'center' }}>
+              <ActivityIndicator color={c.limeText} />
+            </View>
+          ) : (
+            <Btn title={t('auth.codeConfirm')} onPress={() => confirmCode()} />
+          )
+        }
+      >
+        <Row between style={{ marginTop: sc(2) }}>
+          <IconBtn
+            name="back"
+            mirror
+            onPress={() => {
+              setCodeStep(false);
+              setErr(null);
+            }}
+            label={t('common.back')}
+          />
+          <View />
+        </Row>
+        <Rise>
+          <Txt v="display" size={30} style={{ marginTop: sc(4) }}>
+            {t('auth.codeTitle')}
+          </Txt>
+          <Txt size={13} muted style={{ marginTop: sc(8), lineHeight: sc(19) }}>
+            {t('auth.codeSub').replace('{email}', email.trim().toLowerCase())}
+          </Txt>
+        </Rise>
+        <Rise i={1} style={{ gap: sc(10) }}>
+          <Label>{t('auth.code')}</Label>
+          <Card pad={4}>
+            <TextInput
+              value={code}
+              onChangeText={(v) => {
+                const digits = v.replace(/\D/g, '').slice(0, 6);
+                setCode(digits);
+                if (err) setErr(null);
+                // the last digit sends it, no extra tap needed
+                if (digits.length === 6 && digits !== code) confirmCode(digits);
+              }}
+              placeholder="000000"
+              placeholderTextColor={c.muted}
+              accessibilityLabel={t('auth.code')}
+              keyboardType="number-pad"
+              textContentType="oneTimeCode"
+              autoComplete="one-time-code"
+              autoFocus
+              maxLength={6}
+              style={{ color: c.fg, fontFamily: 'Inter_700Bold', fontSize: sc(26), letterSpacing: sc(8), textAlign: 'center', paddingVertical: sc(12) }}
+            />
+          </Card>
+          {err ? (
+            <Txt size={12.5} w={700} color={c.orange} accessibilityLiveRegion="polite">
+              {t(`auth.err.${err}` as StringKey)}
+            </Txt>
+          ) : (
+            <Txt size={11.5} muted>
+              {t('auth.codeSpam')}
+            </Txt>
+          )}
+        </Rise>
+        <Press onPress={resend}>
+          <Txt size={12.5} w={700} align="center" color={wait > 0 ? c.muted : c.limeText} style={{ paddingVertical: sc(8) }}>
+            {wait > 0 ? t('auth.codeResendIn').replace('{s}', app.n(wait)) : t('auth.codeResend')}
+          </Txt>
+        </Press>
+        <Press
+          onPress={() => {
+            setCodeStep(false);
+            setErr(null);
+          }}
+        >
+          <Txt size={12.5} muted align="center" style={{ paddingVertical: sc(4) }}>
+            {t('auth.codeChange')}
+          </Txt>
+        </Press>
+      </Screen>
+    );
 
   return (
     <Screen
