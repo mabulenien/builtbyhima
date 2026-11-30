@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -124,15 +124,30 @@ export function Chip({ label, on, onPress }: { label: string; on: boolean; onPre
   );
 }
 
+/** One line that slides sideways and runs to the screen edges. In Arabic it starts from the right. */
+export function HScroll({ children }: { children: React.ReactNode }) {
+  const d = useDir();
+  const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const flipped = d.row === 'row-reverse';
+  return (
+    <ScrollView
+      ref={ref}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      onContentSizeChange={() => (flipped ? ref.current?.scrollToEnd({ animated: false }) : null)}
+      style={{ marginHorizontal: -sc(18), flexGrow: 0 }}
+      contentContainerStyle={{ flexDirection: d.row, gap: sc(7), paddingHorizontal: sc(18) }}
+    >
+      {children}
+    </ScrollView>
+  );
+}
+
 export function ChipRow({ children, scroll }: { children: React.ReactNode; scroll?: boolean }) {
   const d = useDir();
-  // scroll: one line that slides sideways (and runs to the screen edges), so many chips stay tidy
-  if (scroll)
-    return (
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -sc(18), flexGrow: 0 }} contentContainerStyle={{ flexDirection: d.row, gap: sc(7), paddingHorizontal: sc(18) }}>
-        {children}
-      </ScrollView>
-    );
+  // scroll: one line that slides sideways, so many chips stay tidy
+  if (scroll) return <HScroll>{children}</HScroll>;
   return <View style={{ flexDirection: d.row, flexWrap: 'wrap', gap: sc(7) }}>{children}</View>;
 }
 

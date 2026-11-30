@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
@@ -27,6 +27,7 @@ import {
 import type { Exercise } from '../../data/plan';
 import { useB } from '../../i18n/build';
 import { useApp, useDir } from '../../state/app';
+import { editTarget, useCoach } from '../../state/coach';
 import { useData } from '../../state/data';
 import { sc } from '../../theme/scale';
 
@@ -43,10 +44,14 @@ export default function BuildWorkout() {
   const b = useB();
   const d = useDir();
   const data = useData();
+  const coach = useCoach();
   const ar = lang === 'ar';
+  // the coach opened this for one of his clients: start from that client's plan and save it to them
+  const { client } = useLocalSearchParams<{ client?: string }>();
+  const [target] = useState(() => (client && editTarget.current?.row.id === client ? editTarget.current : null));
 
   // start from the person's own saved plan when there is one, otherwise from a suggestion
-  const [draft, setDraft] = useState<Draft>(() => (!coached && data.profile ? planToDraft(data.planDays) : null) ?? suggestedDraft(4, goal));
+  const [draft, setDraft] = useState<Draft>(() => (target ? (target.days ? planToDraft(target.days) : null) : !coached && data.profile ? planToDraft(data.planDays) : null) ?? suggestedDraft(4, target?.row.goal ?? goal));
   const [step, setStep] = useState(1);
   const [openSlot, setOpenSlot] = useState<number | null>(null);
   const [dayIx, setDayIx] = useState(() => Math.max(0, draft.days.findIndex((d) => d.kind !== 'rest')));
@@ -178,11 +183,11 @@ export default function BuildWorkout() {
     }
     if (saving) return;
     setSaving(true);
-    const err = await data.saveWorkout(draftToPlan(draft));
+    const err = target ? await coach.saveWorkout(target.row.id, draftToPlan(draft)) : await data.saveWorkout(draftToPlan(draft));
     setSaving(false);
     if (err) return showToast(b('failed'));
     success();
-    app.set({ workoutDone: false, cardioDone: false });
+    if (!target) app.set({ workoutDone: false, cardioDone: false });
     showToast(b('saved'));
     router.back();
   };
@@ -193,7 +198,7 @@ export default function BuildWorkout() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <StepPage title={b('wTitle')} step={step} total={TOTAL} question={questions[step - 1]} hint={hints[step - 1]} onBack={back} onNext={next} nextLabel={step === TOTAL ? b('save') : undefined} busy={saving}>
+      <StepPage title={target ? target.row.full_name.split(' ')[0] || b('wTitle') : b('wTitle')} step={step} total={TOTAL} question={questions[step - 1]} hint={hints[step - 1]} onBack={back} onNext={next} nextLabel={step === TOTAL ? b('save') : undefined} busy={saving}>
         {step === 1 ? (
           <>
             <Choices value={count} onChange={changeCount} options={[2, 3, 4, 5, 6].map((v) => ({ value: v, label: n(v) }))} />

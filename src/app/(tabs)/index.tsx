@@ -13,6 +13,7 @@ import { longDate } from '../../data/date';
 import { quotes, selfTips } from '../../data/sample';
 import { dayList, dayMuscles } from '../../data/plan';
 import { prefetch3d } from '../../data/model3d';
+import { useK } from '../../i18n/coach';
 import { StringKey } from '../../i18n/strings';
 import { useApp, useDir } from '../../state/app';
 import { useData } from '../../state/data';
@@ -20,7 +21,8 @@ import { sc } from '../../theme/scale';
 
 // 03 · Home dashboard (12 · the same screen in Arabic)
 export default function Home() {
-  const { c, t, n, lang, name, mealsDone, waterMl, waterGoal, workoutDone, showToast, checkinDay, lastCheckin, coached, goalWeight } = useApp();
+  const { c, t, n, lang, name, mealsDone, waterMl, waterGoal, workoutDone, showToast, checkinDay, lastCheckin, coached, goalWeight, isCoach, set } = useApp();
+  const k = useK();
   const dir = useDir();
   const { meals: mealPlan, todayWorkout, weights, streak } = useData();
 
@@ -62,6 +64,33 @@ export default function Home() {
           <IconBtn name="bell" onPress={() => showToast(t('misc.bell'))} />
         </Row>
       </Rise>
+
+      {isCoach ? (
+        <Rise i={0}>
+          <Press
+            onPress={() => {
+              set({ coachMode: true });
+              router.replace('/coach');
+            }}
+            accessibilityLabel={k('dashboard')}
+          >
+            <View style={{ flexDirection: dir.row, alignItems: 'center', gap: sc(10), borderRadius: sc(18), borderWidth: 1, borderColor: c.limeText, backgroundColor: c.panel, paddingVertical: sc(10), paddingHorizontal: sc(12) }}>
+              <Icon name="chart" size={sc(17)} color={c.limeText} />
+              <View style={{ flex: 1 }}>
+                <Txt w={800} size={13.5}>
+                  {k('dashboard')}
+                </Txt>
+                <Txt size={11} muted>
+                  {k('dashboardD')}
+                </Txt>
+              </View>
+              <View style={{ transform: dir.mirror }}>
+                <Icon name="chev" size={sc(15)} color={c.muted} />
+              </View>
+            </View>
+          </Press>
+        </Rise>
+      ) : null}
 
       <Rise i={1}>
         <Card>

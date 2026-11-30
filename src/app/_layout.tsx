@@ -13,6 +13,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Lock } from '../components/Lock';
 import { Toast } from '../components/Screen';
 import { AppProvider, useApp } from '../state/app';
+import { CoachProvider } from '../state/coach';
 import { DataProvider, useData } from '../state/data';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -51,6 +52,7 @@ function Root() {
         <Stack.Screen name="index" options={{ animation: 'none' }} />
         <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
         <Stack.Screen name="(tabs)" options={{ animation: 'fade', gestureEnabled: false }} />
+        <Stack.Screen name="coach" options={{ animation: 'fade', gestureEnabled: false }} />
         <Stack.Screen name="auth" />
         <Stack.Screen name="pro" options={{ presentation: 'modal' }} />
         <Stack.Screen name="quick-add" options={{ presentation: 'transparentModal', animation: 'fade' }} />
@@ -66,7 +68,9 @@ export default function Layout() {
     <SafeAreaProvider>
       <AppProvider>
         <DataProvider>
-          <Root />
+          <CoachProvider>
+            <Root />
+          </CoachProvider>
         </DataProvider>
       </AppProvider>
     </SafeAreaProvider>

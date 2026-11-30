@@ -17,6 +17,7 @@ export type Profile = {
   id: string;
   email: string | null;
   role: 'client' | 'coach';
+  coach_id: string | null;
   full_name: string;
   sex: Sex | null;
   goal: Goal | null;
@@ -276,6 +277,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const last = data.checkins[data.checkins.length - 1];
     appSet({
       onboarded: profile.onboarded,
+      isCoach: profile.role === 'coach',
       name: profile.full_name || '',
       ...(profile.sex ? { sex: profile.sex } : {}),
       ...(profile.goal ? { goal: profile.goal } : {}),

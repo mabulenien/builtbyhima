@@ -1,0 +1,438 @@
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import React, { useCallback, useState } from 'react';
+import { TextInput, View } from 'react-native';
+
+import { Stepper } from '../../../components/Build';
+import { CoachPhoto } from '../../../components/CoachPhoto';
+import { FlagLine, Initials, shortDate, useWhen, WeightChart } from '../../../components/CoachUI';
+import { Icon } from '../../../components/Icon';
+import { Screen } from '../../../components/Screen';
+import { Label, Txt } from '../../../components/Txt';
+import { Bar, Btn, Card, Divider, IconBtn, Pill, Press, Rise, Row, Seg, success } from '../../../components/ui';
+import { ClientDetail, flags, pkg, ymd } from '../../../data/coach';
+import { goBack } from '../../../data/nav';
+import { useK } from '../../../i18n/coach';
+import { StringKey } from '../../../i18n/strings';
+import { useApp, useDir } from '../../../state/app';
+import { editTarget, useCoach } from '../../../state/coach';
+import { sc } from '../../../theme/scale';
+
+type Pos = 'front' | 'side' | 'back';
+
+// Coach · one client: package, progress, check-ins, photos, plan and private notes.
+export default function CoachClient() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { c, n, t, lang, showToast } = useApp();
+  const d = useDir();
+  const k = useK();
+  const when = useWhen();
+  const coach = useCoach();
+  const row = coach.client(id);
+  const [detail, setDetail] = useState<ClientDetail | null>(null);
+  const [notes, setNotes] = useState('');
+  const [notesSaved, setNotesSaved] = useState('');
+  const [pos, setPos] = useState<Pos>('front');
+  const [editPkg, setEditPkg] = useState(false);
+  const [pName, setPName] = useState('');
+  const [pWeeks, setPWeeks] = useState(12);
+  const [pRenew, setPRenew] = useState<'keep' | 'today'>('today');
+  const [askMeals, setAskMeals] = useState(false);
+  const [allCheckins, setAllCheckins] = useState(false);
+  const font = lang === 'ar' ? 'Cairo_600SemiBold' : 'Inter_500Medium';
+
+  const { loadClient } = coach;
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      loadClient(id).then((x) => {
+        if (!live || !x) return;
+        setDetail(x);
+        setNotes((cur) => (cur ? cur : x.notes));
+        setNotesSaved(x.notes);
+      });
+      return () => {
+        live = false;
+      };
+      // the list of clients changing must not reload the page while the coach types
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [id]),
+  );
+
+  if (!row)
+    return (
+      <Screen>
+        <Row>
+          <IconBtn name="back" mirror onPress={goBack} label="back" />
+        </Row>
+        <Txt size={13} muted align="center" style={{ marginTop: sc(40) }}>
+          {coach.loaded ? k('notFound') : ''}
+        </Txt>
+      </Screen>
+    );
+
+  const f = flags(row);
+  const p = pkg(row);
+  const checkins = detail?.checkins ?? [];
+  const newestFirst = [...checkins].reverse();
+  const weights = [...(row.start_weight_kg != null ? [row.start_weight_kg] : []), ...checkins.map((x) => x.weight_kg)];
+  const now = row.last_weight ?? row.start_weight_kg;
+  const delta = row.last_weight != null && row.start_weight_kg != null ? Math.round((row.last_weight - row.start_weight_kg) * 10) / 10 : null;
+  const toGoal = now != null && row.goal_weight_kg != null ? Math.round(Math.abs(now - row.goal_weight_kg) * 10) / 10 : null;
+  const withPhotos = checkins.filter((x) => x.photo_front || x.photo_side || x.photo_back);
+  const firstPhotos = withPhotos[0];
+  const lastPhotos = withPhotos.length > 1 ? withPhotos[withPhotos.length - 1] : undefined;
+  const photoOf = (x: (typeof checkins)[number] | undefined) => (x ? (pos === 'front' ? x.photo_front : pos === 'side' ? x.photo_side : x.photo_back) : null);
+  const trainDays = detail?.workout?.days.filter((x) => !x.rest).length ?? row.planned_days ?? 0;
+  // meals made in the builder can be opened again; a hand-written plan can only be replaced
+  const builderMeals = !!detail?.meals?.meals.length && detail.meals.meals.every((m) => Array.isArray(m.foods));
+
+  const openPkg = () => {
+    setPName(row.package_name ?? '');
+    setPWeeks(row.package_weeks ?? 12);
+    setPRenew(row.package_start ? 'keep' : 'today');
+    setEditPkg(true);
+  };
+  const savePkg = async () => {
+    const name = pName.trim() || k('pkgNamePh');
+    const ok = await coach.savePackage(id, { name, weeks: pWeeks, start: pRenew === 'keep' && row.package_start ? row.package_start : ymd(new Date()) });
+    if (!ok) return showToast(k('failed'));
+    success();
+    setEditPkg(false);
+    showToast(k('saved'));
+  };
+  const saveNotes = async () => {
+    const ok = await coach.saveNotes(id, notes.trim());
+    if (!ok) return showToast(k('failed'));
+    setNotesSaved(notes.trim());
+    showToast(k('saved'));
+  };
+  const edit = (kind: 'workout' | 'nutrition') => {
+    editTarget.current = { row, days: detail?.workout?.days ?? null, meals: detail?.meals ?? null };
+    router.push(`/build/${kind}?client=${id}` as never);
+  };
+
+  const tile = (label: string, value: string, unit?: string, color?: string) => (
+    <View style={{ flex: 1, borderRadius: sc(18), backgroundColor: c.panel, borderWidth: 1, borderColor: c.cardBorder, paddingVertical: sc(11), paddingHorizontal: sc(12) }}>
+      <Txt size={10.5} muted>
+        {label}
+      </Txt>
+      <View style={{ flexDirection: d.row, alignItems: 'baseline', gap: sc(4) }}>
+        <Txt v="num" size={21} color={color}>
+          {value}
+        </Txt>
+        {unit ? (
+          <Txt size={11} muted>
+            {unit}
+          </Txt>
+        ) : null}
+      </View>
+    </View>
+  );
+  const info = (label: string, value: string) => (
+    <Row between style={{ paddingVertical: sc(9) }}>
+      <Txt size={12.5} muted>
+        {label}
+      </Txt>
+      <Txt size={12.5} w={600}>
+        {value}
+      </Txt>
+    </Row>
+  );
+  const planRow = (icon: 'train' | 'food', title: string, sub: string, action: string, onPress: () => void) => (
+    <Row style={{ paddingVertical: sc(10) }}>
+      <View style={{ width: sc(36), height: sc(36), borderRadius: sc(18), backgroundColor: c.panel2, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon name={icon} size={sc(16)} color={c.limeText} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Txt w={700} size={13.5}>
+          {title}
+        </Txt>
+        <Txt size={11.5} muted>
+          {sub}
+        </Txt>
+      </View>
+      <Pill big onPress={onPress}>
+        {action}
+      </Pill>
+    </Row>
+  );
+
+  return (
+    <Screen gap={14}>
+      <Rise i={0}>
+        <Row gap={10}>
+          <IconBtn name="back" mirror onPress={goBack} label="back" />
+          <Initials name={row.full_name} size={46} />
+          <View style={{ flex: 1 }}>
+            <Txt w={800} size={17} numberOfLines={1}>
+              {row.full_name || k('noName')}
+            </Txt>
+            <Txt size={11.5} muted numberOfLines={1}>
+              {row.goal ? k(`goal_${row.goal}`) : (row.email ?? '')}
+            </Txt>
+          </View>
+          <Press onPress={() => router.push(`/coach/chat/${id}` as never)} accessibilityLabel={k('message')}>
+            <View style={{ width: sc(42), height: sc(42), borderRadius: sc(21), backgroundColor: c.lime, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="coach" size={sc(19)} color={c.onLime} />
+            </View>
+          </Press>
+        </Row>
+      </Rise>
+
+      {f.length ? (
+        <Rise i={1}>
+          <Card pad={12}>
+            <View style={{ gap: sc(7) }}>
+              {f.map((x) => (
+                <FlagLine key={x.kind} flag={x} />
+              ))}
+            </View>
+          </Card>
+        </Rise>
+      ) : null}
+
+      {/* package */}
+      <Rise i={1}>
+        <Card highlight>
+          <Row between>
+            <Label lime>{k('package')}</Label>
+            {editPkg ? null : <Pill onPress={openPkg}>{p.state === 'none' ? k('packageSet') : k('packageEdit')}</Pill>}
+          </Row>
+          {editPkg ? (
+            <View style={{ gap: sc(10), marginTop: sc(8) }}>
+              <TextInput
+                value={pName}
+                onChangeText={setPName}
+                placeholder={k('pkgNamePh')}
+                placeholderTextColor={c.muted}
+                accessibilityLabel={k('pkgName')}
+                style={{ color: c.fg, fontFamily: font, fontSize: sc(14), paddingVertical: sc(10), paddingHorizontal: sc(12), borderRadius: sc(14), borderWidth: 1, borderColor: c.line, backgroundColor: c.panel2, textAlign: d.start }}
+              />
+              <Row between>
+                <Txt size={12.5}>{k('pkgWeeks')}</Txt>
+                <Stepper wide label={k('pkgWeeks')} text={k('weeks', { n: n(pWeeks) })} onMinus={() => setPWeeks(Math.max(1, pWeeks - 1))} onPlus={() => setPWeeks(Math.min(104, pWeeks + 1))} />
+              </Row>
+              {row.package_start ? (
+                <Seg
+                  value={pRenew}
+                  onChange={setPRenew}
+                  options={[
+                    { value: 'keep', label: k('pkgStartKeep', { date: n(shortDate(row.package_start, lang)) }) },
+                    { value: 'today', label: k('pkgRenew') },
+                  ]}
+                />
+              ) : null}
+              <Row gap={8}>
+                <Btn ghost small stretch title={k('cancel')} style={{ flex: 1 }} onPress={() => setEditPkg(false)} />
+                <Btn small stretch title={k('save')} style={{ flex: 1 }} onPress={savePkg} />
+              </Row>
+            </View>
+          ) : p.state === 'none' ? (
+            <Txt size={12.5} muted style={{ marginTop: sc(6) }}>
+              {k('packageNone')}
+            </Txt>
+          ) : (
+            <>
+              <Txt v="display" size={18} style={{ marginTop: sc(5), marginBottom: sc(8) }}>
+                {row.package_name}
+              </Txt>
+              <Bar value={p.pct} color={p.state === 'ended' ? c.red : p.state === 'ending' ? c.orange : undefined} />
+              <Row between style={{ marginTop: sc(6) }}>
+                <Txt size={11} muted>
+                  {k('pkgWeek', { a: n(p.week), b: n(p.weeks) })}
+                </Txt>
+                <Txt size={11} w={700} color={p.state === 'ended' ? c.red : p.state === 'ending' ? c.orange : undefined}>
+                  {p.state === 'ended' ? k('ended') : k('daysLeft', { n: n(p.daysLeft) })}
+                </Txt>
+              </Row>
+            </>
+          )}
+        </Card>
+      </Rise>
+
+      {/* numbers */}
+      <Rise i={2} style={{ gap: sc(8) }}>
+        <View style={{ flexDirection: d.row, gap: sc(8) }}>
+          {tile(k('weightNow'), now != null ? n(now) : '–', k('kg'))}
+          {tile(k('change'), delta == null ? '–' : `⁦${delta > 0 ? '+' : ''}${n(delta)}⁩`, k('kg'), delta != null && delta !== 0 && row.goal_weight_kg != null && row.start_weight_kg != null ? ((row.goal_weight_kg - row.start_weight_kg) * delta > 0 ? c.limeText : c.orange) : undefined)}
+        </View>
+        <View style={{ flexDirection: d.row, gap: sc(8) }}>
+          {tile(k('toGoal'), toGoal == null ? '–' : n(toGoal), k('kg'))}
+          {tile(k('bodyFat'), row.last_body_fat != null ? n(row.last_body_fat) : '–', '%')}
+        </View>
+        <View style={{ flexDirection: d.row, gap: sc(8) }}>
+          {tile(k('training'), row.planned_days ? `⁦${n(row.trained_7d)}/${n(row.planned_days)}⁩` : '–', k('thisWeek'))}
+          {tile(k('lastCheckin'), when.ago(row.last_checkin))}
+        </View>
+      </Rise>
+
+      <Rise i={3} style={{ gap: sc(8) }}>
+        <Label>{k('weightChart')}</Label>
+        <Card pad={10}>
+          {weights.length > 1 ? (
+            <WeightChart points={weights} goal={row.goal_weight_kg} />
+          ) : (
+            <Txt size={12} muted style={{ padding: sc(6) }}>
+              {k('chartEmpty')}
+            </Txt>
+          )}
+        </Card>
+      </Rise>
+
+      {/* check-ins */}
+      <Rise i={4} style={{ gap: sc(8) }}>
+        <Row between>
+          <Label>{k('checkins')}</Label>
+          {row.checkin_day != null ? (
+            <Txt size={11} muted>
+              {k('checkinDay', { day: t(`day.${row.checkin_day}` as StringKey) })}
+            </Txt>
+          ) : null}
+        </Row>
+        <Card padV={2} padH={12}>
+          {newestFirst.length === 0 ? (
+            <Txt size={12} muted style={{ paddingVertical: sc(12) }}>
+              {detail ? k('checkinsNone') : ''}
+            </Txt>
+          ) : null}
+          {(allCheckins ? newestFirst : newestFirst.slice(0, 4)).map((x, i) => {
+            const older = checkins[checkins.findIndex((y) => y.id === x.id) - 1];
+            const diff = older ? Math.round((x.weight_kg - older.weight_kg) * 10) / 10 : null;
+            return (
+              <View key={x.id}>
+                {i > 0 ? <Divider /> : null}
+                <Press onPress={() => router.push(`/coach/checkin/${x.id}?client=${id}` as never)}>
+                  <Row style={{ paddingVertical: sc(10) }}>
+                    <View style={{ flex: 1 }}>
+                      <Txt w={700} size={13}>
+                        {n(shortDate(x.checkin_date, lang))}
+                      </Txt>
+                      <Txt size={11.5} muted>
+                        {`${n(x.weight_kg)} ${k('kg')}${x.body_fat_pct != null ? ` · ${n(x.body_fat_pct)}%` : ''}${diff != null ? ` · ⁦${diff > 0 ? '+' : ''}${n(diff)}⁩` : ''}`}
+                      </Txt>
+                    </View>
+                    {x.reviewed_at ? (
+                      <Txt size={11} muted>
+                        {k('reviewed')}
+                      </Txt>
+                    ) : (
+                      <Pill lime solid>
+                        {k('isNew')}
+                      </Pill>
+                    )}
+                    <View style={{ transform: d.mirror }}>
+                      <Icon name="chev" size={sc(14)} color={c.muted} />
+                    </View>
+                  </Row>
+                </Press>
+              </View>
+            );
+          })}
+          {!allCheckins && newestFirst.length > 4 ? (
+            <>
+              <Divider />
+              <Press onPress={() => setAllCheckins(true)}>
+                <Txt size={12.5} w={700} lime align="center" style={{ paddingVertical: sc(11) }}>
+                  {k('seeAll')}
+                </Txt>
+              </Press>
+            </>
+          ) : null}
+        </Card>
+      </Rise>
+
+      {/* photos: first against latest */}
+      <Rise i={5} style={{ gap: sc(8) }}>
+        <Label>{k('photos')}</Label>
+        <Card pad={12}>
+          {firstPhotos ? (
+            <View style={{ gap: sc(10) }}>
+              <Seg
+                value={pos}
+                onChange={setPos}
+                options={[
+                  { value: 'front', label: k('front') },
+                  { value: 'side', label: k('side') },
+                  { value: 'back', label: k('backPos') },
+                ]}
+              />
+              <View style={{ flexDirection: d.row, gap: sc(8) }}>
+                <CoachPhoto path={photoOf(firstPhotos)} label={`${k('first')} · ${n(shortDate(firstPhotos.checkin_date, lang))}`} />
+                {lastPhotos ? <CoachPhoto path={photoOf(lastPhotos)} label={`${k('latest')} · ${n(shortDate(lastPhotos.checkin_date, lang))}`} /> : <View style={{ flex: 1 }} />}
+              </View>
+            </View>
+          ) : (
+            <Txt size={12} muted>
+              {detail ? k('photosNone') : ''}
+            </Txt>
+          )}
+        </Card>
+      </Rise>
+
+      {/* plan */}
+      <Rise i={6} style={{ gap: sc(8) }}>
+        <Label>{k('plan')}</Label>
+        <Card padV={2} padH={12}>
+          {planRow('train', k('workoutPlan'), k('workoutD', { n: n(trainDays) }), k('edit'), () => edit('workout'))}
+          <Divider />
+          {planRow('food', k('mealsPlan'), detail?.meals ? k('mealsD', { k: n(detail.meals.kcal.toLocaleString('en-US')), p: n(detail.meals.protein), m: n(detail.meals.meals.length) }) : '–', builderMeals ? k('edit') : k('rebuild'), () => (builderMeals || !detail?.meals ? edit('nutrition') : setAskMeals(true)))}
+          {askMeals ? (
+            <View style={{ gap: sc(8), paddingBottom: sc(12) }}>
+              <Txt size={12} color={c.orange} style={{ lineHeight: sc(18) }}>
+                {k('rebuildQ')}
+              </Txt>
+              <Row gap={8}>
+                <Btn ghost small stretch title={k('cancel')} style={{ flex: 1 }} onPress={() => setAskMeals(false)} />
+                <Btn
+                  small
+                  stretch
+                  title={k('yes')}
+                  style={{ flex: 1 }}
+                  onPress={() => {
+                    setAskMeals(false);
+                    edit('nutrition');
+                  }}
+                />
+              </Row>
+            </View>
+          ) : null}
+        </Card>
+      </Rise>
+
+      {/* private notes */}
+      <Rise i={7} style={{ gap: sc(8) }}>
+        <Label>{k('notes')}</Label>
+        <Card pad={12}>
+          <Txt size={11} muted style={{ marginBottom: sc(8) }}>
+            {k('notesD')}
+          </Txt>
+          <TextInput
+            value={notes}
+            onChangeText={setNotes}
+            placeholder={k('notesPh')}
+            placeholderTextColor={c.muted}
+            multiline
+            accessibilityLabel={k('notes')}
+            style={{ color: c.fg, fontFamily: lang === 'ar' ? 'Cairo_400Regular' : 'Inter_400Regular', fontSize: sc(13.5), minHeight: sc(80), paddingVertical: sc(10), paddingHorizontal: sc(12), borderRadius: sc(14), borderWidth: 1, borderColor: c.line, backgroundColor: c.panel2, textAlign: d.start, textAlignVertical: 'top' }}
+          />
+          {notes.trim() !== notesSaved ? <Btn small stretch title={k('saveNotes')} style={{ marginTop: sc(10) }} onPress={saveNotes} /> : null}
+        </Card>
+      </Rise>
+
+      <Rise i={8} style={{ gap: sc(8) }}>
+        <Label>{k('about')}</Label>
+        <Card padV={2} padH={12}>
+          {info(k('height'), row.height_cm != null ? `${n(row.height_cm)} ${k('cm')}` : '–')}
+          <Divider />
+          {info(k('startWeight'), row.start_weight_kg != null ? `${n(row.start_weight_kg)} ${k('kg')}` : '–')}
+          <Divider />
+          {info(k('goalWeight'), row.goal_weight_kg != null ? `${n(row.goal_weight_kg)} ${k('kg')}` : '–')}
+          <Divider />
+          {info(k('joined'), n(shortDate(row.created_at, lang)))}
+          <Divider />
+          {info(k('appLang'), row.lang === 'ar' ? 'العربية' : 'English')}
+        </Card>
+      </Rise>
+    </Screen>
+  );
+}

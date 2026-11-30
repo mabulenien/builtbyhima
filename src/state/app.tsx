@@ -57,6 +57,12 @@ type Persisted = {
   myFoods: Food[];
   /** food ids picked lately, newest first (shown before searching) */
   recentFoods: string[];
+  /** this login is the coach (remembered so the app opens on the right side straight away) */
+  isCoach: boolean;
+  /** the coach is on the dashboard (true) or looking at the app like a client (false) */
+  coachMode: boolean;
+  /** the dashboard shows sample clients */
+  coachDemo: boolean;
 };
 
 export type CardioMachine = 'treadmill' | 'stair' | 'elliptical' | 'bike';
@@ -104,6 +110,9 @@ const defaults: Persisted = {
   lock: false,
   myFoods: [],
   recentFoods: [],
+  isCoach: false,
+  coachMode: true,
+  coachDemo: false,
 };
 
 const KEY = 'bbh:v1';

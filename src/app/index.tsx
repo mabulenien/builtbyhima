@@ -7,9 +7,11 @@ import { useData } from '../state/data';
 
 // Start: signed in and set up -> the app; signed in but not set up -> onboarding; else welcome.
 export default function Index() {
-  const { onboarded, c } = useApp();
+  const { onboarded, c, isCoach, coachMode } = useApp();
   const { session, profile } = useData();
   if (!session) return <Redirect href="/welcome" />;
+  // the coach opens on the dashboard (unless he chose to look at the app like a client)
+  if ((profile ? profile.role === 'coach' : isCoach) && coachMode) return <Redirect href="/coach" />;
   if (profile) return <Redirect href={profile.onboarded ? '/(tabs)' : '/onboarding'} />;
   // signed in on this phone before: open straight away, the profile catches up
   if (onboarded) return <Redirect href="/(tabs)" />;

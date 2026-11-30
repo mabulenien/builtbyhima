@@ -9,6 +9,7 @@ import { Screen } from '../components/Screen';
 import { Label, Txt } from '../components/Txt';
 import { Avatar, Bar, Card, Divider, IconBtn, Pill, Press, Rise, Row, Seg, Toggle } from '../components/ui';
 import { goBack } from '../data/nav';
+import { useK } from '../i18n/coach';
 import { useApp, useDir } from '../state/app';
 import { useData } from '../state/data';
 import { sc } from '../theme/scale';
@@ -17,6 +18,7 @@ import { sc } from '../theme/scale';
 export default function Profile() {
   const app = useApp();
   const { c, t, n, set, reminders, showToast } = app;
+  const k = useK();
   const d = useDir();
   const data = useData();
   const p = data.program;
@@ -80,6 +82,28 @@ export default function Profile() {
           </View>
         </Row>
       </Rise>
+
+      {app.isCoach ? (
+        <Rise i={1}>
+          <Card
+            highlight
+            onPress={() => {
+              set({ coachMode: true });
+              router.replace('/coach');
+            }}
+          >
+            <Row between>
+              <View style={{ flex: 1 }}>
+                <Label lime>{k('dashboard')}</Label>
+                <Txt size={12} muted style={{ marginTop: sc(3) }}>
+                  {k('dashboardD')}
+                </Txt>
+              </View>
+              {chev}
+            </Row>
+          </Card>
+        </Rise>
+      ) : null}
 
       <Rise i={1}>
         {app.coached ? (

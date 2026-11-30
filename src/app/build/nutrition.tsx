@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { TextInput, View } from 'react-native';
 
@@ -14,6 +14,7 @@ import { type Food, type FoodCat, foodById, foodFinder, macros, stepFor, unitLab
 import type { Meal } from '../../data/sample';
 import { type BuildKey, useB } from '../../i18n/build';
 import { useApp, useDir } from '../../state/app';
+import { editTarget, useCoach } from '../../state/coach';
 import { useData } from '../../state/data';
 import { sc } from '../../theme/scale';
 
@@ -26,23 +27,29 @@ const round = (v: number) => Math.round(v);
 
 export default function BuildNutrition() {
   const app = useApp();
-  const { c, lang, n, showToast, goal, sex, coached, myFoods, recentFoods } = app;
+  const { c, lang, n, showToast, coached, myFoods, recentFoods } = app;
   const b = useB();
   const d = useDir();
   const data = useData();
+  const coach = useCoach();
   const ar = lang === 'ar';
+  // the coach opened this for one of his clients: use that client's numbers and save it to them
+  const { client } = useLocalSearchParams<{ client?: string }>();
+  const [forClient] = useState(() => (client && editTarget.current?.row.id === client ? editTarget.current : null));
+  const goal = forClient ? (forClient.row.goal ?? 'fit') : app.goal;
+  const sex = forClient ? (forClient.row.sex ?? 'male') : app.sex;
 
   // the person's own saved meals (if they built them before) come back for editing
-  const saved = !coached && data.profile ? data.planMeals : null;
+  const saved = forClient ? forClient.meals : !coached && data.profile ? data.planMeals : null;
   const savedMeals = saved?.meals.every((m) => Array.isArray(m.foods)) ? saved.meals : null;
 
   const [count, setCount] = useState(savedMeals?.length ?? 4);
   const [target, setTarget] = useState<Target>(goal === 'fat' ? 'lose' : goal === 'muscle' ? 'gain' : 'keep');
   const [pace, setPace] = useState<Pace>('normal');
-  const [age, setAge] = useState(app.age || 25);
-  const [weight, setWeight] = useState(app.weight);
-  const [height, setHeight] = useState(app.height);
-  const [trainDays, setTrainDays] = useState(() => data.planDays.filter((x) => !x.rest).length || 4);
+  const [age, setAge] = useState(forClient ? 30 : app.age || 25);
+  const [weight, setWeight] = useState(forClient ? (forClient.row.last_weight ?? forClient.row.start_weight_kg ?? 80) : app.weight);
+  const [height, setHeight] = useState(forClient ? (forClient.row.height_cm ?? 170) : app.height);
+  const [trainDays, setTrainDays] = useState(() => (forClient ? (forClient.days ?? []) : data.planDays).filter((x) => !x.rest).length || 4);
   const [kcal, setKcal] = useState<number | null>(savedMeals && saved ? saved.kcal : null);
   const [meals, setMeals] = useState<Item[][]>(() => savedMeals?.map((m) => m.foods ?? []) ?? []);
   const [step, setStep] = useState(1);
@@ -135,16 +142,16 @@ export default function BuildNutrition() {
   const next = async () => {
     if (onMeal && items(mealIx).length === 0) return showToast(b('mNeedFood', { meal: mealName(mealIx) }));
     if (step < TOTAL) {
-      if (step === 2) app.set({ age, weight, height });
+      if (step === 2 && !forClient) app.set({ age, weight, height });
       return setStep(step + 1);
     }
     if (saving) return;
     setSaving(true);
-    const err = await data.saveMeals(buildPlan());
+    const err = forClient ? await coach.saveMeals(forClient.row.id, buildPlan()) : await data.saveMeals(buildPlan());
     setSaving(false);
     if (err) return showToast(b('failed'));
     success();
-    app.set({ mealsDone: {} });
+    if (!forClient) app.set({ mealsDone: {} });
     showToast(b('saved'));
     router.back();
   };
@@ -255,7 +262,7 @@ export default function BuildNutrition() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <StepPage title={b('mTitle')} step={step} total={TOTAL} question={question} hint={hint} onBack={back} onNext={next} nextLabel={onReview ? b('save') : undefined} busy={saving}>
+      <StepPage title={forClient ? forClient.row.full_name.split(' ')[0] || b('mTitle') : b('mTitle')} step={step} total={TOTAL} question={question} hint={hint} onBack={back} onNext={next} nextLabel={onReview ? b('save') : undefined} busy={saving}>
         {step === 1 ? <Choices value={count} onChange={setCount} options={[2, 3, 4, 5, 6].map((v) => ({ value: v, label: n(v) }))} /> : null}
 
         {step === 2 ? (
