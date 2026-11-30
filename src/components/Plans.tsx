@@ -3,7 +3,8 @@ import React from 'react';
 import { View } from 'react-native';
 
 import { StringKey } from '../i18n/strings';
-import { useApp } from '../state/app';
+import { useB } from '../i18n/build';
+import { useApp, useDir } from '../state/app';
 import { sc } from '../theme/scale';
 import { Icon } from './Icon';
 import { Screen } from './Screen';
@@ -14,9 +15,11 @@ const PROGRAMS = ['p1', 'p2', 'p3', 'p4'] as const;
 
 // "Train on my own": this tab replaces the coach chat. The person picks the
 // program they run, and can move up to coaching with Hima from here.
-// The full program builder and exercise library come in the next part.
+// On top are the two guided builders ("coach yourself"): build my workout, build my meals.
 export function Plans() {
   const { c, t, program, set, showToast } = useApp();
+  const b = useB();
+  const d = useDir();
   const current = (PROGRAMS as readonly string[]).includes(program) ? program : 'p1';
 
   return (
@@ -28,6 +31,39 @@ export function Plans() {
         <Txt size={12.5} muted style={{ marginTop: sc(4), lineHeight: sc(19) }}>
           {t('plans.sub')}
         </Txt>
+      </Rise>
+
+      {/* build your own: the two guided builders */}
+      <Rise i={1} style={{ gap: sc(8) }}>
+        <Label lime>{b('hubTitle')}</Label>
+        <Txt size={12} muted style={{ lineHeight: sc(18) }}>
+          {b('hubSub')}
+        </Txt>
+        {(
+          [
+            ['train', 'hubWorkout', 'hubWorkoutD', '/build/workout'],
+            ['food', 'hubMeals', 'hubMealsD', '/build/nutrition'],
+          ] as const
+        ).map(([icon, title, sub, href]) => (
+          <Card key={href} pad={14} highlight onPress={() => router.push(href)}>
+            <Row gap={12}>
+              <View style={{ width: sc(40), height: sc(40), borderRadius: sc(20), backgroundColor: c.lime, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name={icon} size={sc(18)} color={c.onLime} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Txt w={800} size={15}>
+                  {b(title)}
+                </Txt>
+                <Txt size={11.5} muted>
+                  {b(sub)}
+                </Txt>
+              </View>
+              <View style={{ transform: d.mirror }}>
+                <Icon name="chev" size={sc(16)} color={c.muted} />
+              </View>
+            </Row>
+          </Card>
+        ))}
       </Rise>
 
       <Rise i={1}>
@@ -71,21 +107,6 @@ export function Plans() {
             </Row>
           </Card>
         ))}
-        <Card pad={12} dashed onPress={() => showToast(t('plans.soon'))}>
-          <Row gap={12}>
-            <View style={{ width: sc(36), height: sc(36), borderRadius: sc(18), backgroundColor: c.panel2, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name="plus" size={sc(16)} color={c.limeText} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Txt w={800} size={14}>
-                {t('plans.build')}
-              </Txt>
-              <Txt size={11} muted>
-                {t('plans.buildD')}
-              </Txt>
-            </View>
-          </Row>
-        </Card>
       </Rise>
 
       <Rise i={3}>

@@ -42,7 +42,8 @@ export type IconName =
   | 'eyeOff'
   | 'lock'
   | 'logout'
-  | 'trash';
+  | 'trash'
+  | 'search';
 
 type Props = { name: IconName; size?: number; color: string; strokeWidth?: number };
 
@@ -262,6 +263,14 @@ export function Icon({ name, size = 22, color, strokeWidth = 1.8 }: Props) {
         <>
           <Path {...s} d="M3 3v16a2 2 0 0 0 2 2h16" />
           <Path {...s} d="m19 9-5 5-4-4-3 3" />
+        </>
+      );
+      break;
+    case 'search':
+      body = (
+        <>
+          <Circle {...s} cx="11" cy="11" r="7" />
+          <Path {...s} d="m20 20-3.9-3.9" />
         </>
       );
       break;

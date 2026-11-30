@@ -1,0 +1,251 @@
+import { router } from 'expo-router';
+import React, { useMemo, useState } from 'react';
+import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useB } from '../i18n/build';
+import { useApp, useDir } from '../state/app';
+import { sc } from '../theme/scale';
+import { Icon } from './Icon';
+import { Txt } from './Txt';
+import { Btn, IconBtn, Press, Row, tap } from './ui';
+
+// Shared pieces of the two "coach yourself" builders: the step page, the − / + stepper,
+// the choice chips and the search list.
+
+/** One step of a builder: back arrow, progress, a question, the content, and the main button pinned at the bottom. */
+export function StepPage({
+  title,
+  step,
+  total,
+  question,
+  hint,
+  onBack,
+  onNext,
+  nextLabel,
+  busy,
+  children,
+}: {
+  title: string;
+  step: number;
+  total: number;
+  question: string;
+  hint?: string;
+  onBack: () => void;
+  onNext: () => void;
+  nextLabel?: string;
+  busy?: boolean;
+  children: React.ReactNode;
+}) {
+  const { c } = useApp();
+  const b = useB();
+  const d = useDir();
+  const insets = useSafeAreaInsets();
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
+      <View style={{ paddingHorizontal: sc(18), paddingTop: sc(6), paddingBottom: sc(6), gap: sc(10) }}>
+        <Row between>
+          <IconBtn name="back" mirror onPress={onBack} label={b('back')} />
+          <Txt size={11} w={700} muted>
+            {title} · {b('step', { a: step, b: total })}
+          </Txt>
+          <IconBtn name="close" onPress={() => router.back()} label="close" />
+        </Row>
+        {/* progress */}
+        <View style={{ flexDirection: d.row, gap: sc(4) }}>
+          {Array.from({ length: total }, (_, i) => (
+            <View key={i} style={{ flex: 1, height: sc(4), borderRadius: 2, backgroundColor: i < step ? c.lime : c.panel2 }} />
+          ))}
+        </View>
+      </View>
+      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        <View style={{ paddingHorizontal: sc(18), paddingTop: sc(16), paddingBottom: sc(24), gap: sc(12) }}>
+          <View style={{ gap: sc(4) }}>
+            <Txt v="display" size={24} style={{ lineHeight: sc(24) * (d.rtl ? 1.5 : 1.2) }}>
+              {question}
+            </Txt>
+            {hint ? (
+              <Txt size={12.5} muted style={{ lineHeight: sc(19) }}>
+                {hint}
+              </Txt>
+            ) : null}
+          </View>
+          {children}
+        </View>
+      </ScrollView>
+      <View style={{ paddingHorizontal: sc(18), paddingTop: sc(8), paddingBottom: insets.bottom + sc(12) }}>
+        <Btn title={busy ? b('saving') : (nextLabel ?? b('next'))} onPress={busy ? undefined : onNext} />
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+/** Big choice chips in a row (number of days, number of meals, target…). */
+export function Choices<T extends string | number>({ options, value, onChange }: { options: { value: T; label: string; sub?: string }[]; value: T; onChange: (v: T) => void }) {
+  const { c } = useApp();
+  const d = useDir();
+  return (
+    <View style={{ flexDirection: d.row, gap: sc(8) }}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Press key={String(o.value)} style={{ flex: 1 }} onPress={() => onChange(o.value)} accessibilityLabel={o.label}>
+            <View style={{ borderRadius: sc(16), paddingVertical: sc(12), paddingHorizontal: sc(4), alignItems: 'center', backgroundColor: on ? c.lime : c.panel2, borderWidth: 1, borderColor: on ? c.lime : c.line }}>
+              <Txt w={800} size={15} color={on ? c.onLime : c.fg} align="center">
+                {o.label}
+              </Txt>
+              {o.sub ? (
+                <Txt size={10} color={on ? c.onLime : c.muted} align="center">
+                  {o.sub}
+                </Txt>
+              ) : null}
+            </View>
+          </Press>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Small on/off chip (a day, a food group…). Wraps onto more lines when there are many. */
+export function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+  const { c } = useApp();
+  return (
+    <Press onPress={onPress} accessibilityLabel={label}>
+      <View style={{ borderRadius: 999, paddingVertical: sc(7), paddingHorizontal: sc(13), backgroundColor: on ? c.lime : c.panel2, borderWidth: 1, borderColor: on ? c.lime : c.line }}>
+        <Txt w={700} size={11.5} color={on ? c.onLime : c.fg}>
+          {label}
+        </Txt>
+      </View>
+    </Press>
+  );
+}
+
+export function ChipRow({ children }: { children: React.ReactNode }) {
+  const d = useDir();
+  return <View style={{ flexDirection: d.row, flexWrap: 'wrap', gap: sc(7) }}>{children}</View>;
+}
+
+/** − value + : for sets, reps and amounts. Always left-to-right, like a number. */
+export function Stepper({ text, onMinus, onPlus, label, wide, fill }: { text: string; onMinus: () => void; onPlus: () => void; label: string; wide?: boolean; fill?: boolean }) {
+  const { c } = useApp();
+  const btn = (sign: string, fn: () => void) => (
+    <Press
+      onPress={() => {
+        tap();
+        fn();
+      }}
+      accessibilityLabel={`${label} ${sign}`}
+    >
+      <View style={{ width: sc(30), height: sc(30), borderRadius: sc(15), backgroundColor: c.panel2, alignItems: 'center', justifyContent: 'center' }}>
+        <Txt v="num" latin size={15} align="center">
+          {sign}
+        </Txt>
+      </View>
+    </Press>
+  );
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: sc(6), justifyContent: fill ? 'space-between' : 'flex-start' }}>
+      {btn('−', onMinus)}
+      <View style={{ minWidth: fill ? 0 : sc(wide ? 64 : 44), flexShrink: 1, alignItems: 'center' }}>
+        <Txt w={800} size={13} align="center">
+          {text}
+        </Txt>
+      </View>
+      {btn('+', onPlus)}
+    </View>
+  );
+}
+
+/**
+ * The search list: one box at the top, results as you type, and what the caller wants to show
+ * before anything is typed (suggested, recent, groups).
+ */
+export function Finder<T>({
+  placeholder,
+  find,
+  keyOf,
+  row,
+  before,
+  empty,
+  filter,
+}: {
+  placeholder: string;
+  find: (q: string) => T[];
+  keyOf: (x: T) => string;
+  row: (x: T) => React.ReactNode;
+  /** shown above the list while the box is empty (chips, hints) */
+  before?: React.ReactNode;
+  /** shown when the search finds nothing */
+  empty?: (q: string) => React.ReactNode;
+  /** narrows the list while the box is empty (e.g. the chosen group) */
+  filter?: (x: T) => boolean;
+}) {
+  const { c, lang } = useApp();
+  const b = useB();
+  const d = useDir();
+  const [q, setQ] = useState('');
+  const typed = q.trim().length > 0;
+  const items = useMemo(() => {
+    const found = find(typed ? q : '');
+    return typed || !filter ? found : found.filter(filter);
+  }, [q, typed, find, filter]);
+
+  return (
+    <View style={{ gap: sc(10) }}>
+      <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(8), borderRadius: sc(16), borderWidth: 1, borderColor: typed ? c.limeText : c.line, backgroundColor: c.panel2, paddingHorizontal: sc(12) }}>
+        <Icon name="search" size={sc(16)} color={c.muted} />
+        <TextInput
+          value={q}
+          onChangeText={setQ}
+          placeholder={placeholder}
+          placeholderTextColor={c.muted}
+          autoCorrect={false}
+          autoCapitalize="none"
+          returnKeyType="search"
+          accessibilityLabel={b('search')}
+          style={{ flex: 1, minWidth: 0, color: c.fg, fontFamily: lang === 'ar' ? 'Cairo_600SemiBold' : 'Inter_600SemiBold', fontSize: sc(14), paddingVertical: sc(11), textAlign: d.start }}
+        />
+        {typed ? (
+          <Press onPress={() => setQ('')} accessibilityLabel="clear">
+            <Icon name="close" size={sc(15)} color={c.muted} />
+          </Press>
+        ) : null}
+      </View>
+      {typed ? null : before}
+      {typed && items.length === 0 ? (
+        <View style={{ gap: sc(10), paddingVertical: sc(8) }}>
+          <Txt w={700} size={13}>
+            {b('nothing', { q: q.trim() })}
+          </Txt>
+          <Txt size={12} muted>
+            {b('tryOther')}
+          </Txt>
+          {empty?.(q.trim())}
+        </View>
+      ) : (
+        <View style={{ gap: sc(6) }}>{items.map((x) => <React.Fragment key={keyOf(x)}>{row(x)}</React.Fragment>)}</View>
+      )}
+    </View>
+  );
+}
+
+/** A full-screen sheet over the builder (the exercise and food pickers). */
+export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  const { c } = useApp();
+  const b = useB();
+  const insets = useSafeAreaInsets();
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: c.bg, paddingTop: insets.top, zIndex: 20 }}>
+      <Row between style={{ paddingHorizontal: sc(18), paddingTop: sc(6), paddingBottom: sc(10) }}>
+        <Txt v="display" size={20}>
+          {title}
+        </Txt>
+        <Btn small title={b('done')} onPress={onClose} />
+      </Row>
+      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        <View style={{ paddingHorizontal: sc(18), paddingBottom: insets.bottom + sc(24), gap: sc(10) }}>{children}</View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}

@@ -1,0 +1,421 @@
+import { router } from 'expo-router';
+import React, { useCallback, useMemo, useState } from 'react';
+import { View } from 'react-native';
+
+import { Chip, ChipRow, Choices, Finder, Sheet, StepPage, Stepper } from '../../components/Build';
+import { Icon } from '../../components/Icon';
+import { live3d, Live3D } from '../../components/Live3D';
+import { NumField } from '../../components/NumField';
+import { Label, Txt } from '../../components/Txt';
+import { Card, Press, Row, success } from '../../components/ui';
+import {
+  CARDIO,
+  type CardioKind,
+  type DayKind,
+  type Draft,
+  draftToPlan,
+  exerciseFinder,
+  GROUPS,
+  type Group,
+  KINDS,
+  type LibEx,
+  planToDraft,
+  suggestedDay,
+  suggestedDraft,
+  toExercise,
+} from '../../data/library';
+import type { Exercise } from '../../data/plan';
+import { useB } from '../../i18n/build';
+import { useApp, useDir } from '../../state/app';
+import { useData } from '../../state/data';
+import { sc } from '../../theme/scale';
+
+// "Coach yourself" · build my workout. Five small steps, in the order Hima coaches:
+// days -> workout -> abs -> cardio -> review. Every step starts filled in with a good suggestion.
+
+const REPS = ['5', '6–8', '8–10', '10–12', '12–15', '15–20'];
+const KIND_ORDER: DayKind[] = ['push', 'pull', 'legs', 'upper', 'lower', 'full', 'rest'];
+const TOTAL = 5;
+
+export default function BuildWorkout() {
+  const app = useApp();
+  const { c, lang, n, showToast, goal, coached } = app;
+  const b = useB();
+  const d = useDir();
+  const data = useData();
+  const ar = lang === 'ar';
+
+  // start from the person's own saved plan when there is one, otherwise from a suggestion
+  const [draft, setDraft] = useState<Draft>(() => (!coached && data.profile ? planToDraft(data.planDays) : null) ?? suggestedDraft(4, goal));
+  const [step, setStep] = useState(1);
+  const [openSlot, setOpenSlot] = useState<number | null>(null);
+  const [dayIx, setDayIx] = useState(() => Math.max(0, draft.days.findIndex((d) => d.kind !== 'rest')));
+  const [picker, setPicker] = useState<'weights' | 'abs' | null>(null);
+  const [group, setGroup] = useState<Group | 'all'>('all');
+  const [demo, setDemo] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const count = draft.days.filter((d) => d.kind !== 'rest').length;
+  const training = draft.days.map((d, i) => ({ d, i })).filter((x) => x.d.kind !== 'rest');
+  const kindName = (k: DayKind) => (ar ? KINDS[k].ar : KINDS[k].en);
+  const dayName = (i: number) => draft.days[i].name?.trim() || kindName(draft.days[i].kind);
+  const exName = (e: { en: string; ar: string }) => (ar ? e.ar : e.en);
+
+  const setDay = (i: number, patch: Partial<Draft['days'][number]>) => setDraft((d) => ({ ...d, days: d.days.map((x, k) => (k === i ? { ...x, ...patch } : x)) }));
+  const setEx = (i: number, id: string, patch: Partial<Exercise>) => setDay(i, { exercises: draft.days[i].exercises.map((e) => (e.id === id ? { ...e, ...patch } : e)) });
+  const setAbsEx = (id: string, patch: Partial<Exercise>) => setDraft((d) => ({ ...d, absList: d.absList.map((e) => (e.id === id ? { ...e, ...patch } : e)) }));
+
+  const changeCount = (v: number) => {
+    setDraft(suggestedDraft(v, goal));
+    setOpenSlot(null);
+    setDayIx(0);
+  };
+  const changeKind = (i: number, kind: DayKind) => {
+    setDay(i, { ...suggestedDay(kind), name: undefined, abs: kind === 'rest' ? false : draft.days[i].abs, cardio: draft.days[i].cardio });
+    setOpenSlot(null);
+  };
+
+  const stepReps = (reps: string, dir: number) => {
+    const at = REPS.indexOf(reps);
+    const from = at >= 0 ? at : 2;
+    return REPS[Math.min(REPS.length - 1, Math.max(0, from + dir))];
+  };
+
+  // ---------- pickers ----------
+  const findWeights = useMemo(() => exerciseFinder(lang, 'weights'), [lang]);
+  const findAbs = useMemo(() => exerciseFinder(lang, 'abs'), [lang]);
+  const day = draft.days[dayIx];
+  const picked = picker === 'abs' ? draft.absList : (day?.exercises ?? []);
+  const toggle = useCallback(
+    (e: LibEx) => {
+      const has = picked.some((x) => x.id === e.id);
+      if (picker === 'abs') setDraft((d) => ({ ...d, absList: has ? d.absList.filter((x) => x.id !== e.id) : [...d.absList, toExercise(e)] }));
+      else setDay(dayIx, { exercises: has ? day.exercises.filter((x) => x.id !== e.id) : [...day.exercises, toExercise(e)] });
+    },
+    [picked, picker, dayIx, day],
+  );
+  const dayGroups = day ? KINDS[day.kind].groups : [];
+
+  const exRow = (e: LibEx) => {
+    const on = picked.some((x) => x.id === e.id);
+    const g = GROUPS.find((x) => x.id === e.group)!;
+    return (
+      <Card pad={10} border={on ? c.limeText : undefined}>
+        <Row gap={10}>
+          <Press style={{ flex: 1 }} onPress={() => toggle(e)} accessibilityLabel={exName(e)}>
+            <Row gap={10}>
+              <View style={{ width: sc(26), height: sc(26), borderRadius: sc(13), alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.lime : c.panel2 }}>
+                <Icon name={on ? 'check' : 'plus'} size={sc(13)} color={on ? c.onLime : c.fg} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Txt w={700} size={13}>
+                  {exName(e)}
+                </Txt>
+                <Txt size={10.5} muted>
+                  {ar ? g.ar : g.en} · {n(e.sets)} × {n(e.reps)}
+                </Txt>
+              </View>
+            </Row>
+          </Press>
+          {live3d[e.id] ? (
+            <Press onPress={() => setDemo(demo === e.id ? null : e.id)} accessibilityLabel={b('wDemo')}>
+              <View style={{ borderRadius: 999, paddingVertical: sc(5), paddingHorizontal: sc(10), backgroundColor: demo === e.id ? c.limeSoft : c.panel2 }}>
+                <Txt w={700} size={10.5} color={demo === e.id ? c.limeText : c.muted}>
+                  {b('wDemo')}
+                </Txt>
+              </View>
+            </Press>
+          ) : null}
+        </Row>
+        {demo === e.id && live3d[e.id] ? (
+          <View style={{ marginTop: sc(10), borderRadius: sc(14), overflow: 'hidden' }}>
+            <Live3D model={live3d[e.id]} height={sc(230)} />
+          </View>
+        ) : null}
+      </Card>
+    );
+  };
+
+  // one exercise in the day: name, sets and reps steppers, remove
+  const editRow = (e: Exercise, change: (patch: Partial<Exercise>) => void, remove: () => void) => (
+    <Card key={e.id} pad={12}>
+      <Row between gap={8}>
+        <Txt w={700} size={13.5} style={{ flex: 1 }}>
+          {exName(e)}
+        </Txt>
+        <Press onPress={remove} accessibilityLabel={`${b('remove')} ${exName(e)}`}>
+          <View style={{ width: sc(28), height: sc(28), borderRadius: sc(14), alignItems: 'center', justifyContent: 'center', backgroundColor: c.panel2 }}>
+            <Icon name="close" size={sc(12)} color={c.muted} />
+          </View>
+        </Press>
+      </Row>
+      <View style={{ flexDirection: d.row, gap: sc(14), marginTop: sc(10) }}>
+        <View style={{ flex: 4, gap: sc(4) }}>
+          <Label>{b('wSets')}</Label>
+          <Stepper fill label={b('wSets')} text={n(e.sets)} onMinus={() => change({ sets: Math.max(1, e.sets - 1) })} onPlus={() => change({ sets: Math.min(8, e.sets + 1) })} />
+        </View>
+        <View style={{ flex: 5, gap: sc(4) }}>
+          <Label>{b('wReps')}</Label>
+          <Stepper fill label={b('wReps')} text={n(e.reps)} onMinus={() => change({ reps: stepReps(e.reps, -1) })} onPlus={() => change({ reps: stepReps(e.reps, 1) })} />
+        </View>
+      </View>
+    </Card>
+  );
+
+  // ---------- moving between steps ----------
+  const back = () => (step > 1 ? setStep(step - 1) : router.back());
+  const next = async () => {
+    if (step === 2) {
+      const emptyDay = training.find((x) => x.d.exercises.length === 0);
+      if (emptyDay) {
+        setDayIx(emptyDay.i);
+        return showToast(b('wNeedEx', { day: dayName(emptyDay.i) }));
+      }
+    }
+    if (step < TOTAL) {
+      if (step === 1) setDayIx(Math.max(0, draft.days.findIndex((d) => d.kind !== 'rest')));
+      return setStep(step + 1);
+    }
+    if (saving) return;
+    setSaving(true);
+    const err = await data.saveWorkout(draftToPlan(draft));
+    setSaving(false);
+    if (err) return showToast(b('failed'));
+    success();
+    app.set({ workoutDone: false, cardioDone: false });
+    showToast(b('saved'));
+    router.back();
+  };
+
+  const questions = [b('wDaysQ'), b('wExQ'), b('wAbsQ'), b('wCardioQ'), b('wReviewQ')];
+  const hints = [b('wDaysHint'), b('wExHint'), b('wAbsHint'), b('wCardioHint'), b('wReviewHint')];
+  const plan = step === TOTAL ? draftToPlan(draft) : [];
+
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <StepPage title={b('wTitle')} step={step} total={TOTAL} question={questions[step - 1]} hint={hints[step - 1]} onBack={back} onNext={next} nextLabel={step === TOTAL ? b('save') : undefined} busy={saving}>
+        {step === 1 ? (
+          <>
+            <Choices value={count} onChange={changeCount} options={[2, 3, 4, 5, 6].map((v) => ({ value: v, label: n(v) }))} />
+            <View style={{ gap: sc(6) }}>
+              {draft.days.map((d, i) => (
+                <Card key={i} pad={12} onPress={() => setOpenSlot(openSlot === i ? null : i)}>
+                  <Row between>
+                    <Row gap={10}>
+                      <Txt size={11} w={700} muted style={{ width: sc(48) }}>
+                        {b('day', { n: n(i + 1) })}
+                      </Txt>
+                      <Txt w={800} size={14} color={d.kind === 'rest' ? c.muted : c.fg}>
+                        {kindName(d.kind)}
+                      </Txt>
+                    </Row>
+                    <Txt size={11} w={700} color={c.limeText}>
+                      {b('change')}
+                    </Txt>
+                  </Row>
+                  {openSlot === i ? (
+                    <View style={{ marginTop: sc(10) }}>
+                      <ChipRow>
+                        {KIND_ORDER.map((k) => (
+                          <Chip key={k} label={kindName(k)} on={d.kind === k} onPress={() => changeKind(i, k)} />
+                        ))}
+                      </ChipRow>
+                    </View>
+                  ) : null}
+                </Card>
+              ))}
+            </View>
+          </>
+        ) : null}
+
+        {step === 2 && day ? (
+          <>
+            <ChipRow>
+              {training.map((x) => (
+                <Chip key={x.i} label={`${n(x.i + 1)} · ${dayName(x.i)}`} on={x.i === dayIx} onPress={() => setDayIx(x.i)} />
+              ))}
+            </ChipRow>
+            <View style={{ gap: sc(8) }}>
+              {day.exercises.length === 0 ? (
+                <Txt size={12.5} muted>
+                  {b('wNoEx')}
+                </Txt>
+              ) : null}
+              {day.exercises.map((e) =>
+                editRow(
+                  e,
+                  (patch) => setEx(dayIx, e.id, patch),
+                  () => setDay(dayIx, { exercises: day.exercises.filter((x) => x.id !== e.id) }),
+                ),
+              )}
+              <Card
+                pad={12}
+                dashed
+                onPress={() => {
+                  setGroup('all');
+                  setDemo(null);
+                  setPicker('weights');
+                }}
+              >
+                <Row gap={10}>
+                  <Icon name="plus" size={sc(16)} color={c.limeText} />
+                  <Txt w={800} size={13.5} color={c.limeText}>
+                    {b('wAddEx')}
+                  </Txt>
+                </Row>
+              </Card>
+              <Txt size={11} muted align="center">
+                {b('wRest')}
+              </Txt>
+            </View>
+          </>
+        ) : null}
+
+        {step === 3 ? (
+          <>
+            <ChipRow>
+              {training.map((x) => (
+                <Chip key={x.i} label={`${n(x.i + 1)} · ${dayName(x.i)}`} on={x.d.abs} onPress={() => setDay(x.i, { abs: !x.d.abs })} />
+              ))}
+            </ChipRow>
+            {training.some((x) => x.d.abs) ? (
+              <View style={{ gap: sc(8) }}>
+                <Label>{b('wAbsList')}</Label>
+                {draft.absList.map((e) =>
+                  editRow(
+                    e,
+                    (patch) => setAbsEx(e.id, patch),
+                    () => setDraft((d) => ({ ...d, absList: d.absList.filter((x) => x.id !== e.id) })),
+                  ),
+                )}
+                <Card
+                  pad={12}
+                  dashed
+                  onPress={() => {
+                    setDemo(null);
+                    setPicker('abs');
+                  }}
+                >
+                  <Row gap={10}>
+                    <Icon name="plus" size={sc(16)} color={c.limeText} />
+                    <Txt w={800} size={13.5} color={c.limeText}>
+                      {b('wAddAbs')}
+                    </Txt>
+                  </Row>
+                </Card>
+              </View>
+            ) : (
+              <Txt size={12.5} muted>
+                {b('wNoAbs')}
+              </Txt>
+            )}
+          </>
+        ) : null}
+
+        {step === 4 ? (
+          <>
+            <ChipRow>
+              {draft.days.map((d, i) => (
+                <Chip key={i} label={`${n(i + 1)} · ${dayName(i)}`} on={d.cardio} onPress={() => setDay(i, { cardio: !d.cardio })} />
+              ))}
+            </ChipRow>
+            {draft.days.some((d) => d.cardio) ? (
+              <>
+                <View style={{ gap: sc(8) }}>
+                  <Label>{b('wCardioWhat')}</Label>
+                  <ChipRow>
+                    {(Object.keys(CARDIO) as CardioKind[]).map((k) => (
+                      <Chip key={k} label={ar ? CARDIO[k].ar : CARDIO[k].en} on={draft.cardioKind === k} onPress={() => setDraft((d) => ({ ...d, cardioKind: k }))} />
+                    ))}
+                  </ChipRow>
+                </View>
+                <Card>
+                  <Row between>
+                    <View style={{ flex: 1 }}>
+                      <Txt w={800} size={13.5}>
+                        {b('wCardioMin')}
+                      </Txt>
+                      <Txt size={11} muted>
+                        {b('wCardioFor', { m: n(goal === 'fat' ? 30 : goal === 'fit' ? 20 : 15) })}
+                      </Txt>
+                    </View>
+                    <NumField label={b('wCardioMin')} value={draft.cardioMin} onChange={(v) => setDraft((d) => ({ ...d, cardioMin: v }))} min={5} max={90} step={5} size={20} />
+                  </Row>
+                </Card>
+              </>
+            ) : null}
+          </>
+        ) : null}
+
+        {step === 5 ? (
+          <View style={{ gap: sc(8) }}>
+            {plan.map((d, i) => (
+              <Card key={d.id} pad={12}>
+                <Row between>
+                  <Row gap={10}>
+                    <Txt size={11} w={700} muted style={{ width: sc(48) }}>
+                      {b('day', { n: n(i + 1) })}
+                    </Txt>
+                    <Txt w={800} size={14} color={d.rest ? c.muted : c.fg}>
+                      {ar ? d.ar : d.en}
+                    </Txt>
+                  </Row>
+                  {d.minutes ? (
+                    <Txt size={11} muted>
+                      {n(d.minutes)} {b('min')}
+                    </Txt>
+                  ) : null}
+                </Row>
+                {d.rest ? null : (
+                  <Txt size={11.5} muted style={{ marginTop: sc(6), lineHeight: sc(18) }}>
+                    {d.exercises.map((e) => `${exName(e)} ${n(e.sets)}×${n(e.reps)}`).join(' · ')}
+                  </Txt>
+                )}
+                {d.abs.length || d.cardio.minutes ? (
+                  <Row gap={6} style={{ marginTop: sc(8), flexWrap: 'wrap' }}>
+                    {d.abs.length ? <Tag text={b('wAbs')} /> : null}
+                    {d.cardio.minutes ? <Tag text={b('wCardio', { m: n(d.cardio.minutes) })} /> : null}
+                  </Row>
+                ) : null}
+              </Card>
+            ))}
+          </View>
+        ) : null}
+      </StepPage>
+
+      {picker ? (
+        <Sheet title={picker === 'abs' ? b('wAddAbs') : `${b('wAddEx')} · ${dayName(dayIx)}`} onClose={() => setPicker(null)}>
+          <Finder
+            placeholder={picker === 'abs' ? b('wSearchAbs') : b('wSearchEx')}
+            find={picker === 'abs' ? findAbs : findWeights}
+            keyOf={(e) => e.id}
+            row={exRow}
+            filter={picker === 'weights' ? (e) => (group === 'all' ? true : e.group === group) : undefined}
+            before={
+              picker === 'weights' ? (
+                <ChipRow>
+                  <Chip label={b('all')} on={group === 'all'} onPress={() => setGroup('all')} />
+                  {/* this day's muscles first */}
+                  {[...GROUPS.filter((g) => dayGroups.includes(g.id)), ...GROUPS.filter((g) => !dayGroups.includes(g.id) && g.id !== 'abs')].map((g) => (
+                    <Chip key={g.id} label={ar ? g.ar : g.en} on={group === g.id} onPress={() => setGroup(g.id)} />
+                  ))}
+                </ChipRow>
+              ) : undefined
+            }
+          />
+        </Sheet>
+      ) : null}
+    </View>
+  );
+}
+
+function Tag({ text }: { text: string }) {
+  const { c } = useApp();
+  return (
+    <View style={{ borderRadius: 999, paddingVertical: sc(3), paddingHorizontal: sc(9), backgroundColor: c.limeSoft }}>
+      <Txt w={700} size={10} color={c.limeText}>
+        {text}
+      </Txt>
+    </View>
+  );
+}

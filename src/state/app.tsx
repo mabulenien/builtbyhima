@@ -4,6 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AppState, I18nManager, useColorScheme } from 'react-native';
 
 import { Lang, StringKey, translate } from '../i18n/strings';
+import type { Food } from '../data/foods';
 import { dark, light, Palette } from '../theme/tokens';
 
 export type ThemePref = 'dark' | 'light' | 'auto';
@@ -48,6 +49,12 @@ type Persisted = {
   lastCheckin?: { weight: number; bf: number };
   /** the date today's ticks (meals, water, workout, cardio) belong to */
   day: string;
+  /** self-coached: age, asked once for the calorie suggestion */
+  age: number;
+  /** self-coached: foods the person added themselves */
+  myFoods: Food[];
+  /** food ids picked lately, newest first (shown before searching) */
+  recentFoods: string[];
 };
 
 export type CardioMachine = 'treadmill' | 'stair' | 'elliptical' | 'bike';
@@ -91,6 +98,9 @@ const defaults: Persisted = {
   cardioDone: false,
   ramadan: false,
   messages: defaultMessages,
+  age: 0,
+  myFoods: [],
+  recentFoods: [],
 };
 
 const KEY = 'bbh:v1';

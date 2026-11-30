@@ -92,6 +92,14 @@ type Ctx = {
   addCheckin: (c: NewCheckin, photos: Partial<Record<PhotoPos, string>>) => Promise<string | null>;
   logSets: (dayId: string | undefined, exerciseId: string, sets: SetDone[]) => Promise<void>;
   photoUrl: (path: string) => Promise<string | null>;
+  /** self-coached: save the week the person built (it starts today) */
+  saveWorkout: (days: PlanDay[]) => Promise<string | null>;
+  /** self-coached: save the meals and targets the person built */
+  saveMeals: (plan: MealPlan) => Promise<string | null>;
+  /** the saved 7-day plan in its own order (slot 0 = the day it started), for editing */
+  planDays: PlanDay[];
+  /** the saved meal plan as stored (no weekday rotation applied), for editing */
+  planMeals: MealPlan;
   refresh: () => Promise<void>;
 };
 
@@ -379,6 +387,61 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     [uid],
   );
 
+  // Self-coached people write their own plans. The row from sign-up is updated in place
+  // (the database keeps the old version in plan_changes). Without a login it stays on the phone.
+  const saveWorkout = useCallback(
+    async (days: PlanDay[]) => {
+      const startDate = ymd(new Date());
+      const keep = () =>
+        setData((d) => {
+          const next = { ...d, days, startDate };
+          if (uid) AsyncStorage.setItem(`${CACHE}:${uid}`, JSON.stringify(next)).catch(() => {});
+          return next;
+        });
+      const id = await currentUid();
+      if (!id) {
+        keep();
+        return null;
+      }
+      const body = { title: 'My plan', days: days.map((d) => ({ ...d, exercises: d.exercises.map(({ last: _l, ...e }) => e), abs: d.abs.map(({ last: _l, ...e }) => e) })), start_date: startDate };
+      const upd = await supabase.from('workout_plans').update(body).eq('client_id', id).eq('is_active', true).select('id');
+      if (upd.error) return 'failed';
+      if (!upd.data?.length) {
+        const ins = await supabase.from('workout_plans').insert({ client_id: id, ...body });
+        if (ins.error) return 'failed';
+      }
+      keep();
+      return null;
+    },
+    [uid],
+  );
+
+  const saveMeals = useCallback(
+    async (plan: MealPlan) => {
+      const keep = () =>
+        setData((d) => {
+          const next = { ...d, meals: plan };
+          if (uid) AsyncStorage.setItem(`${CACHE}:${uid}`, JSON.stringify(next)).catch(() => {});
+          return next;
+        });
+      const id = await currentUid();
+      if (!id) {
+        keep();
+        return null;
+      }
+      const body = { title: 'My meals', kcal: Math.round(plan.kcal), protein_g: Math.round(plan.protein), carbs_g: Math.round(plan.carbs), fat_g: Math.round(plan.fat), water_ml: plan.water, meals: plan.meals };
+      const upd = await supabase.from('nutrition_plans').update(body).eq('client_id', id).eq('is_active', true).select('id');
+      if (upd.error) return 'failed';
+      if (!upd.data?.length) {
+        const ins = await supabase.from('nutrition_plans').insert({ client_id: id, ...body });
+        if (ins.error) return 'failed';
+      }
+      keep();
+      return null;
+    },
+    [uid],
+  );
+
   const photoUrl = useCallback(async (path: string) => {
     const { data: d } = await supabase.storage.from('checkin-photos').createSignedUrl(path, 3600);
     return d?.signedUrl ?? null;
@@ -436,9 +499,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       addCheckin,
       logSets,
       photoUrl,
+      saveWorkout,
+      saveMeals,
+      planDays: data.days,
+      planMeals: data.meals,
       refresh,
     };
-  }, [data, authReady, session, app.weight, app.lastCheckin, signUp, signIn, signOut, deleteAccount, saveProfile, addCheckin, logSets, photoUrl, refresh]);
+  }, [data, authReady, session, app.weight, app.lastCheckin, signUp, signIn, signOut, deleteAccount, saveProfile, addCheckin, logSets, photoUrl, saveWorkout, saveMeals, refresh]);
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }
