@@ -185,7 +185,6 @@ const text = {
   importNothing: ['No plan found in this message', 'لا خطة في هذه الرسالة'],
   importNothingD: ['It needs lines like "Day 1: Push" with exercises under it, or "Meal 1: Breakfast". Tap "Change the message", then "Show an example" to see the format.', 'يجب أن تحتوي على أسطر مثل «اليوم 1: دفع» وتحتها التمارين، أو «وجبة 1: الإفطار». اضغط «تعديل الرسالة» ثم «عرض مثال» لرؤية الشكل.'],
   importCheck: ['Please check', 'يُرجى المراجعة'],
-  importNoDemo: ['No 3D demo for this one', 'لا عرض ثلاثي الأبعاد لهذا التمرين'],
   importMin: ['{n} min', '{n} د'],
   importCardio: ['Cardio {n} min', 'كارديو {n} د'],
   importKcal: ['kcal', 'سعرة'],
@@ -197,6 +196,16 @@ const text = {
   importSaveM: ['Save the meals', 'حفظ الوجبات'],
   importPick: ['Tick what to save', 'اختر ما تريد حفظه'],
   importSaved: ['Saved to {name}\'s plan', 'حُفظت في خطة {name}'],
+  // voice notes
+  voiceNote: ['Voice note', 'رسالة صوتية'],
+  voiceRecord: ['Record a voice note', 'تسجيل رسالة صوتية'],
+  voiceRecording: ['Recording…', 'جارٍ التسجيل…'],
+  voiceStarting: ['Starting…', 'جارٍ البدء…'],
+  voiceCancel: ['Delete the recording', 'حذف التسجيل'],
+  voicePlay: ['Play', 'تشغيل'],
+  voicePause: ['Pause', 'إيقاف مؤقت'],
+  voiceDenied: ['The microphone is off for this app. Turn it on in your phone settings to send voice notes.', 'الميكروفون غير مفعّل لهذا التطبيق. فعّله من إعدادات الهاتف لإرسال الرسائل الصوتية.'],
+  voiceNoPlay: ['Could not play this voice note. Check your internet and try again.', 'تعذّر تشغيل الرسالة الصوتية. تحقّق من الإنترنت وحاول مجدداً.'],
 } as const;
 
 export type CoachKey = keyof typeof text;

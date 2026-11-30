@@ -1,4 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
+import { previewOf } from '../../../components/Voice';
 import React, { useCallback, useMemo } from 'react';
 import { View } from 'react-native';
 
@@ -62,7 +63,7 @@ export default function CoachChats() {
                     </View>
                     <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(8) }}>
                       <Txt size={12} w={r.unread ? 600 : 400} color={r.unread ? c.fg : c.muted} style={{ flex: 1 }} numberOfLines={1}>
-                        {r.last_message ? `${r.last_from_client ? '' : k('you')}${r.last_message}` : k('noMessages')}
+                        {r.last_message ? `${r.last_from_client ? '' : k('you')}${previewOf(r.last_message, k('voiceNote'))}` : k('noMessages')}
                       </Txt>
                       <Badge n={r.unread} />
                     </View>

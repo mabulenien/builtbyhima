@@ -58,6 +58,12 @@
           "cameraPermission": "BuiltByHima uses the camera to take your weekly progress photos and to scan food barcodes.",
           "photosPermission": "BuiltByHima lets you choose progress photos you already took."
         }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "BuiltByHima uses the microphone to record voice notes you send to your coach."
+        }
       ]
     ],
     "experiments": {

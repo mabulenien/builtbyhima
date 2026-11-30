@@ -27,7 +27,7 @@ export type Parsed = {
   days: PlanDay[] | null;
   meals: MealPlan | null;
   warnings: Warn[];
-  /** exercises that are not in the 3D list (kept as written, shown without a demo) */
+  /** exercises that are not in the 3D list: they are left out (Hima, 30 Nov: plans use only exercises with a 3D demo) */
   custom: string[];
 };
 
@@ -136,16 +136,19 @@ function exercise(line: string, inAbs: boolean, used: Set<string>, out: Parsed):
   const name = names(head);
   if (!name.en) return null;
   const hit = match(name);
-  if (sets == null && !hit) {
-    out.warnings.push({ en: `No sets and reps for "${name.en}". Used 3 x 12.`, ar: `لا مجموعات ولا تكرارات لـ «${name.ar}». استُخدم 3 × 12.` });
-  }
   let id: string;
   if (hit && !used.has(hit.id)) id = hit.id;
   else {
     const base = 'c-' + (norm(name.en).replace(/ /g, '-').slice(0, 40) || 'x');
     id = base;
     for (let i = 2; used.has(id); i++) id = `${base}-${i}`;
-    if (!hit) out.custom.push(name.en);
+    if (!hit) {
+      out.custom.push(name.en);
+      out.warnings.push({ en: `"${name.en}" has no 3D demo, so it was left out. Use an exercise from the app's list.`, ar: `«${name.ar}» بلا عرض ثلاثي الأبعاد فتُرك. استخدم تمريناً من قائمة التطبيق.` });
+      return null;
+    }
+    out.warnings.push({ en: `"${hit.en}" is written twice in one day. The second one was left out.`, ar: `«${hit.ar}» مكتوب مرتين في اليوم نفسه. تُرك الثاني.` });
+    return null;
   }
   used.add(id);
   const ex: Exercise = {
@@ -288,8 +291,8 @@ export function readPlan(message: string): Parsed {
         if (ex) {
           (inAbs ? day.abs : day.exercises).push(ex);
           day.rest = undefined;
-          continue;
         }
+        continue;
       }
     }
 

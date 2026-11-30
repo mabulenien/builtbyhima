@@ -2,7 +2,8 @@
 // details, and the things the coach can change (package, notes, check-in review, plans).
 // Also the chat, which the client's screen and the coach's screen both use.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { File } from 'expo-file-system';
+import { AppState, Platform } from 'react-native';
 
 import { ChatMsg, ClientDetail, ClientRow, CoachCheckin, demoDetail, demoRows, demoThread, ymd } from '../data/coach';
 import type { PlanDay } from '../data/plan';
@@ -234,6 +235,18 @@ export function useCoach() {
  * One conversation, live. `clientId` names it (a client's own id on their phone, or the
  * client the coach opened). New messages arrive by themselves while the screen is open.
  */
+const MSG_COLS = 'id, client_id, sender_id, body, created_at, read_at, kind, audio_path, duration_ms';
+
+/** The bytes of a recording that is still a file on this phone. */
+async function bytesOf(uri: string): Promise<ArrayBuffer> {
+  if (Platform.OS !== 'web') {
+    try {
+      return await new File(uri).arrayBuffer();
+    } catch {}
+  }
+  return (await fetch(uri)).arrayBuffer();
+}
+
 export function useThread(clientId: string | null) {
   const { session } = useData();
   const coach = useContext(CoachContext);
@@ -265,9 +278,9 @@ export function useThread(clientId: string | null) {
     }
     if (!me) return;
     // the latest 300, shown oldest first
-    const { data, error } = await supabase.from('messages').select('id, client_id, sender_id, body, created_at, read_at').eq('client_id', clientId).order('created_at', { ascending: false }).limit(300);
+    const { data, error } = await supabase.from('messages').select(MSG_COLS).eq('client_id', clientId).order('created_at', { ascending: false }).limit(300);
     if (error) return;
-    setMsgs((cur) => [...((data ?? []) as ChatMsg[]).reverse(), ...cur.filter((m) => m.state)]);
+    setMsgs((cur) => [...((data ?? []) as unknown as ChatMsg[]).reverse(), ...cur.filter((m) => m.state)]);
     setReady(true);
     markRead();
   }, [clientId, isDemo, me, markRead]);
@@ -315,17 +328,50 @@ export function useThread(clientId: string | null) {
         touchedRef.current?.(clientId, done);
         return;
       }
-      const { data, error } = await supabase.from('messages').insert({ client_id: clientId, body }).select('id, client_id, sender_id, body, created_at, read_at').single();
+      const { data, error } = await supabase.from('messages').insert({ client_id: clientId, body }).select(MSG_COLS).single();
       if (error || !data) {
         setMsgs((cur) => cur.map((m) => (m.id === tempId ? { ...m, state: 'failed' } : m)));
         return;
       }
-      const saved = data as ChatMsg;
+      const saved = data as unknown as ChatMsg;
       setMsgs((cur) => (cur.some((m) => m.id === saved.id) ? cur.filter((m) => m.id !== tempId) : cur.map((m) => (m.id === tempId ? saved : m))));
       touchedRef.current?.(clientId, saved);
     },
     [clientId, isDemo, me],
   );
 
-  return { msgs, ready, send, me: isDemo ? 'coach' : me };
+  /** Send a recording: upload the sound, then the message that points at it. */
+  const sendVoice = useCallback(
+    async (uri: string, ms: number, retryId?: string) => {
+      if (!uri || !clientId) return;
+      const body = `[voice] ${Math.floor(Math.round(ms / 1000) / 60)}:${String(Math.round(ms / 1000) % 60).padStart(2, '0')}`;
+      const tempId = retryId ?? `tmp-${Date.now()}`;
+      const temp: ChatMsg = { id: tempId, client_id: clientId, sender_id: isDemo ? 'coach' : (me ?? ''), body, created_at: new Date().toISOString(), read_at: null, state: 'sending', kind: 'voice', duration_ms: ms, local_uri: uri };
+      setMsgs((cur) => [...cur.filter((m) => m.id !== tempId), temp]);
+      if (isDemo) {
+        const done = { ...temp, state: undefined };
+        setMsgs((cur) => cur.map((m) => (m.id === tempId ? done : m)));
+        touchedRef.current?.(clientId, done);
+        return;
+      }
+      const fail = () => setMsgs((cur) => cur.map((m) => (m.id === tempId ? { ...m, state: 'failed' } : m)));
+      try {
+        const web = Platform.OS === 'web';
+        const path = `${clientId}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${web ? 'webm' : 'm4a'}`;
+        const up = await supabase.storage.from('voice-notes').upload(path, await bytesOf(uri), { contentType: web ? 'audio/webm' : 'audio/mp4' });
+        if (up.error) return fail();
+        const { data, error } = await supabase.from('messages').insert({ client_id: clientId, body, kind: 'voice', audio_path: path, duration_ms: Math.round(ms) }).select(MSG_COLS).single();
+        if (error || !data) return fail();
+        // keep the copy on this phone, so it plays at once
+        const saved = { ...(data as unknown as ChatMsg), local_uri: uri };
+        setMsgs((cur) => [...cur.filter((m) => m.id !== tempId && m.id !== saved.id), saved]);
+        touchedRef.current?.(clientId, saved);
+      } catch {
+        fail();
+      }
+    },
+    [clientId, isDemo, me],
+  );
+
+  return { msgs, ready, send, sendVoice, me: isDemo ? 'coach' : me };
 }

@@ -2,7 +2,6 @@ import { useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { TextInput, View } from 'react-native';
 
-import { live3d } from '../../components/Live3D';
 import { Screen } from '../../components/Screen';
 import { Label, Txt } from '../../components/Txt';
 import { Btn, Card, CheckDot, Divider, IconBtn, Pill, Press, Rise, Row, success } from '../../components/ui';
@@ -170,11 +169,6 @@ export default function CoachImport() {
                               {e.note ? (
                                 <Txt size={11} muted>
                                   {ar ? e.note.ar : e.note.en}
-                                </Txt>
-                              ) : null}
-                              {!live3d[e.id] ? (
-                                <Txt size={10.5} color={c.orange}>
-                                  {k('importNoDemo')}
                                 </Txt>
                               ) : null}
                             </View>

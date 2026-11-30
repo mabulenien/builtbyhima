@@ -1,4 +1,4 @@
-// Deletes the signed-in user's account for good: their check-in photos,
+// Deletes the signed-in user's account for good: their check-in photos and voice notes,
 // then the login itself. Every table row (profile, plans, check-ins, sets,
 // health data) is removed with it (on delete cascade). Apple requires this.
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -34,6 +34,16 @@ Deno.serve(async (req) => {
   if (paths.length) {
     const { error } = await bucket.remove(paths);
     if (error) return json({ error: 'photos' }, 500);
+  }
+
+  // voice notes of this person's chat live in voice-notes/<uid>/<file>
+  const voice = admin.storage.from('voice-notes');
+  for (;;) {
+    const { data: notes } = await voice.list(uid, { limit: 1000 });
+    if (!notes?.length) break;
+    const { error } = await voice.remove(notes.map((f) => `${uid}/${f.name}`));
+    if (error) return json({ error: 'voice' }, 500);
+    if (notes.length < 1000) break;
   }
 
   const { error } = await admin.auth.admin.deleteUser(uid);
