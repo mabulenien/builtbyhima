@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { Icon, IconName } from '../components/Icon';
+import { askFace, canLock } from '../components/Lock';
 import { Screen } from '../components/Screen';
 import { Label, Txt } from '../components/Txt';
 import { Avatar, Bar, Card, Divider, IconBtn, Pill, Press, Rise, Row, Seg, Toggle } from '../components/ui';
@@ -151,6 +152,18 @@ export default function Profile() {
                 { value: 'en', label: 'English' },
                 { value: 'ar', label: 'العربية' },
               ]}
+            />
+          </ItemRow>
+          <Divider />
+          <ItemRow icon="lock" title={t('me.lock')} sub={t('me.lockD')}>
+            <Toggle
+              on={app.lock}
+              onChange={async (v) => {
+                if (!v) return set({ lock: false });
+                // switching it on: the phone must be able to check him, and he proves it once now
+                if (!(await canLock())) return app.showToast(t('me.lockNone'));
+                if (await askFace(t('lock.prompt'))) set({ lock: true });
+              }}
             />
           </ItemRow>
           <Divider />

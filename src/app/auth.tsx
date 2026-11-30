@@ -284,6 +284,13 @@ export default function Auth() {
             {t(`auth.err.${err}` as StringKey)}
           </Txt>
         ) : null}
+        {signup ? null : (
+          <Press onPress={() => router.push(`/forgot?email=${encodeURIComponent(email.trim())}` as never)}>
+            <Txt size={12.5} w={700} lime style={{ paddingVertical: sc(4) }}>
+              {t('auth.forgot')}
+            </Txt>
+          </Press>
+        )}
       </Rise>
 
       {signup ? (

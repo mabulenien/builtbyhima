@@ -51,6 +51,8 @@ type Persisted = {
   day: string;
   /** self-coached: age, asked once for the calorie suggestion */
   age: number;
+  /** ask for Face ID / fingerprint when the app opens */
+  lock: boolean;
   /** self-coached: foods the person added themselves */
   myFoods: Food[];
   /** food ids picked lately, newest first (shown before searching) */
@@ -99,6 +101,7 @@ const defaults: Persisted = {
   ramadan: false,
   messages: defaultMessages,
   age: 0,
+  lock: false,
   myFoods: [],
   recentFoods: [],
 };

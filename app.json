@@ -40,6 +40,12 @@
       ],
       "expo-asset",
       [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "BuiltByHima uses Face ID to keep your plan and progress photos private."
+        }
+      ],
+      [
         "expo-camera",
         {
           "cameraPermission": "BuiltByHima uses the camera to take your weekly progress photos and to scan food barcodes.",

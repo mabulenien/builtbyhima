@@ -88,6 +88,10 @@ type Ctx = {
   signUp: (email: string, password: string) => Promise<string | null>;
   /** finishes sign-up with the emailed code; null when it worked */
   verifyEmail: (email: string, password: string, code: string) => Promise<string | null>;
+  /** forgot password, step 1: email a code. null when it was sent */
+  resetSend: (email: string) => Promise<string | null>;
+  /** forgot password, step 2: check the code, set the new password, log in. null when it worked */
+  resetConfirm: (email: string, code: string, password: string) => Promise<string | null>;
   signIn: (email: string, password: string) => Promise<string | null>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<string | null>;
@@ -310,6 +314,20 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     [app.name, app.lang],
   );
 
+  const resetSend = useCallback(
+    async (email: string) => {
+      const r = await callFunction('reset-password', { email, lang: app.lang });
+      return r.ok ? null : (r.error ?? 'failed');
+    },
+    [app.lang],
+  );
+  const resetConfirm = useCallback(async (email: string, code: string, password: string) => {
+    const r = await callFunction('reset-password', { email, code, password });
+    if (!r.ok) return r.error ?? 'failed';
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    return error ? 'failed' : null;
+  }, []);
+
   const signIn = useCallback(async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
     if (!error) return null;
@@ -507,6 +525,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       findDay,
       signUp,
       verifyEmail,
+      resetSend,
+      resetConfirm,
       signIn,
       signOut,
       deleteAccount,
@@ -520,7 +540,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       planMeals: data.meals,
       refresh,
     };
-  }, [data, authReady, session, app.weight, app.lastCheckin, signUp, verifyEmail, signIn, signOut, deleteAccount, saveProfile, addCheckin, logSets, photoUrl, saveWorkout, saveMeals, refresh]);
+  }, [data, authReady, session, app.weight, app.lastCheckin, signUp, verifyEmail, resetSend, resetConfirm, signIn, signOut, deleteAccount, saveProfile, addCheckin, logSets, photoUrl, saveWorkout, saveMeals, refresh]);
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }

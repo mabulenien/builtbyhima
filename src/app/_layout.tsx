@@ -10,6 +10,7 @@ import React, { useEffect } from 'react';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { Lock } from '../components/Lock';
 import { Toast } from '../components/Screen';
 import { AppProvider, useApp } from '../state/app';
 import { DataProvider, useData } from '../state/data';
@@ -54,6 +55,7 @@ function Root() {
         <Stack.Screen name="pro" options={{ presentation: 'modal' }} />
         <Stack.Screen name="quick-add" options={{ presentation: 'transparentModal', animation: 'fade' }} />
       </Stack>
+      <Lock />
       <Toast />
     </View>
   );
