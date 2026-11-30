@@ -1,0 +1,151 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>html,body{height:100%;margin:0;background:#030a0d;overflow:hidden;font-family:-apple-system,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+body.shaded{background:#9a9fa8}
+#stage{position:absolute;inset:0}canvas{width:100%;height:100%;display:block;touch-action:none}
+.status{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 24px;color:#8d9499;font-size:13px}
+body.shaded .status{color:#23282c}
+.status[hidden]{display:none}
+.play{position:absolute;left:10px;bottom:10px;width:38px;height:38px;border-radius:19px;border:0;background:#d4ff3f;color:#030a0d;display:flex;align-items:center;justify-content:center;padding:0}
+.play svg{width:16px;height:16px}
+.hint{position:absolute;right:10px;bottom:16px;display:flex;gap:6px;align-items:center;background:rgba(0,0,0,.6);color:#fff;border-radius:999px;padding:4px 10px;font-size:11px;font-weight:600;transition:opacity .3s}
+.hint.gone{opacity:0}
+.views{position:absolute;top:10px;left:0;right:0;display:flex;gap:6px;justify-content:center}
+.chip{border:1px solid #23282c;background:rgba(3,10,13,.7);color:#f1efe6;border-radius:999px;padding:5px 11px;font-size:11px;font-weight:600}
+.chip[aria-pressed=true]{background:#d4ff3f;color:#030a0d;border-color:#d4ff3f}</style></head><body>
+<!--SPLIT-->
+<div id="stage"><canvas id="view"></canvas><div class="status" id="status"></div>
+<button class="play" id="play" type="button" aria-label="Pause"></button>
+<div class="hint" id="hint"><span id="hintText"></span></div>
+<div class="views"><button class="chip" type="button" data-az="0" aria-pressed="false"></button><button class="chip" type="button" data-az="55" aria-pressed="true"></button><button class="chip" type="button" data-az="90" aria-pressed="false"></button><button class="chip" type="button" data-az="180" aria-pressed="false"></button></div></div>
+<script>(function(){var L=window.__BBH;document.getElementById('status').textContent=L.loading;document.getElementById('hintText').textContent=L.hint;var c=document.querySelectorAll('.chip');for(var i=0;i<c.length;i++)c[i].textContent=L.views[i];if(L.look==='shaded')document.body.classList.add('shaded');if(L.rtl)document.querySelector('.views').dir='rtl';})();</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+// Same character, materials and camera as the "BBH Live 3D Exercises" viewer, with its two app looks:
+// "shaded" (lit, grey studio, orange equipment) for light mode, "clean" (ink outlines on dark) for dark mode.
+(function () {
+  var B = window.__BBH, statusEl = document.getElementById('status'), canvas = document.getElementById('view'), stage = document.getElementById('stage');
+  if (!window.THREE || !THREE.GLTFLoader || !THREE.DRACOLoader) { statusEl.textContent = B.offline; return; }
+  var look = B.look === 'shaded' ? 'shaded' : 'clean';
+
+  var INK = new THREE.Color(0x030a0d).convertSRGBToLinear();
+  var PAPER = new THREE.Color(0xf1efe6).convertSRGBToLinear();
+  var EQUIP = new THREE.Color(0xf26a35).convertSRGBToLinear();
+  var STUDIO = new THREE.Color(0x9a9fa8);
+  var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.setClearColor(look === 'shaded' ? STUDIO : INK, 1);
+
+  var scene = new THREE.Scene();
+  var VIEW_H = 2.12, CENTER = new THREE.Vector3(0, 0.9, 0), DIST = 6, currentAz = 55;
+  var camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 50);
+  var controls = new THREE.OrbitControls(camera, canvas);
+  controls.target.copy(CENTER); controls.enablePan = false; controls.enableDamping = true; controls.dampingFactor = 0.08;
+  controls.minPolarAngle = Math.PI * 0.30; controls.maxPolarAngle = Math.PI * 0.56;
+  controls.minZoom = 0.9; controls.maxZoom = 2.6; controls.rotateSpeed = 0.9;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x6b7078, 0.78));
+  var key = new THREE.DirectionalLight(0xffffff, 0.85); key.position.set(-2.5, 4, 3); camera.add(key); camera.add(key.target); key.target.position.set(0, 0, -6); scene.add(camera);
+
+  function setAzimuth(deg, animate) {
+    var a = deg * Math.PI / 180, polar = Math.PI * 0.47;
+    var to = new THREE.Vector3(-Math.sin(a) * Math.sin(polar), Math.cos(polar), Math.cos(a) * Math.sin(polar)).multiplyScalar(DIST).add(CENTER);
+    if (!animate) { camera.position.copy(to); camera.lookAt(CENTER); controls.update(); return; }
+    var from = camera.position.clone().sub(CENTER), goal = to.clone().sub(CENTER), t0 = performance.now();
+    var s0 = new THREE.Spherical().setFromVector3(from), s1 = new THREE.Spherical().setFromVector3(goal);
+    var d = s1.theta - s0.theta; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI;
+    (function step(now) {
+      var k = Math.min(1, (now - t0) / 450); k = k * k * (3 - 2 * k);
+      var s = new THREE.Spherical(DIST, s0.phi + (s1.phi - s0.phi) * k, s0.theta + d * k);
+      camera.position.setFromSpherical(s).add(CENTER); camera.lookAt(CENTER);
+      if (k < 1) requestAnimationFrame(step);
+    })(t0);
+  }
+  function resize() {
+    var w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 3));
+    renderer.setSize(w, h, false);
+    var asp = w / h; camera.top = VIEW_H / 2; camera.bottom = -VIEW_H / 2; camera.left = -VIEW_H / 2 * asp; camera.right = VIEW_H / 2 * asp;
+    camera.updateProjectionMatrix();
+  }
+  setAzimuth(currentAz, false); resize(); window.addEventListener('resize', resize);
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(stage);
+
+  function addOutline(mesh, push) {     // the same shape pushed outwards, back faces only, in ink
+    var m = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide, skinning: !!mesh.isSkinnedMesh });
+    m.onBeforeCompile = function (sh) {
+      sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normalize(normal) * ' + push.toExponential(6) + ';');
+    };
+    var h = mesh.isSkinnedMesh ? new THREE.SkinnedMesh(mesh.geometry, m) : new THREE.Mesh(mesh.geometry, m);
+    h.position.copy(mesh.position); h.quaternion.copy(mesh.quaternion); h.scale.copy(mesh.scale);
+    if (mesh.isSkinnedMesh) h.bind(mesh.skeleton, mesh.bindMatrix);
+    h.frustumCulled = false; mesh.parent.add(h); return h;
+  }
+
+  var mixer = null, playing = true, clock = new THREE.Clock(), current = null;
+  function fitCamera(gltf) {
+    // frame the whole exercise: bones through the rep + any equipment, so tall stations and lying lifts all fit
+    var box = new THREE.Box3(), v = new THREE.Vector3(), bones = [];
+    current.traverse(function (o) { if (o.isBone) bones.push(o); });
+    var dur = (gltf.animations[0] && gltf.animations[0].duration) || 0;
+    for (var k = 0; k <= 8; k++) {
+      if (mixer) mixer.setTime(dur * k / 8); current.updateMatrixWorld(true);
+      bones.forEach(function (b) { b.getWorldPosition(v); if (b.name.indexOf('end') < 0 && b.name.indexOf('front') < 0) box.expandByPoint(v); });
+    }
+    current.traverse(function (o) { if (o.isMesh && !o.isSkinnedMesh && o.geometry && o.material && o.material.side !== THREE.BackSide) { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); } });
+    if (mixer) mixer.setTime(0);
+    box.min.y -= 0.02; box.max.y += 0.16;               // head and feet beyond the joints
+    var c = new THREE.Vector3(); box.getCenter(c); var sz = new THREE.Vector3(); box.getSize(sz);
+    CENTER.copy(c); controls.target.copy(c);
+    VIEW_H = Math.max(1.6, Math.max(sz.y, Math.max(sz.x, sz.z) * 0.9) * 1.22);
+    resize(); setAzimuth(currentAz, false);
+  }
+
+  var draco = new THREE.DRACOLoader(); draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/draco/gltf/');
+  var loader = new THREE.GLTFLoader(); loader.setDRACOLoader(draco);
+  loader.load(B.model, function (gltf) {
+    var meshes = []; gltf.scene.updateMatrixWorld(true);
+    gltf.scene.traverse(function (o) { if (o.isMesh) meshes.push(o); });
+    if (!meshes.length) { statusEl.textContent = B.failed; return; }
+    var unit = 1;                       // mesh units per metre, taken from the 1.8 m body
+    meshes.forEach(function (o) { if (o.name === 'body' && o.isSkinnedMesh) { o.geometry.computeBoundingBox(); var z = new THREE.Vector3(); o.geometry.boundingBox.getSize(z); unit = Math.max(z.x, z.y, z.z) / 1.8; } });
+    meshes.forEach(function (o) {
+      o.frustumCulled = false;
+      if (o.name.indexOf('strokes') === 0) { o.material = new THREE.MeshBasicMaterial({ color: INK, skinning: true }); o.visible = look === 'clean'; return; }
+      var map = o.material && o.material.map; if (map) map.encoding = THREE.sRGBEncoding;
+      var isBody = o.name === 'body';
+      o.material = new THREE.MeshStandardMaterial({ map: isBody ? (map || null) : null, color: isBody ? 0xffffff : (look === 'shaded' ? EQUIP : PAPER), roughness: look === 'shaded' ? 0.85 : 0.8, metalness: 0.0, skinning: !!o.isSkinnedMesh });
+      if (look === 'clean') {
+        var push;
+        if (o.isSkinnedMesh) { push = 0.0055 * unit; } else { var ws = new THREE.Vector3(); o.getWorldScale(ws); push = 0.0055 / (ws.x || 1); }
+        addOutline(o, push);
+      }
+    });
+    current = gltf.scene; scene.add(current);
+    if (gltf.animations && gltf.animations.length) { mixer = new THREE.AnimationMixer(gltf.scene); mixer.clipAction(gltf.animations[0]).play(); }
+    fitCamera(gltf);
+    statusEl.hidden = true;
+  }, undefined, function () { statusEl.textContent = B.failed; });
+
+  var playBtn = document.getElementById('play');
+  var ICON_PAUSE = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="4" y="3" width="4" height="14" rx="1"/><rect x="12" y="3" width="4" height="14" rx="1"/></svg>';
+  var ICON_PLAY = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6 3.5v13l10-6.5z"/></svg>';
+  function setPlaying(p) { playing = p; playBtn.innerHTML = p ? ICON_PAUSE : ICON_PLAY; playBtn.setAttribute('aria-label', p ? 'Pause' : 'Play'); }
+  playBtn.addEventListener('click', function () { setPlaying(!playing); });
+  setPlaying(!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches));
+  window.__bbh = { seek: function (t) { setPlaying(false); if (mixer) mixer.setTime(t); }, ready: function () { return !!current; } };
+
+  var chips = Array.prototype.slice.call(document.querySelectorAll('.chip'));
+  function press(el) { chips.forEach(function (c) { c.setAttribute('aria-pressed', c === el ? 'true' : 'false'); }); }
+  chips.forEach(function (c) { c.addEventListener('click', function () { press(c); currentAz = parseFloat(c.dataset.az); setAzimuth(currentAz, true); }); });
+  controls.addEventListener('start', function () { document.getElementById('hint').classList.add('gone'); press(null); });
+
+  (function loop() {
+    requestAnimationFrame(loop);
+    var dt = Math.min(clock.getDelta(), 0.05);
+    if (mixer && playing) mixer.update(dt);
+    controls.update();
+    renderer.render(scene, camera);
+  })();
+})();
+</script></body></html>

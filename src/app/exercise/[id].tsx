@@ -21,15 +21,15 @@ import { sc } from '../../theme/scale';
 const DEFAULT_REST = 90;
 
 const muscleName: Record<Muscle, { en: string; ar: string }> = {
-  head: { en: 'Head', ar: 'الراس' },
-  delts: { en: 'Shoulders', ar: 'الكتف' },
+  head: { en: 'Head', ar: 'الرأس' },
+  delts: { en: 'Shoulders', ar: 'الأكتاف' },
   chest: { en: 'Chest', ar: 'الصدر' },
   abs: { en: 'Abs', ar: 'البطن' },
-  arms: { en: 'Arms', ar: 'الدراع' },
-  glutes: { en: 'Glutes', ar: 'المؤخرة' },
-  quads: { en: 'Quads', ar: 'الفخذ' },
+  arms: { en: 'Arms', ar: 'الذراعان' },
+  glutes: { en: 'Glutes', ar: 'الأرداف' },
+  quads: { en: 'Quads', ar: 'الفخذ الأمامية' },
   back: { en: 'Back', ar: 'الظهر' },
-  hams: { en: 'Hamstrings', ar: 'الخلفية' },
+  hams: { en: 'Hamstrings', ar: 'الفخذ الخلفية' },
   calves: { en: 'Calves', ar: 'السمانة' },
 };
 
@@ -199,7 +199,7 @@ export default function ExerciseScreen() {
       <Rise key={`stage-${ex.id}`} i={0}>
         <View
           onLayout={(e) => setStageW(e.nativeEvent.layout.width)}
-          style={{ height: stageH, borderRadius: sc(20), borderWidth: 1, borderColor: c.line, overflow: 'hidden', backgroundColor: demo || model ? '#030A0D' : c.stageOuter }}
+          style={{ height: stageH, borderRadius: sc(20), borderWidth: 1, borderColor: c.line, overflow: 'hidden', backgroundColor: model ? (c.mode === 'light' ? '#9A9FA8' : '#030A0D') : demo ? '#030A0D' : c.stageOuter }}
         >
           {model ? (
             <Live3D model={model} height={stageH} />
@@ -241,15 +241,14 @@ export default function ExerciseScreen() {
               ))}
             </Row>
           </View>
-          <Press onPress={() => showToast(t('ex.video'))} style={{ position: 'absolute', left: sc(10), bottom: sc(10) }} accessibilityLabel="play">
-            <View style={{ width: sc(36), height: sc(36), borderRadius: sc(18), backgroundColor: c.lime, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name="play" size={sc(16)} color={c.onLime} />
+          {/* no 3D demo for this move yet: say so plainly */}
+          <View style={{ position: 'absolute', left: 0, right: 0, bottom: sc(12), alignItems: 'center' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: sc(6), backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 999, paddingHorizontal: sc(12), paddingVertical: sc(5) }}>
+              <Icon name="play" size={sc(11)} color="#fff" />
+              <Txt w={700} size={11} color="#fff">
+                {t('ex.demoSoon')}
+              </Txt>
             </View>
-          </Press>
-          <View style={{ position: 'absolute', right: sc(10), bottom: sc(16), backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 999, paddingHorizontal: sc(9), paddingVertical: sc(3) }}>
-            <Txt w={700} size={10} color="#fff">
-              {n('0:08')}
-            </Txt>
           </View>
             </>
           )}

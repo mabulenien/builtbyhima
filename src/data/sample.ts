@@ -3,9 +3,8 @@
 
 export { todayWorkout, type Exercise } from './plan';
 
-export type Meal = {
-  id: string;
-  time: string;
+/** What is on the plate for one meal (or one day's version of it). */
+export type MealDish = {
   en: string;
   ar: string;
   kcal: number;
@@ -17,40 +16,103 @@ export type Meal = {
   itemsAr: string;
 };
 
+export type Meal = MealDish & {
+  id: string;
+  /** label in the round box: the meal number or a time */
+  time: string;
+  /** a meal that changes through the week: each option lists its days (0 = Saturday … 6 = Friday) */
+  options?: (MealDish & { days: number[] })[];
+};
+
+// Hima's Lean Cut plan (BuiltByHima Coach, 2026): 4 meals, about 2,335 kcal and 200 g protein a day.
+// Lunch and dinner rotate through the week (Sat–Fri), exactly as in the PDF.
+const bowl = '200 g chicken · 130 g rice · salad';
+const bowlAr = '200 جم دجاج · 130 جم أرز · سلطة';
+const chicken = {
+  peri: { en: 'Peri-peri chicken & rice', ar: 'دجاج بيري بيري مع الأرز', kcal: 560, protein: 67, carbs: 44, fat: 10, itemsEn: `${bowl} · smoky, lemony peri-peri sauce`, itemsAr: `${bowlAr} · صلصة بيري بيري مدخّنة بالليمون` },
+  shawarma: { en: 'Chicken shawarma bowl', ar: 'طبق شاورما الدجاج', kcal: 605, protein: 74, carbs: 46, fat: 12, itemsEn: `${bowl} · pickles · light garlic toum (Greek yogurt)`, itemsAr: `${bowlAr} · مخلل · ثومية خفيفة بالزبادي اليوناني` },
+  tikka: { en: 'Chicken tikka masala', ar: 'دجاج تكا ماسالا', kcal: 640, protein: 75, carbs: 56, fat: 12, itemsEn: '200 g chicken · 130 g basmati · tomato curry made with yogurt, not cream', itemsAr: '200 جم دجاج · 130 جم أرز بسمتي · صلصة كاري بالطماطم والزبادي بدلاً من الكريمة' },
+};
+const beefFish = {
+  kofta: { en: 'Beef kofta & tahini', ar: 'كفتة لحم بالطحينة', kcal: 565, protein: 55, carbs: 48, fat: 16, itemsEn: '180 g lean beef (cooked) · rice · tahini-yogurt sauce · salad baladi', itemsAr: '180 جم لحم قليل الدهن (مطهو) · أرز · صلصة الطحينة بالزبادي · سلطة بلدي' },
+  korean: { en: 'Korean beef bowl', ar: 'طبق اللحم الكوري', kcal: 575, protein: 54, carbs: 50, fat: 17, itemsEn: '180 g lean beef (cooked) · rice · garlic, ginger & soy · cucumber pickles · sesame', itemsAr: '180 جم لحم قليل الدهن (مطهو) · أرز · ثوم وزنجبيل وصويا · مخلل خيار · سمسم' },
+  sayadeya: { en: 'Fish sayadeya', ar: 'صيادية السمك', kcal: 515, protein: 63, carbs: 45, fat: 9, itemsEn: '220 g white fish (cooked) · caramelised-onion brown rice · cumin', itemsAr: '220 جم سمك أبيض (مطهو) · أرز بني بالبصل المكرمل · كمون' },
+};
+const SAT = 0, SUN = 1, MON = 2, TUE = 3, WED = 4, THU = 5, FRI = 6;
+
 export const mealPlan = {
-  kcal: 2100,
-  protein: 160,
+  kcal: 2335,
+  protein: 200,
   carbs: 220,
-  fat: 65,
+  fat: 73,
   meals: [
-    { id: 'b', time: '8:30', en: 'Breakfast · Ful & eggs', ar: 'فطار · فول وبيض', kcal: 520, protein: 34, carbs: 52, fat: 18, itemsEn: '200 g ful · 2 eggs · 1 baladi bread', itemsAr: '200 جم فول · 2 بيضة · رغيف بلدي' },
-    { id: 'l', time: '1:30', en: 'Lunch · Grilled chicken, rice', ar: 'غدا · فراخ مشوية ورز', kcal: 640, protein: 48, carbs: 70, fat: 14, itemsEn: '180 g chicken breast · 150 g rice · salad', itemsAr: '180 جم صدور فراخ · 150 جم رز · سلطة' },
-    { id: 's', time: '4:30', en: 'Snack · Greek yogurt, oats', ar: 'سناك · زبادي يوناني وشوفان', kcal: 310, protein: 24, carbs: 38, fat: 6, itemsEn: '200 g Greek yogurt · 40 g oats · 1 banana', itemsAr: '200 جم زبادي يوناني · 40 جم شوفان · موزة' },
-    { id: 'd', time: '8:00', en: 'Dinner · Tuna salad', ar: 'عشا · سلطة تونة', kcal: 420, protein: 40, carbs: 18, fat: 16, itemsEn: '1 can tuna · big salad · 1 tbsp olive oil', itemsAr: 'علبة تونة · سلطة كبيرة · معلقة زيت زيتون' },
-    { id: 'n', time: '10:30', en: 'Before bed · Cottage cheese', ar: 'قبل النوم · جبنة قريش', kcal: 180, protein: 22, carbs: 8, fat: 5, itemsEn: '200 g cottage cheese · cucumber', itemsAr: '200 جم جبنة قريش · خيار' },
+    {
+      id: 'm1', time: '1', en: 'Shakshuka & toast', ar: 'شكشوكة مع التوست', kcal: 680, protein: 37, carbs: 64, fat: 33,
+      itemsEn: '4 whole eggs in tomato-pepper sauce (½ tsp oil) · 2 slices brown toast · green apple · 15 g nuts',
+      itemsAr: '4 بيضات في صلصة الطماطم والفلفل (½ ملعقة صغيرة زيت) · شريحتا توست أسمر · تفاحة خضراء · 15 جم مكسرات',
+    },
+    {
+      id: 'm2', time: '2', ...chicken.peri,
+      options: [
+        { ...chicken.peri, days: [SAT, MON, THU] },
+        { ...chicken.shawarma, days: [SUN, TUE, FRI] },
+        { ...chicken.tikka, days: [WED] },
+      ],
+    },
+    {
+      id: 'm3', time: '3', ...beefFish.kofta,
+      options: [
+        { ...beefFish.kofta, days: [SAT, WED] },
+        { ...chicken.tikka, days: [SUN] },
+        { ...beefFish.sayadeya, days: [MON, THU] },
+        { ...beefFish.korean, days: [TUE, FRI] },
+      ],
+    },
+    {
+      id: 'm4', time: '4', en: 'Tiramisu oats & yogurt cream', ar: 'شوفان التيراميسو مع كريمة الزبادي', kcal: 500, protein: 33, carbs: 62, fat: 15,
+      itemsEn: '50 g oats soaked in 250 ml milk with coffee, cocoa & 1 tsp honey · 170 g low-fat Greek yogurt whipped with vanilla',
+      itemsAr: '50 جم شوفان منقوع في 250 مل حليب مع القهوة والكاكاو وملعقة صغيرة عسل · 170 جم زبادي يوناني قليل الدسم مخفوق بالفانيليا',
+    },
   ] as Meal[],
 };
+
+/** Today's version of each meal (lunch and dinner rotate by weekday), with the day's totals. */
+export function mealsFor<P extends { kcal: number; protein: number; carbs: number; fat: number; meals: Meal[] }>(plan: P, date = new Date()): P {
+  const day = (date.getDay() + 1) % 7; // Saturday = 0
+  let rotates = false;
+  const meals = plan.meals.map((m) => {
+    const pick = m.options?.find((o) => o.days.includes(day));
+    if (!pick) return m;
+    rotates = true;
+    const { days: _days, ...dish } = pick;
+    return { ...m, ...dish };
+  });
+  if (!rotates) return { ...plan, meals };
+  // a rotating day: the targets are what is on today's plates, so eating every meal fills the ring
+  const sum = (k: 'kcal' | 'protein' | 'carbs' | 'fat') => meals.reduce((a, m) => a + m[k], 0);
+  return { ...plan, meals, kcal: sum('kcal'), protein: sum('protein'), carbs: sum('carbs'), fat: sum('fat') };
+}
 
 /** Weekly weigh-ins, week 1 to 8. */
 export const weights = [86.0, 85.2, 84.8, 83.8, 83.3, 82.9, 82.6, 81.8];
 export const goalWeight = 78;
 
 export const quotes: { en: string; ar: string }[] = [
-  { en: 'Hima is watching your cravings. Stay sharp.', ar: 'هيما شايف نفسك في الحلو. خليك صاحي.' },
-  { en: 'Nobody is coming to do your reps for you.', ar: 'محدش هييجي يلعب العدّات بدالك.' },
-  { en: 'Tired is a feeling. Done is a decision.', ar: 'التعب إحساس، إنك تخلّص قرار.' },
-  { en: 'One bad meal is a meal. Two is a habit. Get back on it.', ar: 'وجبة وحشة وجبة. اتنين عادة. ارجع على الخطة.' },
-  { en: "Drink your water. I'm not asking twice.", ar: 'اشرب ميتك. مش هقولها تاني.' },
-  { en: 'The scale moves slow. Your discipline moves first.', ar: 'الميزان بيتحرك ببطء. الالتزام بيتحرك الأول.' },
-  { en: 'You showed up yesterday. Do it again today.', ar: 'جيت امبارح. اعملها تاني النهارده.' },
+  { en: 'Hima is watching your cravings. Stay sharp.', ar: 'هيما يتابع رغبتك في الحلويات. ابقَ منتبهاً.' },
+  { en: 'Nobody is coming to do your reps for you.', ar: 'لن يؤدي أحد التكرارات نيابةً عنك.' },
+  { en: 'Tired is a feeling. Done is a decision.', ar: 'التعب شعور، والإنجاز قرار.' },
+  { en: 'One bad meal is a meal. Two is a habit. Get back on it.', ar: 'وجبة خارج الخطة مجرد وجبة، ووجبتان عادة. عُد إلى خطتك.' },
+  { en: "Drink your water. I'm not asking twice.", ar: 'اشرب كمية الماء المطلوبة. لن أذكّرك مرتين.' },
+  { en: 'The scale moves slow. Your discipline moves first.', ar: 'الميزان يتحرك ببطء، لكن الالتزام يسبقه دائماً.' },
+  { en: 'You showed up yesterday. Do it again today.', ar: 'حضرت بالأمس. كرّرها اليوم.' },
 ];
 
 /** Tips for people training on their own (no coach voice). */
 export const selfTips: { en: string; ar: string }[] = [
-  { en: 'Add a little weight or one more rep than last time. That is the whole game.', ar: 'زوّد وزن بسيط أو عدّة واحدة عن آخر مرة. هي دي اللعبة كلها.' },
-  { en: 'Protein at every meal. Your muscles are built in the kitchen too.', ar: 'بروتين في كل وجبة. العضل بيتبني في المطبخ كمان.' },
-  { en: 'Missed a day? Do not chase it. Just show up for the next one.', ar: 'فوّتّ يوم؟ ما تجريش وراه. المهم تيجي اللي بعده.' },
-  { en: 'Sleep is training. Seven hours or more tonight.', ar: 'النوم تمرين. 7 ساعات أو أكتر الليلة.' },
+  { en: 'Add a little weight or one more rep than last time. That is the whole game.', ar: 'أضف وزناً بسيطاً أو تكراراً واحداً عن المرة السابقة. هذا هو سرّ التقدّم.' },
+  { en: 'Protein at every meal. Your muscles are built in the kitchen too.', ar: 'بروتين في كل وجبة، فالعضلات تُبنى في المطبخ أيضاً.' },
+  { en: 'Missed a day? Do not chase it. Just show up for the next one.', ar: 'فاتك يوم؟ لا تحاول تعويضه، المهم أن تحضر في اليوم التالي.' },
+  { en: 'Sleep is training. Seven hours or more tonight.', ar: 'النوم جزء من التمرين. 7 ساعات أو أكثر الليلة.' },
 ];
 
 export const watch = { steps: 8412, bpm: 62, sleep: '7h 10m', sleepAr: '7 س 10 د' };

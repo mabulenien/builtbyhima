@@ -8,7 +8,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 
 import { callFunction, supabase } from '../lib/supabase';
 import { week as builtInWeek, type Exercise, type PlanDay } from '../data/plan';
-import { mealPlan as builtInMeals, type Meal } from '../data/sample';
+import { mealPlan as builtInMeals, mealsFor, type Meal } from '../data/sample';
 import { Goal, Sex, useApp } from './app';
 
 export type MealPlan = { kcal: number; protein: number; carbs: number; fat: number; water: number; meals: Meal[] };
@@ -423,7 +423,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       profile: p,
       week,
       todayWorkout: week[0],
-      meals: data.meals,
+      meals: mealsFor(data.meals),
       checkins: data.checkins,
       weights: ws,
       program,

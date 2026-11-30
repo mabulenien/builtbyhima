@@ -30,7 +30,7 @@ export const library: Exercise[] = [
   {
     id: 'shoulder-press',
     en: 'Dumbbell shoulder press',
-    ar: 'ضغط كتف بالدمبل',
+    ar: 'ضغط الكتف بالدمبل',
     sets: 3,
     reps: '10',
     primary: 'delts',
@@ -44,7 +44,7 @@ export const library: Exercise[] = [
   {
     id: 'push-up',
     en: 'Push-up',
-    ar: 'ضغط',
+    ar: 'الضغط',
     sets: 3,
     reps: '12',
     primary: 'chest',
