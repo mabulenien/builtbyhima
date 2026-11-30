@@ -1,0 +1,422 @@
+// "Paste a plan": turns a plan written as a plain text message into the app's workout week and meal plan.
+// No AI and no internet: it reads a simple, forgiving format (see PLAN_EXAMPLE), in English or Arabic.
+//
+//   WORKOUT
+//   Day 1: Push / دفع | 75 min
+//   - Barbell bench press | 4 x 6-8 | rest 120 | note: last set to failure
+//   Abs:
+//   - Hanging leg raise | 3 x 12
+//   Cardio: 30 min | Incline walk
+//   Day 2: Rest | Cardio: 30 min walk
+//
+//   MEALS
+//   Target: 2300 kcal | P 200 | C 220 | F 70 | Water 3 L
+//   Meal 1: Breakfast / الإفطار | 08:00 | 680 kcal | P 37 | C 60 | F 25
+//   EN: 4 whole eggs, 2 slices brown toast
+//   AR: 4 بيضات، شريحتا توست أسمر
+
+import type { Muscle } from '../components/Mannequin';
+import type { MealPlan } from '../state/data';
+import { GROUPS, library, type LibEx } from './library';
+import type { Exercise, PlanDay } from './plan';
+import type { Meal } from './sample';
+import { norm } from './search';
+
+export type Warn = { en: string; ar: string };
+export type Parsed = {
+  days: PlanDay[] | null;
+  meals: MealPlan | null;
+  warnings: Warn[];
+  /** exercises that are not in the 3D list (kept as written, shown without a demo) */
+  custom: string[];
+};
+
+const AR = /[؀-ۿ]/;
+const digits = (s: string) => s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+
+/** One clean line: Western digits, no markdown, no bullet. `bullet` says whether it had one. */
+function clean(raw: string): { text: string; bullet: boolean } {
+  let s = digits(raw).replace(/[*_`#>]/g, '').replace(/‏|‎/g, '').trim();
+  const m = s.match(/^(?:[-•–—·▪◦]|\d{1,2}[.)])\s+(.*)$/);
+  const bullet = !!m;
+  if (m) s = m[1].trim();
+  return { text: s, bullet };
+}
+
+/** "Push / دفع" → both names. One language given → the same text for both. */
+function names(s: string): { en: string; ar: string } {
+  const parts = s.split(/\s+\/\s+|\s*\/\s*(?=[؀-ۿ])|(?<=[؀-ۿ])\s*\/\s*/).map((x) => x.trim()).filter(Boolean);
+  let en = parts.find((p) => !AR.test(p)) ?? '';
+  let ar = parts.find((p) => AR.test(p)) ?? '';
+  if (!en && !ar) en = ar = s.trim();
+  return { en: en || ar, ar: ar || en };
+}
+
+const num = (s: string | undefined) => (s ? Number(s.replace(/,/g, '')) : NaN);
+
+// ---------- exercises ----------
+
+const STOP = new Set(['the', 'a', 'with', 'on', 'or', 'and', 'of', 'ال', 'على', 'مع', 'او']);
+const words = (s: string) => norm(s).split(' ').filter((w) => w && !STOP.has(w));
+const lib = library.map((e) => ({ e, en: words(e.en), ar: words(e.ar), all: new Set([...words(e.en), ...words(e.ar), ...words(e.alt)]) }));
+const same = (a: string, b: string) => a === b || (a.length > 3 && b.length > 3 && (a === b + 's' || b === a + 's'));
+
+/** The library exercise this name means, or nothing when it is not clearly one of them. */
+function match(name: { en: string; ar: string }): LibEx | undefined {
+  let best: { e: LibEx; score: number } | undefined;
+  for (const q of [name.en, name.ar]) {
+    const qw = words(q);
+    if (!qw.length) continue;
+    for (const x of lib) {
+      for (const own of [x.en, x.ar]) {
+        if (!own.length) continue;
+        const inOwn = qw.filter((w) => own.some((o) => same(o, w))).length;
+        const exact = inOwn === qw.length && qw.length === own.length;
+        // every typed word is one of this exercise's words, and it names most of the exercise
+        const known = qw.every((w) => [...x.all].some((o) => same(o, w)));
+        const cover = inOwn / own.length;
+        // one clear word ("squats") or another known name ("skull crushers") is enough
+        const score = exact ? 100 : known && (inOwn >= 1 || qw.length >= 2) ? 40 + cover * 40 + Math.min(qw.length, 3) : 0;
+        if (score && (!best || score > best.score)) best = { e: x.e, score };
+      }
+    }
+  }
+  return best?.e;
+}
+
+const MUSCLE_WORDS: [Muscle, string][] = [
+  ['chest', 'chest pec bench fly صدر'],
+  ['back', 'back lat row pull pulldown deadlift ظهر سحب تجديف عقله'],
+  ['delts', 'shoulder delt lateral overhead raise كتف اكتاف رفرفه'],
+  ['arms', 'bicep biceps tricep triceps curl pushdown arm بايسبس ترايسبس ذراع'],
+  ['quads', 'quad squat leg lunge extension فخذ قرفصاء رجل ارجل طعن'],
+  ['hams', 'hamstring ham rdl خلفي'],
+  ['glutes', 'glute hip thrust bridge ارداف ورك'],
+  ['calves', 'calf calves سمانه'],
+  ['abs', 'abs ab core crunch plank بطن بلانك'],
+];
+function muscleOf(text: string): Muscle | undefined {
+  const w = words(text);
+  for (const g of GROUPS) if (w.some((x) => words(`${g.en} ${g.ar}`).includes(x))) return (g.id === 'shoulders' ? 'delts' : g.id === 'biceps' || g.id === 'triceps' ? 'arms' : g.id) as Muscle;
+  for (const [m, list] of MUSCLE_WORDS) if (w.some((x) => list.split(' ').some((k) => same(k, x)))) return m;
+  return undefined;
+}
+
+const SETS = /(\d{1,2})\s*(?:x|×|\*|sets?\s*(?:of|x)?|مجموعات?\s*(?:في|×|x)?)\s*(\d{1,3}(?:\s*[-–—]\s*\d{1,3})?)/i;
+const REST = /(?:rest|راحه|راحة)\s*:?\s*(\d+(?:\.\d+)?)\s*(s|sec|secs|seconds|ث|ثانيه|ثانية|m|min|mins|minutes|د|دقيقه|دقيقة|دقائق)?/i;
+
+function exercise(line: string, inAbs: boolean, used: Set<string>, out: Parsed): Exercise | null {
+  const parts = line.split('|').map((p) => p.trim()).filter(Boolean);
+  if (!parts.length) return null;
+  let head = parts[0];
+  let sets: number | undefined;
+  let reps: string | undefined;
+  let rest: number | undefined;
+  let note: string | undefined;
+  let muscle: Muscle | undefined;
+  parts.forEach((p, i) => {
+    const noteM = p.match(/^(?:note|notes|ملاحظه|ملاحظة)\s*:?\s*(.+)$/i);
+    if (noteM) {
+      note = noteM[1];
+      return;
+    }
+    const r = p.match(REST);
+    if (r) {
+      const v = Number(r[1]);
+      rest = Math.round(/^(m|د)/i.test(r[2] ?? '') ? v * 60 : v);
+    }
+    const s = p.match(SETS);
+    if (s && sets == null) {
+      sets = Number(s[1]);
+      reps = s[2].replace(/\s*[-–—]\s*/, '–');
+      if (i === 0) head = p.slice(0, s.index).replace(/[:,\-–—\s]+$/, '');
+    }
+    if (i > 0 && !r && !s) muscle = muscle ?? muscleOf(p);
+  });
+  const name = names(head);
+  if (!name.en) return null;
+  const hit = match(name);
+  if (sets == null && !hit) {
+    out.warnings.push({ en: `No sets and reps for "${name.en}". Used 3 x 12.`, ar: `لا مجموعات ولا تكرارات لـ «${name.ar}». استُخدم 3 × 12.` });
+  }
+  let id: string;
+  if (hit && !used.has(hit.id)) id = hit.id;
+  else {
+    const base = 'c-' + (norm(name.en).replace(/ /g, '-').slice(0, 40) || 'x');
+    id = base;
+    for (let i = 2; used.has(id); i++) id = `${base}-${i}`;
+    if (!hit) out.custom.push(name.en);
+  }
+  used.add(id);
+  const ex: Exercise = {
+    id,
+    en: hit ? hit.en : name.en,
+    ar: hit ? hit.ar : name.ar,
+    sets: Math.min(10, Math.max(1, sets ?? hit?.sets ?? 3)),
+    reps: reps ?? hit?.reps ?? '12',
+    primary: hit?.primary ?? muscle ?? muscleOf(`${name.en} ${name.ar}`) ?? (inAbs ? 'abs' : 'chest'),
+    rest: Math.min(600, Math.max(15, rest ?? 90)),
+    last: [],
+  };
+  if (hit?.secondary) ex.secondary = hit.secondary;
+  if (hit?.bodyweight) ex.bodyweight = true;
+  if (note) ex.note = names(note);
+  return ex;
+}
+
+// ---------- the reader ----------
+
+const DAY = /^(?:day|اليوم|يوم)\s*(\d{1,2})\s*[:\-–—.)]?\s*(.*)$/i;
+const MEAL = /^(?:meal|الوجبه|الوجبة|وجبه|وجبة)\s*(\d{1,2})\s*[:\-–—.)]?\s*(.*)$/i;
+const CARDIO = /^(?:cardio|كارديو|الكارديو)\s*[:\-–—]?\s*(.*)$/i;
+const ABS = /^(?:abs|core|abs circuit|البطن|بطن|تمارين البطن)\s*:?\s*$/i;
+const RESTDAY = /^(?:rest|rest day|off|راحه|راحة|يوم راحه|يوم راحة)(?![a-z])/i;
+const TARGET = /^(?:target|targets|daily|daily target|total|الهدف|المجموع|الهدف اليومي)\s*[:\-–—]\s*(.*)$/i;
+const MIN = /(\d{1,3})\s*(?:min|mins|minutes|m\b|د\b|دقيقه|دقيقة|دقائق)/i;
+
+const CARDIO_AR: Record<string, string> = { walk: 'مشي', walking: 'مشي', 'incline walk': 'مشي بميل', treadmill: 'المشاية', bike: 'الدراجة', cycling: 'الدراجة', stairmaster: 'جهاز الدرج', elliptical: 'الإليبتيكال', 'outdoor walk': 'مشي في الخارج', run: 'جري', running: 'جري', swimming: 'سباحة' };
+
+function cardio(text: string): PlanDay['cardio'] {
+  const m = text.match(MIN);
+  const minutes = m ? Number(m[1]) : 0;
+  const what = text.replace(MIN, '').replace(/^[\s|:,\-–—]+|[\s|:,\-–—]+$/g, '').replace(/\s*\|\s*/g, ' · ');
+  const n = what ? names(what) : { en: 'Cardio · steady pace', ar: 'كارديو · وتيرة ثابتة' };
+  if (n.ar === n.en && !AR.test(n.ar)) n.ar = CARDIO_AR[n.en.toLowerCase()] ?? n.ar;
+  return { minutes: minutes || 20, en: n.en, ar: n.ar };
+}
+
+function macros(text: string) {
+  const t = text.replace(/,(?=\d{3})/g, '');
+  const pick = (re: RegExp) => {
+    const m = t.match(re);
+    return m ? Number(m[1] ?? m[2]) : undefined;
+  };
+  const water = t.match(/(\d+(?:\.\d+)?)\s*(ml|مل|l\b|liters?|litres?|لتر)/i);
+  return {
+    kcal: pick(/(\d{2,5})\s*(?:kcal|cal|calories|سعره|سعرة|سعرات)/i),
+    protein: pick(/(?:\bp(?:rotein)?|بروتين)\s*:?\s*(\d{1,3})|(\d{1,3})\s*g?\s*(?:protein|بروتين)/i),
+    carbs: pick(/(?:\bc(?:arbs?)?|كارب|كربوهيدرات|نشويات)\s*:?\s*(\d{1,3})|(\d{1,3})\s*g?\s*(?:carbs?|كارب|كربوهيدرات)/i),
+    fat: pick(/(?:\bf(?:ats?)?|دهون)\s*:?\s*(\d{1,3})|(\d{1,3})\s*g?\s*(?:fats?|دهون)/i),
+    water: water ? Math.round(/^(ml|مل)/i.test(water[2]) ? Number(water[1]) : Number(water[1]) * 1000) : undefined,
+  };
+}
+
+const restDay = (i: number): PlanDay => ({ id: `d${i + 1}`, en: 'Rest day', ar: 'يوم راحة', minutes: 0, rest: true, exercises: [], abs: [], cardio: { minutes: 0, en: '', ar: '' } });
+
+export function readPlan(message: string): Parsed {
+  const out: Parsed = { days: null, meals: null, warnings: [], custom: [] };
+  const days: PlanDay[] = [];
+  const meals: Meal[] = [];
+  const given: Record<number, number | undefined> = {}; // minutes written for a day
+  let target: ReturnType<typeof macros> | null = null;
+  let mode: 'none' | 'workout' | 'meals' = 'none';
+  let day: PlanDay | null = null;
+  let meal: Meal | null = null;
+  let inAbs = false;
+  let used = new Set<string>();
+  const skipped: string[] = [];
+
+  for (const raw of message.split(/\r?\n/)) {
+    const { text, bullet } = clean(raw);
+    if (!text || /^[-=_\s]+$/.test(text)) continue;
+    const bare = text.replace(/[:\s]+$/, '');
+    if (/^(?:bbh plan|plan)$/i.test(bare)) continue;
+    if (/^(?:workout|workouts|workout plan|training|training plan|التمرين|التمارين|خطه التمرين|خطة التمرين|برنامج التمرين)$/i.test(bare)) {
+      mode = 'workout';
+      continue;
+    }
+    if (/^(?:meals|meal plan|nutrition|nutrition plan|diet|food|الوجبات|التغذيه|التغذية|نظام الوجبات|النظام الغذائي)$/i.test(bare)) {
+      mode = 'meals';
+      day = null;
+      continue;
+    }
+
+    const dm = !bullet && text.match(DAY);
+    if (dm) {
+      mode = 'workout';
+      meal = null;
+      inAbs = false;
+      used = new Set();
+      const parts = dm[2].split('|').map((p) => p.trim()).filter(Boolean);
+      const head = parts[0] ?? '';
+      const isRest = RESTDAY.test(head) || !head;
+      const n = isRest ? { en: 'Rest day', ar: 'يوم راحة' } : names(head);
+      day = { id: `d${days.length + 1}`, en: n.en, ar: n.ar, minutes: 0, rest: isRest && !!head ? true : undefined, exercises: [], abs: [], cardio: { minutes: 0, en: '', ar: '' } };
+      for (const p of parts.slice(1)) {
+        const cm = p.match(CARDIO);
+        if (cm) day.cardio = cardio(cm[1]);
+        else if (MIN.test(p)) given[days.length] = Number(p.match(MIN)![1]);
+      }
+      days.push(day);
+      continue;
+    }
+
+    const mm = !bullet && text.match(MEAL);
+    if (mm) {
+      mode = 'meals';
+      day = null;
+      const parts = mm[2].split('|').map((p) => p.trim()).filter(Boolean);
+      const time = parts.find((p) => /^\d{1,2}[:.]\d{2}\s*(?:am|pm|ص|م)?$/i.test(p));
+      const head = parts[0] && parts[0] !== time && !/\d\s*(?:kcal|cal|سعر)/i.test(parts[0]) ? parts[0] : '';
+      const n = head ? names(head) : { en: `Meal ${mm[1]}`, ar: `الوجبة ${mm[1]}` };
+      const m = macros(parts.slice(head ? 1 : 0).join(' | '));
+      meal = { id: `m${meals.length + 1}`, time: time ?? String(meals.length + 1), en: n.en, ar: n.ar, kcal: m.kcal ?? 0, protein: m.protein ?? 0, carbs: m.carbs ?? 0, fat: m.fat ?? 0, itemsEn: '', itemsAr: '' };
+      if (m.kcal == null) out.warnings.push({ en: `${n.en}: no calories written.`, ar: `${n.ar}: لم تُكتب السعرات.` });
+      meals.push(meal);
+      continue;
+    }
+
+    const tm = text.match(TARGET);
+    if (tm && mode !== 'workout') {
+      mode = 'meals';
+      target = macros(tm[1]);
+      continue;
+    }
+
+    if (mode === 'workout' && day) {
+      if (ABS.test(text)) {
+        inAbs = true;
+        continue;
+      }
+      const cm = text.match(CARDIO);
+      if (cm) {
+        day.cardio = cardio(cm[1]);
+        continue;
+      }
+      if (bullet || SETS.test(text)) {
+        const ex = exercise(text, inAbs, used, out);
+        if (ex) {
+          (inAbs ? day.abs : day.exercises).push(ex);
+          day.rest = undefined;
+          continue;
+        }
+      }
+    }
+
+    if (mode === 'meals' && meal) {
+      const lm = text.match(/^(en|english|ar|arabic|عربي|انجليزي|إنجليزي)\s*[:\-–—]\s*(.+)$/i);
+      const body = lm ? lm[2] : text;
+      const toAr = lm ? /^(ar|arabic|عربي)$/i.test(lm[1]) : AR.test(body);
+      const key = toAr ? 'itemsAr' : 'itemsEn';
+      meal[key] = meal[key] ? `${meal[key]} · ${body}` : body;
+      continue;
+    }
+
+    skipped.push(text);
+  }
+
+  // ---- workout: always a week of 7 ----
+  if (days.length) {
+    let list = days;
+    if (list.length > 7) {
+      out.warnings.push({ en: `The message has ${list.length} days. Only the first 7 are used.`, ar: `في الرسالة ${list.length} أيام. استُخدمت أول 7 فقط.` });
+      list = list.slice(0, 7);
+    } else if (list.length < 7) {
+      out.warnings.push({ en: `The message has ${list.length} ${list.length === 1 ? 'day' : 'days'}. The other ${7 - list.length} were made rest days.`, ar: `في الرسالة ${list.length} أيام. جُعلت الأيام ${7 - list.length} الباقية راحة.` });
+      list = [...list, ...Array.from({ length: 7 - list.length }, (_, i) => restDay(days.length + i))];
+    }
+    list.forEach((d, i) => {
+      const empty = !d.exercises.length && !d.abs.length;
+      if (empty) {
+        if (!d.rest && d.en !== 'Rest day') out.warnings.push({ en: `Day ${i + 1} (${d.en}) has no exercises. It was made a rest day.`, ar: `اليوم ${i + 1} (${d.ar}) بلا تمارين. جُعل يوم راحة.` });
+        d.rest = true;
+        d.minutes = d.cardio.minutes;
+      } else {
+        d.rest = undefined;
+        const sets = [...d.exercises, ...d.abs].reduce((s, e) => s + e.sets, 0);
+        const secs = [...d.exercises, ...d.abs].reduce((s, e) => s + e.sets * ((e.rest ?? 90) + 45), 0);
+        d.minutes = given[i] ?? Math.max(20, Math.round((secs / 60 + d.cardio.minutes + 5) / 5) * 5);
+        if (sets > 40) out.warnings.push({ en: `Day ${i + 1} has ${sets} sets. Check that this is what you want.`, ar: `اليوم ${i + 1} فيه ${sets} مجموعة. تأكد أن هذا ما تريده.` });
+      }
+    });
+    if (list.every((d) => d.rest)) out.warnings.push({ en: 'No exercises were found in the workout part.', ar: 'لم يُعثر على تمارين في جزء التمرين.' });
+    else out.days = list;
+  }
+
+  // ---- meals ----
+  if (meals.length) {
+    const sum = (k: 'kcal' | 'protein' | 'carbs' | 'fat') => meals.reduce((s, m) => s + m[k], 0);
+    for (const m of meals) {
+      if (!m.itemsEn && !m.itemsAr) out.warnings.push({ en: `${m.en}: no foods listed.`, ar: `${m.ar}: لم تُذكر الأطعمة.` });
+      m.itemsEn = m.itemsEn || m.itemsAr;
+      m.itemsAr = m.itemsAr || m.itemsEn;
+    }
+    const total = { kcal: target?.kcal ?? sum('kcal'), protein: target?.protein ?? sum('protein'), carbs: target?.carbs ?? sum('carbs'), fat: target?.fat ?? sum('fat') };
+    if (target?.kcal && sum('kcal') && Math.abs(sum('kcal') - target.kcal) > target.kcal * 0.1) {
+      out.warnings.push({ en: `The meals add up to ${sum('kcal')} kcal but the target says ${target.kcal}.`, ar: `مجموع الوجبات ${sum('kcal')} سعرة، والهدف المكتوب ${target.kcal}.` });
+    }
+    out.meals = { ...total, water: target?.water ?? 3000, meals };
+  }
+
+  if (skipped.length && (out.days || out.meals)) {
+    const shown = skipped.slice(0, 3).map((s) => (s.length > 40 ? s.slice(0, 40) + '…' : s)).join(' / ');
+    out.warnings.push({ en: `${skipped.length === 1 ? '1 line was' : `${skipped.length} lines were`} not understood and left out: ${shown}`, ar: `لم تُفهم ${skipped.length} أسطر وتُركت: ${shown}` });
+  }
+  return out;
+}
+
+/** A full message in the format, shown as the example and used by the tests. */
+export const PLAN_EXAMPLE = `BBH PLAN
+
+WORKOUT
+Day 1: Push / دفع | 70 min
+- Barbell bench press | 4 x 6-8 | rest 120
+- Incline dumbbell press | 3 x 8-10
+- Seated dumbbell shoulder press | 3 x 8-10
+- Cable lateral raise | 3 x 12-15 | note: slow on the way down / انزل ببطء
+- Cable pushdown | 3 x 12
+Abs:
+- Hanging leg raise | 3 x 12
+- Cable crunch | 3 x 15
+Cardio: 20 min | Incline walk / مشي بميل
+
+Day 2: Pull / سحب
+- Lat pulldown | 4 x 10
+- Barbell row | 3 x 8
+- Seated cable row | 3 x 12
+- Face pulls | 3 x 15
+- Barbell curl | 3 x 8-10
+
+Day 3: Legs / أرجل
+- Back squat | 4 x 6-8 | rest 150
+- Romanian deadlift | 3 x 8-10
+- Leg extension | 3 x 12-15
+- Lying leg curl | 3 x 12
+- Standing calf raise | 4 x 10-12
+
+Day 4: Rest | Cardio: 30 min walk
+
+Day 5: Upper / علوي
+- Incline barbell press | 4 x 8
+- Pull-ups | 3 x 6-8
+- Arnold press | 3 x 10
+- EZ-bar curl | 3 x 12
+- Overhead rope triceps extension | 3 x 12
+
+Day 6: Lower / سفلي
+- Hack squat or leg press | 4 x 10-12
+- Hip thrust | 4 x 8-10
+- Walking lunges | 3 x 12
+- Seated calf raise | 3 x 15
+
+Day 7: Rest
+
+MEALS
+Target: 2300 kcal | P 200 | C 220 | F 70 | Water 3 L
+
+Meal 1: Breakfast / الإفطار | 08:00 | 620 kcal | P 40 | C 55 | F 26
+EN: 4 whole eggs, 2 slices brown toast, 1 apple
+AR: 4 بيضات، شريحتا توست أسمر، تفاحة
+
+Meal 2: Lunch / الغداء | 14:00 | 650 kcal | P 65 | C 70 | F 12
+EN: 200 g grilled chicken, 150 g rice, salad
+AR: 200 جم دجاج مشوي، 150 جم أرز، سلطة
+
+Meal 3: Dinner / العشاء | 19:00 | 600 kcal | P 55 | C 55 | F 18
+EN: 180 g lean beef, 200 g potatoes, vegetables
+AR: 180 جم لحم قليل الدهن، 200 جم بطاطس، خضار
+
+Meal 4: Before bed / قبل النوم | 22:00 | 430 kcal | P 40 | C 40 | F 14
+EN: 250 g Greek yogurt, 40 g oats, 15 g nuts
+AR: 250 جم زبادي يوناني، 40 جم شوفان، 15 جم مكسرات
+`;

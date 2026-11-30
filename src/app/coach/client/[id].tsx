@@ -138,7 +138,7 @@ export default function CoachClient() {
       </Txt>
     </Row>
   );
-  const planRow = (icon: 'train' | 'food', title: string, sub: string, action: string, onPress: () => void) => (
+  const planRow = (icon: 'train' | 'food' | 'plus', title: string, sub: string, action: string, onPress: () => void) => (
     <Row style={{ paddingVertical: sc(10) }}>
       <View style={{ width: sc(36), height: sc(36), borderRadius: sc(18), backgroundColor: c.panel2, alignItems: 'center', justifyContent: 'center' }}>
         <Icon name={icon} size={sc(16)} color={c.limeText} />
@@ -396,6 +396,8 @@ export default function CoachClient() {
               </Row>
             </View>
           ) : null}
+          <Divider />
+          {planRow('plus', k('importOpen'), k('importOpenD'), k('importGo'), () => router.push(`/coach/import?client=${id}` as never))}
         </Card>
       </Rise>
 
