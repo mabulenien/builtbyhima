@@ -115,6 +115,31 @@ async function currentUid(): Promise<string | null> {
   return data.session?.user.id ?? null;
 }
 
+/**
+ * Photo rule (Hima, 30 Nov 2026): keep the photos of the FIRST check-in for good,
+ * plus the photos of the latest 2 check-ins. Older photo sets are deleted to save
+ * space; the numbers (weight, measurements, body fat) are always kept.
+ */
+async function prunePhotos(uid: string) {
+  const { data: rows } = await supabase
+    .from('checkins')
+    .select('id, photo_front, photo_side, photo_back')
+    .eq('client_id', uid)
+    .order('checkin_date')
+    .order('created_at');
+  const withPhotos = (rows ?? []).filter((r) => r.photo_front || r.photo_side || r.photo_back);
+  if (withPhotos.length <= 3) return;
+  const drop = withPhotos.slice(1, -2); // not the first, not the latest two
+  const paths = drop.flatMap((r) => [r.photo_front, r.photo_side, r.photo_back].filter(Boolean) as string[]);
+  if (!paths.length) return;
+  const { error } = await supabase.storage.from('checkin-photos').remove(paths);
+  if (error) return; // try again after the next check-in
+  await supabase
+    .from('checkins')
+    .update({ photo_front: null, photo_side: null, photo_back: null })
+    .in('id', drop.map((r) => r.id));
+}
+
 const builtInMealPlan: MealPlan = { ...builtInMeals, water: 3000 };
 
 const blank = (): Cached => ({ startDate: ymd(new Date()), days: builtInWeek, meals: builtInMealPlan, checkins: [], history: {}, profile: null, trained: [] });
@@ -323,6 +348,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         return 'photo_failed';
       }
       if (Object.keys(paths).length) await supabase.from('checkins').update(paths).eq('id', row.id);
+      await prunePhotos(uid).catch(() => {});
       await refresh();
       return null;
     },

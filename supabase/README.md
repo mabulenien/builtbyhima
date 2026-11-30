@@ -24,6 +24,7 @@ security decides what each login can see.
 | `health_samples` | Apple Health / Health Connect numbers (not used yet) |
 
 Photos: private bucket `checkin-photos`, path `<client id>/<check-in id>/<front|side|back>.jpg`.
+Photo rule: the app keeps the FIRST check-in's photos for good plus the latest 2 check-ins' photos; older photo sets are deleted after each new check-in (numbers are kept forever). Progress compares the previous vs latest photos, and first vs latest from day 90.
 
 Server functions: `sign-up` (creates a ready-to-use login, no email needed) and
 `delete-account` (removes photos, then the login; every row goes with it).

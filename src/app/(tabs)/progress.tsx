@@ -163,10 +163,12 @@ export default function Progress() {
 function BeforeAfter() {
   const { c, lang, n } = useApp();
   const { checkins, photoUrl } = useData();
-  // the first and the latest check-in that have a front photo
+  // Before 90 days: the previous check-in vs the latest. From day 90: the very first vs the latest.
   const withPhoto = checkins.filter((x) => x.photo_front);
-  const a = withPhoto[0];
   const b = withPhoto.length > 1 ? withPhoto[withPhoto.length - 1] : undefined;
+  const first = withPhoto[0];
+  const longRun = !!(first && b && Date.parse(b.checkin_date) - Date.parse(first.checkin_date) >= 90 * 86400000);
+  const a = longRun ? first : withPhoto[withPhoto.length - 2];
   const [urls, setUrls] = useState<{ a?: string; b?: string }>({});
   useEffect(() => {
     let live = true;
