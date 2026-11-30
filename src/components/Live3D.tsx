@@ -56,7 +56,8 @@ export const live3d: Record<string, number> = {
   'side-plank': require('../../assets/3d/sideplank.glb'),
 };
 
-export function Live3D({ model, height }: { model: number; height: number }) {
+/** `hero`: no buttons, no dragging, a slow rep on the given background (welcome screen). */
+export function Live3D({ model, height, hero, bg: bgProp }: { model: number; height: number; hero?: boolean; bg?: string }) {
   const { t, isDark, lang } = useApp();
   // the file is usually in memory already (fetched when the app opened); otherwise read it now
   const [data, setData] = useState<string | undefined>(() => modelReady(model));
@@ -76,7 +77,7 @@ export function Live3D({ model, height }: { model: number; height: number }) {
     };
   }, [model]);
 
-  const bg = isDark ? '#030A0D' : '#9A9FA8';
+  const bg = bgProp ?? (isDark ? '#030A0D' : '#9A9FA8');
   const html = useMemo(() => {
     if (!data) return '';
     const setup = {
@@ -84,6 +85,8 @@ export function Live3D({ model, height }: { model: number; height: number }) {
       // two looks only: 3D shaded in light mode, clean lines in dark mode
       look: isDark ? 'clean' : 'shaded',
       rtl: lang === 'ar',
+      hero: !!hero,
+      bg: bgProp,
       loading: t('live.loading'),
       hint: t('live.hint'),
       views: [t('live.front'), t('live.angle'), t('live.side'), t('live.back')],
@@ -91,7 +94,7 @@ export function Live3D({ model, height }: { model: number; height: number }) {
       failed: t('live.failed'),
     };
     return `${VIEWER_HEAD}<script>window.__BBH=${JSON.stringify(setup).replace(/</g, '\\u003c')};</script>${VIEWER_TAIL}`;
-  }, [data, t, isDark, lang]);
+  }, [data, t, isDark, lang, hero, bgProp]);
 
   if (!html) {
     return (
@@ -100,7 +103,7 @@ export function Live3D({ model, height }: { model: number; height: number }) {
           <Txt size={12} color={isDark ? '#8D9499' : '#23282C'} align="center">
             {t('live.failed')}
           </Txt>
-        ) : (
+        ) : hero ? null : (
           <ActivityIndicator color={isDark ? '#D4FF3F' : '#030A0D'} />
         )}
       </View>
@@ -119,6 +122,7 @@ export function Live3D({ model, height }: { model: number; height: number }) {
       bounces={false}
       overScrollMode="never"
       javaScriptEnabled
+      pointerEvents={hero ? 'none' : 'auto'}
     />
   );
 }

@@ -22,9 +22,9 @@ const en = {
   'tab.plans': 'Plans',
 
   // 01 welcome
-  'welcome.h1': 'Get',
-  'welcome.h2': 'built.',
-  'welcome.sub': 'Your training, your food and your coach. One app.',
+  'welcome.h1': 'Train with',
+  'welcome.h2': 'Hima.',
+  'welcome.sub': 'Your plan, your meals and your coach in one app.',
   'welcome.start': 'Get started',
   'welcome.apple': 'Continue with Apple',
   'welcome.google': 'Continue with Google',
@@ -404,9 +404,9 @@ const ar: Record<StringKey, string> = {
   'tab.coach': 'المدرب',
   'tab.plans': 'برامجي',
 
-  'welcome.h1': 'ابنِ',
-  'welcome.h2': 'أفضل نسخة منك.',
-  'welcome.sub': 'تمرينك وتغذيتك ومتابعة مدربك، في تطبيق واحد.',
+  'welcome.h1': 'تدرّب مع',
+  'welcome.h2': 'هيما.',
+  'welcome.sub': 'خطتك ووجباتك ومدربك في تطبيق واحد.',
   'welcome.start': 'ابدأ الآن',
   'welcome.apple': 'المتابعة باستخدام Apple',
   'welcome.google': 'المتابعة باستخدام Google',

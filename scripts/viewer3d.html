@@ -11,13 +11,15 @@ body.shaded .status{color:#23282c}
 .views{position:absolute;top:10px;left:0;right:0;display:flex;gap:6px;justify-content:center}
 .chip{border:1px solid #23282c;background:rgba(3,10,13,.7);color:#f1efe6;border-radius:999px;padding:5px 11px;font-size:11px;font-weight:600}
 .chip[aria-pressed=true]{background:#d4ff3f;color:#030a0d;border-color:#d4ff3f}
+body.hero .play,body.hero .hint,body.hero .views,body.hero .status{display:none}
+body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opacity:1}
 </style></head><body>
 <!--SPLIT-->
 <div id="stage"><canvas id="view"></canvas><div class="status" id="status"></div>
 <button class="play" id="play" type="button" aria-label="Pause"></button>
 <div class="hint" id="hint"><span id="hintText"></span></div>
 <div class="views"><button class="chip" type="button" data-az="0" aria-pressed="false"></button><button class="chip" type="button" data-az="55" aria-pressed="true"></button><button class="chip" type="button" data-az="90" aria-pressed="false"></button><button class="chip" type="button" data-az="180" aria-pressed="false"></button></div></div>
-<script>(function(){var L=window.__BBH;document.getElementById('status').textContent=L.loading;document.getElementById('hintText').textContent=L.hint;var c=document.querySelectorAll('.chip');for(var i=0;i<c.length;i++)c[i].textContent=L.views[i];if(L.look==='shaded')document.body.classList.add('shaded');if(L.rtl)document.querySelector('.views').dir='rtl';})();</script>
+<script>(function(){var L=window.__BBH;document.getElementById('status').textContent=L.loading;document.getElementById('hintText').textContent=L.hint;var c=document.querySelectorAll('.chip');for(var i=0;i<c.length;i++)c[i].textContent=L.views[i];if(L.look==='shaded')document.body.classList.add('shaded');if(L.rtl)document.querySelector('.views').dir='rtl';if(L.hero)document.body.classList.add('hero');if(L.bg)document.body.style.background=L.bg;})();</script>
 <!--LIBS-->
 <script>
 // Same character, materials and camera as the "BBH Live 3D Exercises" viewer, with its two app looks:
@@ -33,15 +35,15 @@ body.shaded .status{color:#23282c}
   var STUDIO = new THREE.Color(0x9a9fa8);
   var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
   renderer.outputEncoding = THREE.sRGBEncoding;
-  renderer.setClearColor(look === 'shaded' ? STUDIO : INK, 1);
+  renderer.setClearColor(B.bg ? new THREE.Color(B.bg) : (look === 'shaded' ? STUDIO : INK), 1);   // the welcome screen passes its own background
 
   var scene = new THREE.Scene();
-  var VIEW_H = 2.12, CENTER = new THREE.Vector3(0, 0.9, 0), DIST = 6, currentAz = 55;
+  var VIEW_H = 2.12, CENTER = new THREE.Vector3(0, 0.9, 0), DIST = 6, currentAz = B.hero ? 32 : 55;
   var camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 50);
   var controls = new THREE.OrbitControls(camera, canvas);
   controls.target.copy(CENTER); controls.enablePan = false; controls.enableDamping = true; controls.dampingFactor = 0.08;
   controls.minPolarAngle = Math.PI * 0.30; controls.maxPolarAngle = Math.PI * 0.56;
-  controls.enableZoom = false; controls.rotateSpeed = 0.9;   // no pinch zoom: the framing always shows the whole body and equipment
+  controls.enableZoom = false; controls.rotateSpeed = 0.9; controls.enabled = !B.hero;   // no pinch zoom: the framing always shows the whole body and equipment
   scene.add(new THREE.HemisphereLight(0xffffff, 0x6b7078, 0.78));
   var key = new THREE.DirectionalLight(0xffffff, 0.85); key.position.set(-2.5, 4, 3); camera.add(key); camera.add(key.target); key.target.position.set(0, 0, -6); scene.add(camera);
 
@@ -95,7 +97,7 @@ body.shaded .status{color:#23282c}
     box.min.y -= 0.02; box.max.y += 0.16;               // head and feet beyond the joints
     var c = new THREE.Vector3(); box.getCenter(c); var sz = new THREE.Vector3(); box.getSize(sz);
     CENTER.copy(c); controls.target.copy(c);
-    VIEW_H = Math.max(2.1, Math.max(sz.y, Math.max(sz.x, sz.z) * 0.9) * 1.6);   // zoomed out: the whole body and equipment with room around it (owner, 30 Nov)
+    VIEW_H = Math.max(2.1, Math.max(sz.y, Math.max(sz.x, sz.z) * 0.9) * (B.hero ? 1.18 : 1.6));   // zoomed out: the whole body and equipment with room around it (owner, 30 Nov)
     resize(); setAzimuth(currentAz, false);
   }
 
@@ -120,9 +122,9 @@ body.shaded .status{color:#23282c}
       }
     });
     current = gltf.scene; scene.add(current);
-    if (gltf.animations && gltf.animations.length) { mixer = new THREE.AnimationMixer(gltf.scene); mixer.clipAction(gltf.animations[0]).play(); }
+    if (gltf.animations && gltf.animations.length) { mixer = new THREE.AnimationMixer(gltf.scene); mixer.clipAction(gltf.animations[0]).play(); mixer.timeScale = B.hero ? 0.6 : 1; }   // welcome screen: a slow, calm rep
     fitCamera(gltf);
-    statusEl.hidden = true;
+    statusEl.hidden = true; requestAnimationFrame(function () { document.body.classList.add('in'); });
   }, undefined, function () { statusEl.textContent = B.failed; });
 
   var playBtn = document.getElementById('play');
