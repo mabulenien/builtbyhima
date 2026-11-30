@@ -5,14 +5,15 @@ import { Icon } from '../../components/Icon';
 import { Screen } from '../../components/Screen';
 import { Label, Txt } from '../../components/Txt';
 import { Bar, Btn, Card, CheckDot, Divider, Pill, Press, Rise, Ring, Row, thud } from '../../components/ui';
-import { mealPlan } from '../../data/sample';
 import { useApp } from '../../state/app';
+import { useData } from '../../state/data';
 import { sc } from '../../theme/scale';
 
 // 06 · Food: calories and macros, the coach's meal plan, swaps
 export default function Food() {
   const { c, t, n, lang, mealsDone, set, ramadan, showToast } = useApp();
 
+  const { meals: mealPlan } = useData();
   const eaten = mealPlan.meals.filter((m) => mealsDone[m.id]);
   const sum = (k: 'kcal' | 'protein' | 'carbs' | 'fat') => eaten.reduce((a, m) => a + m[k], 0);
   const left = Math.max(0, mealPlan.kcal - sum('kcal'));

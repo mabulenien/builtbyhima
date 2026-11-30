@@ -8,14 +8,15 @@ import { Icon, IconName } from '../components/Icon';
 import { Txt } from '../components/Txt';
 import { Divider, Press, Rise, Row } from '../components/ui';
 import { goBack } from '../data/nav';
-import { todayWorkout } from '../data/sample';
 import { useApp } from '../state/app';
+import { useData } from '../state/data';
 import { sc } from '../theme/scale';
 
 // Quick add sheet opened by the lime + button
 export default function QuickAdd() {
   const { c, t, coached } = useApp();
   const insets = useSafeAreaInsets();
+  const { todayWorkout } = useData();
 
   const go = (path: string) => {
     router.back();
@@ -23,7 +24,7 @@ export default function QuickAdd() {
   };
 
   const items: { icon: IconName; label: string; onPress: () => void }[] = [
-    { icon: 'train', label: t('qa.workout'), onPress: () => go(`/exercise/${todayWorkout.exercises[0].id}?day=${todayWorkout.id}`) },
+    { icon: 'train', label: t('qa.workout'), onPress: () => go(todayWorkout.exercises[0] ? `/exercise/${todayWorkout.exercises[0].id}?day=${todayWorkout.id}` : '/(tabs)/train') },
     { icon: 'food', label: t('qa.meal'), onPress: () => go('/(tabs)/food') },
     { icon: 'drop', label: t('qa.water'), onPress: () => go('/water') },
     { icon: 'scale', label: t('qa.weight'), onPress: () => go('/checkin') },

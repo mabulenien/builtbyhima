@@ -1,15 +1,15 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import React from 'react';
-import { View } from 'react-native';
+import React, { useState } from 'react';
+import { ActivityIndicator, View } from 'react-native';
 
 import { Icon, IconName } from '../components/Icon';
 import { Screen } from '../components/Screen';
 import { Label, Txt } from '../components/Txt';
 import { Avatar, Bar, Card, Divider, IconBtn, Pill, Press, Rise, Row, Seg, Toggle } from '../components/ui';
 import { goBack } from '../data/nav';
-import { profileSample } from '../data/sample';
 import { useApp, useDir } from '../state/app';
+import { useData } from '../state/data';
 import { sc } from '../theme/scale';
 
 // 11 · Me: package, reminders, theme (Dark / Light / Auto), language, health sync
@@ -17,7 +17,35 @@ export default function Profile() {
   const app = useApp();
   const { c, t, n, set, reminders, showToast } = app;
   const d = useDir();
-  const p = profileSample;
+  const data = useData();
+  const p = data.program;
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const leave = () => {
+    app.reset();
+    router.dismissAll();
+    router.replace('/welcome');
+  };
+  const signOut = async () => {
+    await data.signOut();
+    leave();
+  };
+  const deleteAccount = async () => {
+    // Apple asks for a clear way to delete the account: two taps, no email needed
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      showToast(t('me.deleteConfirm'));
+      return;
+    }
+    setBusy(true);
+    const err = await data.deleteAccount();
+    setBusy(false);
+    setConfirmDelete(false);
+    if (err) return showToast(t(err === 'offline' ? 'auth.err.offline' : 'auth.err.failed'));
+    showToast(t('me.deleted'));
+    leave();
+  };
 
   const reminder = (key: keyof typeof reminders, icon: IconName, title: string, sub?: string) => (
     <ItemRow icon={icon} title={title} sub={sub}>
@@ -43,6 +71,11 @@ export default function Profile() {
             <Txt size={11} muted>
               {t(app.coached ? 'me.coached' : 'me.self')}
             </Txt>
+            {data.session?.user.email ? (
+              <Txt size={11} muted latin>
+                {data.session.user.email}
+              </Txt>
+            ) : null}
           </View>
         </Row>
       </Rise>
@@ -55,12 +88,12 @@ export default function Profile() {
               <Pill lime>{t('me.active')}</Pill>
             </Row>
             <Txt v="display" size={18} style={{ marginTop: sc(5), marginBottom: sc(8) }}>
-              {t('me.pkgName')}
+              {data.profile?.package_name || t('me.pkgName')}
             </Txt>
-            <Bar value={p.week / p.totalWeeks - 0.02 + 0.13} />
+            <Bar value={p.week / p.total} />
             <Row between style={{ marginTop: sc(6) }}>
               <Txt size={11} muted>
-                {t('me.pkgWeek', { n: p.week, total: p.totalWeeks })}
+                {t('me.pkgWeek', { n: p.week, total: p.total })}
               </Txt>
               <Txt size={11} w={700}>
                 {t('me.left', { n: p.daysLeft })}
@@ -122,8 +155,8 @@ export default function Profile() {
           </ItemRow>
           <Divider />
           <ItemRow icon="watch" title={t('me.health')}>
-            <Txt size={11} lime>
-              {t('me.connected')}
+            <Txt size={11} muted>
+              {t('me.healthSoon')}
             </Txt>
           </ItemRow>
         </Card>
@@ -146,20 +179,36 @@ export default function Profile() {
       </Rise>
 
       <Rise i={5} style={{ gap: sc(8) }}>
-        <Label>{t('me.preview')}</Label>
+        <Label>{t('me.account')}</Label>
         <Card padV={4} padH={12}>
-          <Press
-            onPress={() => {
-              app.reset();
-              router.dismissAll();
-              router.replace('/welcome');
-            }}
-          >
-            <ItemRow icon="refresh" title={t('me.restart')}>
+          <Press onPress={signOut}>
+            <ItemRow icon="logout" title={t('me.signOut')}>
               {chev}
             </ItemRow>
           </Press>
           <Divider />
+          <Press onPress={deleteAccount} accessibilityLabel={t('me.delete')}>
+            <Row style={{ paddingVertical: sc(9) }}>
+              <View style={{ width: sc(30), height: sc(30), borderRadius: sc(10), backgroundColor: c.panel2, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="trash" size={sc(16)} color={c.red} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Txt w={700} size={13} color={c.red}>
+                  {t(confirmDelete ? 'me.deleteConfirm' : 'me.delete')}
+                </Txt>
+                <Txt size={11} muted>
+                  {t('me.deleteD')}
+                </Txt>
+              </View>
+              {busy ? <ActivityIndicator color={c.red} /> : null}
+            </Row>
+          </Press>
+        </Card>
+      </Rise>
+
+      <Rise i={6} style={{ gap: sc(8) }}>
+        <Label>{t('me.preview')}</Label>
+        <Card padV={4} padH={12}>
           <Press onPress={() => router.push('/pro')}>
             <ItemRow icon="gift" title={t('me.pro')} sub={t('me.proD')}>
               {chev}

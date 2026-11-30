@@ -29,10 +29,7 @@ export default function Welcome() {
   const headSize = rtl ? 38 : 52;
   const headLine = sc(headSize) * (rtl ? 1.45 : 1.2);
 
-  const login = () => {
-    set({ onboarded: true });
-    router.replace('/(tabs)');
-  };
+  const login = () => router.push('/auth?mode=login');
 
   return (
     <View style={{ flex: 1, backgroundColor: INK, paddingTop: insets.top + sc(10), paddingBottom: insets.bottom + sc(16), paddingHorizontal: sc(22) }}>
@@ -70,13 +67,6 @@ export default function Welcome() {
         </Rise>
         <Rise i={2} style={{ gap: sc(12), marginTop: sc(6) }}>
           <Btn title={t('welcome.start')} onPress={() => router.push('/onboarding')} />
-          <Press onPress={() => router.push('/onboarding')} accessibilityLabel={t('welcome.apple')}>
-            <View style={{ borderRadius: 999, borderWidth: 1, borderColor: 'rgba(243,244,239,0.22)', paddingVertical: sc(14), alignItems: 'center' }}>
-              <Txt w={800} size={14} color={OFFWHITE}>
-                {t('welcome.apple')}
-              </Txt>
-            </View>
-          </Press>
           <Press onPress={login}>
             <Txt size={12} color={SOFT} align="center">
               {t('welcome.have')}{' '}

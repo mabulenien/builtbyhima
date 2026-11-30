@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getLocales } from 'expo-localization';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { I18nManager, useColorScheme } from 'react-native';
+import { AppState, I18nManager, useColorScheme } from 'react-native';
 
 import { Lang, StringKey, translate } from '../i18n/strings';
 import { dark, light, Palette } from '../theme/tokens';
@@ -46,6 +46,8 @@ type Persisted = {
   ramadan: boolean;
   messages: ChatMessage[];
   lastCheckin?: { weight: number; bf: number };
+  /** the date today's ticks (meals, water, workout, cardio) belong to */
+  day: string;
 };
 
 export type CardioMachine = 'treadmill' | 'stair' | 'elliptical' | 'bike';
@@ -68,7 +70,7 @@ function deviceLang(): Lang {
 
 const defaults: Persisted = {
   onboarded: false,
-  name: 'Sara',
+  name: '',
   sex: 'female',
   goal: 'muscle',
   coached: true,
@@ -79,13 +81,9 @@ const defaults: Persisted = {
   themePref: 'auto',
   lang: deviceLang(),
   reminders: { meals: true, workout: true, water: true, rest: false },
-  mealsDone: { b: true, l: true, s: true },
-  waterLog: [
-    { id: 'w1', ml: 500, at: '' },
-    { id: 'w2', ml: 500, at: '' },
-    { id: 'w3', ml: 350, at: '' },
-    { id: 'w4', ml: 750, at: '' },
-  ],
+  mealsDone: {},
+  waterLog: [],
+  day: '',
   waterGoal: 3000,
   program: 'p1',
   workoutDone: false,
@@ -96,6 +94,7 @@ const defaults: Persisted = {
 };
 
 const KEY = 'bbh:v1';
+const todayKey = () => new Date().toDateString();
 
 // Is the phone itself laying things out right-to-left? (false on web)
 const nativeRTL: boolean = I18nManager.getConstants?.().isRTL ?? I18nManager.isRTL ?? false;
@@ -130,7 +129,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     AsyncStorage.getItem(KEY)
       .then((raw) => {
-        if (raw) setState({ ...defaults, ...JSON.parse(raw) });
+        if (raw) {
+          const saved = { ...defaults, ...JSON.parse(raw) } as Persisted;
+          // a new day starts with nothing ticked
+          if (saved.day !== todayKey()) Object.assign(saved, { day: todayKey(), mealsDone: {}, waterLog: [], workoutDone: false, cardioDone: false, cardioMin: undefined });
+          setState(saved);
+        } else setState((s) => ({ ...s, day: todayKey() }));
       })
       .catch(() => {})
       .finally(() => setHydrated(true));
@@ -139,6 +143,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (hydrated) AsyncStorage.setItem(KEY, JSON.stringify(state)).catch(() => {});
   }, [state, hydrated]);
+
+  // coming back to the app on a new day clears yesterday's ticks
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st !== 'active') return;
+      setState((s) =>
+        s.day === todayKey() ? s : { ...s, day: todayKey(), mealsDone: {}, waterLog: [], workoutDone: false, cardioDone: false, cardioMin: undefined },
+      );
+    });
+    return () => sub.remove();
+  }, []);
 
   const set = useCallback((patch: Partial<Persisted>) => setState((s) => ({ ...s, ...patch })), []);
   const reset = useCallback(

@@ -1,0 +1,427 @@
+// Real data from the backend: the login, the client's profile, their own copy of
+// the workout and meal plans, check-ins with photos and the sets they logged.
+// Until someone signs in (and while offline) the app shows the built-in plans.
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { Session } from '@supabase/supabase-js';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+
+import { callFunction, supabase } from '../lib/supabase';
+import { week as builtInWeek, type Exercise, type PlanDay } from '../data/plan';
+import { mealPlan as builtInMeals, type Meal } from '../data/sample';
+import { Goal, Sex, useApp } from './app';
+
+export type MealPlan = { kcal: number; protein: number; carbs: number; fat: number; water: number; meals: Meal[] };
+
+export type Profile = {
+  id: string;
+  email: string | null;
+  role: 'client' | 'coach';
+  full_name: string;
+  sex: Sex | null;
+  goal: Goal | null;
+  coached: boolean;
+  checkin_day: number | null;
+  height_cm: number | null;
+  start_weight_kg: number | null;
+  goal_weight_kg: number | null;
+  lang: 'en' | 'ar';
+  package_name: string | null;
+  package_weeks: number | null;
+  package_start: string | null;
+  onboarded: boolean;
+  created_at: string;
+};
+
+export type Checkin = {
+  id: string;
+  checkin_date: string;
+  weight_kg: number;
+  waist_cm: number | null;
+  neck_cm: number | null;
+  hips_cm: number | null;
+  body_fat_pct: number | null;
+  photo_front: string | null;
+  photo_side: string | null;
+  photo_back: string | null;
+  coach_reply: string | null;
+};
+
+export type PhotoPos = 'front' | 'side' | 'back';
+export type NewCheckin = {
+  weight_kg: number;
+  waist_cm: number;
+  neck_cm: number;
+  hips_cm: number | null;
+  body_fat_pct: number;
+  energy: number;
+  sleep: number;
+  hunger: number;
+  stress: number;
+};
+
+type SetDone = { set_no: number; kg: number; reps: number };
+/** Latest logged sets per exercise id. */
+type History = Record<string, { kg: number; reps: number }[]>;
+
+type Cached = { startDate: string; days: PlanDay[]; meals: MealPlan; checkins: Checkin[]; history: History; profile: Profile | null; trained: string[] };
+
+type Ctx = {
+  /** the saved login has been checked */
+  authReady: boolean;
+  session: Session | null;
+  profile: Profile | null;
+  /** the 7-day plan, turned so that [0] is today */
+  week: PlanDay[];
+  todayWorkout: PlanDay;
+  meals: MealPlan;
+  /** oldest first */
+  checkins: Checkin[];
+  /** start weight then every check-in, oldest first (at least 2 points) */
+  weights: number[];
+  /** training days in a row (rest days in the plan don't break it) */
+  streak: number;
+  /** week of the program, total weeks and days left */
+  program: { week: number; total: number; daysLeft: number };
+  findDay: (exerciseId: string, dayId?: string) => PlanDay | undefined;
+  signUp: (email: string, password: string) => Promise<string | null>;
+  signIn: (email: string, password: string) => Promise<string | null>;
+  signOut: () => Promise<void>;
+  deleteAccount: () => Promise<string | null>;
+  saveProfile: (patch: Partial<Profile>) => Promise<string | null>;
+  addCheckin: (c: NewCheckin, photos: Partial<Record<PhotoPos, string>>) => Promise<string | null>;
+  logSets: (dayId: string | undefined, exerciseId: string, sets: SetDone[]) => Promise<void>;
+  photoUrl: (path: string) => Promise<string | null>;
+  refresh: () => Promise<void>;
+};
+
+const DataContext = createContext<Ctx | null>(null);
+const CACHE = 'bbh:data';
+const DAY = 86400000;
+
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const localDate = (s: string) => {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+};
+const daysSince = (s: string) => {
+  const now = new Date();
+  return Math.floor((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - localDate(s).getTime()) / DAY);
+};
+
+/** The signed-in user id, read fresh (right after sign-up the screen's copy can be a moment behind). */
+async function currentUid(): Promise<string | null> {
+  const { data } = await supabase.auth.getSession();
+  return data.session?.user.id ?? null;
+}
+
+const builtInMealPlan: MealPlan = { ...builtInMeals, water: 3000 };
+
+const blank = (): Cached => ({ startDate: ymd(new Date()), days: builtInWeek, meals: builtInMealPlan, checkins: [], history: {}, profile: null, trained: [] });
+
+/** Plan days from the database, made safe for the screens (missing fields filled in). */
+function cleanDays(raw: unknown): PlanDay[] {
+  if (!Array.isArray(raw) || raw.length === 0) return builtInWeek;
+  const ex = (e: Partial<Exercise>): Exercise => ({
+    id: String(e.id ?? ''),
+    en: String(e.en ?? ''),
+    ar: String(e.ar ?? e.en ?? ''),
+    sets: Math.max(1, Number(e.sets) || 3),
+    reps: String(e.reps ?? '10'),
+    primary: (e.primary ?? 'chest') as Exercise['primary'],
+    secondary: e.secondary,
+    bodyweight: e.bodyweight,
+    rest: e.rest,
+    note: e.note,
+    last: [],
+  });
+  return raw.map((d: Partial<PlanDay>, i) => ({
+    id: String(d.id ?? `day${i}`),
+    en: String(d.en ?? ''),
+    ar: String(d.ar ?? d.en ?? ''),
+    minutes: Number(d.minutes) || 60,
+    rest: !!d.rest,
+    exercises: Array.isArray(d.exercises) ? d.exercises.map(ex) : [],
+    abs: Array.isArray(d.abs) ? d.abs.map(ex) : [],
+    cardio: d.cardio ?? { minutes: 0, en: '', ar: '' },
+  }));
+}
+
+/** Upload one photo, made smaller first (about 1080 px wide, JPEG). */
+async function uploadPhoto(path: string, uri: string) {
+  const img = await ImageManipulator.manipulate(uri).resize({ width: 1080 }).renderAsync();
+  const out = await img.saveAsync({ compress: 0.72, format: SaveFormat.JPEG, base64: true });
+  const bin = globalThis.atob(out.base64 ?? '');
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const { error } = await supabase.storage.from('checkin-photos').upload(path, bytes, { contentType: 'image/jpeg', upsert: true });
+  if (error) throw error;
+}
+
+export function DataProvider({ children }: { children: React.ReactNode }) {
+  const app = useApp();
+  const appSet = app.set;
+  const [session, setSession] = useState<Session | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [data, setData] = useState<Cached>(blank);
+  const uid = session?.user.id ?? null;
+  const loaded = useRef<string | null>(null);
+
+  // the saved login, and any sign in / sign out after that
+  useEffect(() => {
+    supabase.auth
+      .getSession()
+      .then(({ data: d }) => setSession(d.session))
+      .catch(() => {})
+      .finally(() => setAuthReady(true));
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  // the last data we had, for opening the app offline
+  useEffect(() => {
+    if (!uid) return;
+    AsyncStorage.getItem(`${CACHE}:${uid}`)
+      .then((raw) => {
+        if (raw && loaded.current !== uid) setData({ ...blank(), ...JSON.parse(raw) });
+      })
+      .catch(() => {});
+  }, [uid]);
+
+  const refresh = useCallback(async () => {
+    if (!uid) return;
+    const [p, w, m, c, s] = await Promise.all([
+      supabase.from('profiles').select('*').eq('id', uid).maybeSingle(),
+      supabase.from('workout_plans').select('start_date, days').eq('client_id', uid).eq('is_active', true).maybeSingle(),
+      supabase.from('nutrition_plans').select('kcal, protein_g, carbs_g, fat_g, water_ml, meals').eq('client_id', uid).eq('is_active', true).maybeSingle(),
+      supabase.from('checkins').select('id, checkin_date, weight_kg, waist_cm, neck_cm, hips_cm, body_fat_pct, photo_front, photo_side, photo_back, coach_reply').eq('client_id', uid).order('checkin_date').order('created_at'),
+      supabase.from('set_logs').select('exercise_id, performed_on, set_no, kg, reps').eq('client_id', uid).gte('performed_on', ymd(new Date(Date.now() - 120 * DAY))).order('performed_on', { ascending: false }).order('set_no'),
+    ]);
+    if (p.error && w.error) return; // offline: keep what we have
+    const history: History = {};
+    const latestDay: Record<string, string> = {};
+    for (const r of s.data ?? []) {
+      latestDay[r.exercise_id] ??= r.performed_on;
+      if (latestDay[r.exercise_id] !== r.performed_on) continue;
+      (history[r.exercise_id] ??= []).push({ kg: Number(r.kg), reps: r.reps });
+    }
+    const next: Cached = {
+      profile: (p.data as Profile) ?? null,
+      startDate: w.data?.start_date ?? ymd(new Date()),
+      days: cleanDays(w.data?.days),
+      meals: m.data
+        ? { kcal: m.data.kcal, protein: m.data.protein_g, carbs: m.data.carbs_g, fat: m.data.fat_g, water: m.data.water_ml, meals: (m.data.meals as Meal[]) ?? [] }
+        : builtInMealPlan,
+      checkins: ((c.data ?? []) as Checkin[]).map((x) => ({ ...x, weight_kg: Number(x.weight_kg), body_fat_pct: x.body_fat_pct == null ? null : Number(x.body_fat_pct) })),
+      history,
+      trained: [...new Set((s.data ?? []).map((r) => r.performed_on as string))],
+    };
+    loaded.current = uid;
+    setData(next);
+    AsyncStorage.setItem(`${CACHE}:${uid}`, JSON.stringify(next)).catch(() => {});
+  }, [uid]);
+
+  useEffect(() => {
+    if (uid) refresh();
+    else {
+      loaded.current = null;
+      setData(blank());
+    }
+  }, [uid, refresh]);
+
+  // copy the profile into the app's settings, so every screen shows the real person
+  const profile = data.profile;
+  useEffect(() => {
+    if (!profile) return;
+    const last = data.checkins[data.checkins.length - 1];
+    appSet({
+      onboarded: profile.onboarded,
+      name: profile.full_name || '',
+      ...(profile.sex ? { sex: profile.sex } : {}),
+      ...(profile.goal ? { goal: profile.goal } : {}),
+      coached: profile.coached,
+      ...(profile.checkin_day != null ? { checkinDay: profile.checkin_day } : {}),
+      ...(profile.height_cm ? { height: Number(profile.height_cm) } : {}),
+      ...(profile.goal_weight_kg ? { goalWeight: Number(profile.goal_weight_kg) } : {}),
+      ...(last ? { weight: last.weight_kg, lastCheckin: { weight: last.weight_kg, bf: last.body_fat_pct ?? 0 } } : profile.start_weight_kg ? { weight: Number(profile.start_weight_kg) } : {}),
+    });
+  }, [profile, data.checkins, appSet]);
+
+  // the coach's water target (the client can still change it on the water screen)
+  const coachWater = profile ? data.meals.water : null;
+  useEffect(() => {
+    if (coachWater) appSet({ waterGoal: coachWater });
+  }, [coachWater, appSet]);
+
+  const signUp = useCallback(
+    async (email: string, password: string) => {
+      const r = await callFunction('sign-up', { email, password, name: app.name, lang: app.lang });
+      if (!r.ok) return r.error ?? 'failed';
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      return error ? 'failed' : null;
+    },
+    [app.name, app.lang],
+  );
+
+  const signIn = useCallback(async (email: string, password: string) => {
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+    if (!error) return null;
+    return /invalid/i.test(error.message) ? 'wrong_login' : /fetch|network/i.test(error.message) ? 'offline' : 'failed';
+  }, []);
+
+  const signOut = useCallback(async () => {
+    if (uid) await AsyncStorage.removeItem(`${CACHE}:${uid}`).catch(() => {});
+    await supabase.auth.signOut().catch(() => {});
+    setSession(null);
+  }, [uid]);
+
+  const deleteAccount = useCallback(async () => {
+    const { data: d } = await supabase.auth.getSession();
+    const token = d.session?.access_token;
+    if (!token) return 'not_signed_in';
+    const r = await callFunction('delete-account', {}, token);
+    if (!r.ok) return r.error ?? 'failed';
+    await signOut();
+    return null;
+  }, [signOut]);
+
+  const saveProfile = useCallback(
+    async (patch: Partial<Profile>) => {
+      const uid = await currentUid();
+      if (!uid) return 'not_signed_in';
+      const { data: row, error } = await supabase.from('profiles').update(patch).eq('id', uid).select('*').single();
+      if (error) return 'failed';
+      setData((d) => ({ ...d, profile: row as Profile }));
+      return null;
+    },
+    [uid],
+  );
+
+  const addCheckin = useCallback(
+    async (c: NewCheckin, photos: Partial<Record<PhotoPos, string>>) => {
+      const uid = await currentUid();
+      if (!uid) return 'not_signed_in';
+      const { data: row, error } = await supabase
+        .from('checkins')
+        .insert({ client_id: uid, checkin_date: ymd(new Date()), ...c })
+        .select('id')
+        .single();
+      if (error || !row) return 'failed';
+      const paths: Partial<Record<string, string>> = {};
+      try {
+        for (const pos of ['front', 'side', 'back'] as PhotoPos[]) {
+          const uri = photos[pos];
+          if (!uri) continue;
+          const path = `${uid}/${row.id}/${pos}.jpg`;
+          await uploadPhoto(path, uri);
+          paths[`photo_${pos}`] = path;
+        }
+      } catch {
+        // the numbers are saved; only a photo failed
+        if (Object.keys(paths).length) await supabase.from('checkins').update(paths).eq('id', row.id);
+        await refresh();
+        return 'photo_failed';
+      }
+      if (Object.keys(paths).length) await supabase.from('checkins').update(paths).eq('id', row.id);
+      await refresh();
+      return null;
+    },
+    [uid, refresh],
+  );
+
+  const logSets = useCallback(
+    async (dayId: string | undefined, exerciseId: string, sets: SetDone[]) => {
+      const uid = await currentUid();
+      if (!uid || !sets.length) return;
+      const performed_on = ymd(new Date());
+      await supabase
+        .from('set_logs')
+        .upsert(
+          sets.map((s) => ({ client_id: uid, performed_on, day_id: dayId ?? null, exercise_id: exerciseId, ...s })),
+          { onConflict: 'client_id,performed_on,exercise_id,set_no' },
+        )
+        .then(
+          () => {},
+          () => {},
+        );
+      setData((d) => ({
+        ...d,
+        history: { ...d.history, [exerciseId]: sets.map((s) => ({ kg: s.kg, reps: s.reps })) },
+        trained: d.trained.includes(performed_on) ? d.trained : [performed_on, ...d.trained],
+      }));
+    },
+    [uid],
+  );
+
+  const photoUrl = useCallback(async (path: string) => {
+    const { data: d } = await supabase.storage.from('checkin-photos').createSignedUrl(path, 3600);
+    return d?.signedUrl ?? null;
+  }, []);
+
+  const value = useMemo<Ctx>(() => {
+    // turn the 7-day cycle so that slot 0 is today
+    const n = data.days.length || 1;
+    const shift = (((daysSince(data.startDate) % n) + n) % n) as number;
+    const withLast = (e: Exercise): Exercise => ({ ...e, last: data.history[e.id] ?? [] });
+    const days = data.days.map((d) => ({ ...d, exercises: d.exercises.map(withLast), abs: d.abs.map(withLast) }));
+    const week = [...days.slice(shift), ...days.slice(0, shift)];
+    const list = (d: PlanDay) => [...d.exercises, ...d.abs];
+    const findDay = (exerciseId: string, dayId?: string) =>
+      week.find((d) => d.id === dayId && list(d).some((e) => e.id === exerciseId)) ?? week.find((d) => list(d).some((e) => e.id === exerciseId));
+
+    const p = data.profile;
+    const start = p?.start_weight_kg ? Number(p.start_weight_kg) : data.checkins[0]?.weight_kg ?? app.weight;
+    const ws = [start, ...data.checkins.map((c) => c.weight_kg)];
+    if (ws.length < 2) ws.push(app.lastCheckin?.weight ?? start);
+
+    const total = p?.package_weeks ?? 12;
+    const begin = p?.package_start ?? p?.created_at?.slice(0, 10) ?? ymd(new Date());
+    const passed = Math.max(0, daysSince(begin));
+    const program = { week: Math.min(total, Math.floor(passed / 7) + 1), total, daysLeft: Math.max(0, total * 7 - passed) };
+
+    // streak: walk back from today; a planned rest day is skipped, a missed training day ends it
+    const trained = new Set(data.trained);
+    let streak = 0;
+    for (let k = 0; k < 120; k++) {
+      const dt = new Date(Date.now() - k * DAY);
+      const slot = data.days[(((daysSince(data.startDate) - k) % n) + n) % n];
+      if (trained.has(ymd(dt))) streak++;
+      else if (slot?.rest || k === 0) continue;
+      else break;
+    }
+
+    return {
+      authReady,
+      streak,
+      session,
+      profile: p,
+      week,
+      todayWorkout: week[0],
+      meals: data.meals,
+      checkins: data.checkins,
+      weights: ws,
+      program,
+      findDay,
+      signUp,
+      signIn,
+      signOut,
+      deleteAccount,
+      saveProfile,
+      addCheckin,
+      logSets,
+      photoUrl,
+      refresh,
+    };
+  }, [data, authReady, session, app.weight, app.lastCheckin, signUp, signIn, signOut, deleteAccount, saveProfile, addCheckin, logSets, photoUrl, refresh]);
+
+  return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
+}
+
+export function useData() {
+  const ctx = useContext(DataContext);
+  if (!ctx) throw new Error('useData must be used inside DataProvider');
+  return ctx;
+}
+
+/** Everything logged set by set on one day, in order: weights first, then abs. */
+export const dayList = (day: PlanDay): Exercise[] => [...day.exercises, ...day.abs];

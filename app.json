@@ -3,7 +3,7 @@
     "name": "BuiltByHima",
     "slug": "builtbyhima",
     "scheme": "builtbyhima",
-    "version": "0.3.0",
+    "version": "0.5.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -38,7 +38,14 @@
           "backgroundColor": "#030A0D"
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "BuiltByHima uses the camera so you can take your weekly progress photos (front, side and back).",
+          "photosPermission": "BuiltByHima lets you choose progress photos you already took."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": false

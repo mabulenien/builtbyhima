@@ -11,10 +11,11 @@ import { Btn, Card, IconBtn, Pill, Press, Rise, Row, success, thud } from '../..
 import { ExerciseDemo } from '../../components/ExerciseDemo';
 import { Live3D, live3d } from '../../components/Live3D';
 import { demos, library } from '../../data/demos';
-import { dayList, findDay } from '../../data/plan';
+
 import { goBack } from '../../data/nav';
 import { keepRanges, StringKey } from '../../i18n/strings';
 import { useApp, useDir } from '../../state/app';
+import { dayList, useData } from '../../state/data';
 import { sc } from '../../theme/scale';
 
 const DEFAULT_REST = 90;
@@ -42,6 +43,7 @@ export default function ExerciseScreen() {
   const { id, day } = useLocalSearchParams<{ id: string; day?: string }>();
   const { c, t, n, lang, set, showToast } = useApp();
   const d = useDir();
+  const { findDay, logSets } = useData();
   // an exercise opens inside its plan day; one that is only in the demo library opens as that short list
   const planDay = findDay(id, day);
   const list = planDay ? dayList(planDay) : library;
@@ -54,7 +56,9 @@ export default function ExerciseScreen() {
     () =>
       Array.from({ length: ex.sets }, (_, i) => {
         const last = ex.last[i] ?? ex.last[ex.last.length - 1];
-        return { kg: ex.bodyweight ? '0' : String(last.kg + 2.5), reps: String(last.reps), done: false };
+        // first time: empty weight box; after that, a little more than last time
+        if (!last) return { kg: ex.bodyweight ? '0' : '', reps: String(parseInt(ex.reps, 10) || ''), done: false };
+        return { kg: ex.bodyweight ? '0' : String(last.kg > 0 ? last.kg + 2.5 : 0), reps: String(last.reps), done: false };
       }),
     [ex],
   );
@@ -96,7 +100,7 @@ export default function ExerciseScreen() {
     [],
   );
 
-  const lastBest = Math.max(...ex.last.map((l) => l.kg * l.reps));
+  const lastBest = ex.last.length ? Math.max(...ex.last.map((l) => l.kg * l.reps)) : Infinity;
   const active = rows.findIndex((r) => !r.done);
 
   const toggle = (i: number) => {
@@ -116,6 +120,12 @@ export default function ExerciseScreen() {
 
   const isLast = index === list.length - 1;
   const next = () => {
+    // save the sets that were ticked, for "last time" and the streak
+    const done = rows
+      .map((r, i) => ({ set_no: i + 1, kg: ex.bodyweight ? 0 : parseFloat(r.kg) || 0, reps: parseInt(r.reps, 10) || 0, done: r.done }))
+      .filter((r) => r.done && r.reps > 0)
+      .map(({ done: _d, ...r }) => r);
+    if (done.length) logSets(planDay?.id, ex.id, done);
     if (isLast) {
       set({ workoutDone: true });
       success();
@@ -301,7 +311,7 @@ export default function ExerciseScreen() {
                   {n(i + 1)}
                 </Txt>
                 <Txt size={11} muted style={{ flex: 1 }}>
-                  {ex.bodyweight ? n(last.reps) : n(`${last.kg} × ${last.reps}`)}
+                  {!last ? '–' : ex.bodyweight ? n(last.reps) : n(`${last.kg} × ${last.reps}`)}
                 </Txt>
                 <View style={{ width: sc(58), paddingHorizontal: sc(4) }}>
                   {ex.bodyweight ? (

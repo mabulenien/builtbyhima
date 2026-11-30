@@ -37,7 +37,12 @@ export type IconName =
   | 'scale'
   | 'sun'
   | 'chart'
-  | 'refresh';
+  | 'refresh'
+  | 'eye'
+  | 'eyeOff'
+  | 'lock'
+  | 'logout'
+  | 'trash';
 
 type Props = { name: IconName; size?: number; color: string; strokeWidth?: number };
 
@@ -257,6 +262,45 @@ export function Icon({ name, size = 22, color, strokeWidth = 1.8 }: Props) {
         <>
           <Path {...s} d="M3 3v16a2 2 0 0 0 2 2h16" />
           <Path {...s} d="m19 9-5 5-4-4-3 3" />
+        </>
+      );
+      break;
+    case 'eye':
+      body = (
+        <>
+          <Path {...s} d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+          <Circle {...s} cx="12" cy="12" r="3" />
+        </>
+      );
+      break;
+    case 'eyeOff':
+      body = (
+        <>
+          <Path {...s} d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.6 3.5M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7c1.9 0 3.6-.6 5-1.5" />
+          <Path {...s} d="M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18" />
+        </>
+      );
+      break;
+    case 'lock':
+      body = (
+        <>
+          <Path {...s} d="M5 11h14v10H5z" />
+          <Path {...s} d="M8 11V7a4 4 0 0 1 8 0v4" />
+        </>
+      );
+      break;
+    case 'logout':
+      body = (
+        <>
+          <Path {...s} d="M9 21H5V3h4" />
+          <Path {...s} d="M16 17l5-5-5-5M21 12H9" />
+        </>
+      );
+      break;
+    case 'trash':
+      body = (
+        <>
+          <Path {...s} d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14" />
         </>
       );
       break;

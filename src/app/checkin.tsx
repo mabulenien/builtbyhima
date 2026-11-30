@@ -1,5 +1,6 @@
+import * as ImagePicker from 'expo-image-picker';
 import React, { useState } from 'react';
-import { View } from 'react-native';
+import { ActivityIndicator, Image, View } from 'react-native';
 
 import { Icon } from '../components/Icon';
 import { Figure, FIGURE_BG } from '../components/Figure';
@@ -9,30 +10,68 @@ import { Label, Txt } from '../components/Txt';
 import { Btn, Card, Divider, IconBtn, Pill, Press, Rise, Row, success } from '../components/ui';
 import { navyBodyFat } from '../data/bodyfat';
 import { goBack } from '../data/nav';
-import { profileSample, weights } from '../data/sample';
 import { StringKey } from '../i18n/strings';
 import { useApp } from '../state/app';
+import { PhotoPos, useData } from '../state/data';
 import { sc } from '../theme/scale';
 
 // 07 · Weekly check-in: weight, measurements, Navy body fat, 3 photos, week ratings
 export default function CheckIn() {
   const app = useApp();
   const { c, t, n, set, showToast, sex, height, checkinDay, coached } = app;
-  const prevWeight = weights[weights.length - 2];
-  const [weight, setWeight] = useState(app.lastCheckin?.weight ?? app.weight);
-  const [waist, setWaist] = useState(84);
-  const [neck, setNeck] = useState(38);
-  const [hips, setHips] = useState(98);
-  const [photos, setPhotos] = useState({ front: true, side: true, back: false });
-  const [scores, setScores] = useState({ energy: 4, sleep: 3, hunger: 2, stress: 2 });
+  const data = useData();
+  const prev = data.checkins[data.checkins.length - 1];
+  const prevWeight = data.weights[data.weights.length - 1];
+  const [weight, setWeight] = useState(prevWeight ?? app.weight);
+  const [waist, setWaist] = useState(prev?.waist_cm ? Number(prev.waist_cm) : sex === 'female' ? 78 : 88);
+  const [neck, setNeck] = useState(prev?.neck_cm ? Number(prev.neck_cm) : sex === 'female' ? 33 : 38);
+  const [hips, setHips] = useState(prev?.hips_cm ? Number(prev.hips_cm) : 98);
+  const [photos, setPhotos] = useState<Partial<Record<PhotoPos, string>>>({});
+  const [scores, setScores] = useState({ energy: 3, sleep: 3, hunger: 3, stress: 3 });
+  const [busy, setBusy] = useState(false);
 
   const bf = navyBodyFat({ sex, height, waist, neck, hips });
-  const prevBf = navyBodyFat({ sex, height, waist: waist + 1.5, neck, hips: hips + 0.5 });
+  const prevBf = prev?.body_fat_pct ?? null;
   const dw = weight - prevWeight;
   const arrow = (v: number) => (v <= 0 ? '▼' : '▲');
 
-  const send = () => {
+  const takePhoto = async (key: PhotoPos) => {
+    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.8, allowsEditing: false };
+    try {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      let res: ImagePicker.ImagePickerResult;
+      if (perm.granted) res = await ImagePicker.launchCameraAsync(opts);
+      else if (!perm.canAskAgain) {
+        // camera blocked: let them pick one they already took
+        showToast(t('ci.camDenied'));
+        res = await ImagePicker.launchImageLibraryAsync(opts);
+      } else return;
+      if (!res.canceled && res.assets[0]) setPhotos((p) => ({ ...p, [key]: res.assets[0].uri }));
+    } catch {
+      // no camera (simulator, web): pick from the photo library instead
+      const res = await ImagePicker.launchImageLibraryAsync(opts).catch(() => null);
+      if (res && !res.canceled && res.assets[0]) setPhotos((p) => ({ ...p, [key]: res.assets[0].uri }));
+    }
+  };
+
+  const send = async () => {
+    if (busy) return;
+    setBusy(true);
+    const err = await data.addCheckin(
+      {
+        weight_kg: Math.round(weight * 10) / 10,
+        waist_cm: waist,
+        neck_cm: neck,
+        hips_cm: sex === 'female' ? hips : null,
+        body_fat_pct: Math.round(bf * 10) / 10,
+        ...scores,
+      },
+      photos,
+    );
+    setBusy(false);
+    if (err && err !== 'photo_failed') return showToast(t('ci.saveFail'));
     success();
+    if (err === 'photo_failed') showToast(t('ci.photoFail'));
     if (coached) {
       // Hima's clients: the check-in goes to him in the chat
       set({
@@ -40,25 +79,29 @@ export default function CheckIn() {
         lastCheckin: { weight, bf },
         messages: [...app.messages, { id: `ci${Date.now()}`, from: 'me', text: t('ci.chat', { w: weight.toFixed(1), bf: bf.toFixed(1) }) }],
       });
-      showToast(t('ci.sent'));
+      if (!err) showToast(t('ci.sent'));
     } else {
       // on their own: it is saved privately and the app gives the feedback
       set({ weight, lastCheckin: { weight, bf } });
       const diff = Math.abs(dw).toFixed(1);
-      showToast(t(Math.abs(dw) < 0.05 ? 'ci.fbSame' : dw < 0 ? 'ci.fbDown' : 'ci.fbUp', { n: diff }));
+      if (!err) showToast(t(Math.abs(dw) < 0.05 ? 'ci.fbSame' : dw < 0 ? 'ci.fbDown' : 'ci.fbUp', { n: diff }));
     }
     goBack();
   };
 
   const photoTile = (key: 'front' | 'side' | 'back', label: StringKey) => {
-    const on = photos[key];
+    const uri = photos[key];
+    const on = !!uri;
     return (
       <Press
         key={key}
         style={{ flex: 1 }}
+        accessibilityLabel={t(label)}
         onPress={() => {
-          setPhotos({ ...photos, [key]: !on });
-          if (!on) showToast(t('ci.photoSoon'));
+          if (on) {
+            setPhotos((p) => ({ ...p, [key]: undefined }));
+            showToast(t('ci.photoRemove'));
+          } else takePhoto(key);
         }}
       >
         <View
@@ -74,7 +117,11 @@ export default function CheckIn() {
           }}
         >
           {/* each tile shows how to stand for that photo */}
-          <Figure view={key} height={sc(88)} opacity={on ? 1 : 0.45} />
+          {uri ? (
+            <Image source={{ uri }} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} resizeMode="cover" />
+          ) : (
+            <Figure view={key} height={sc(88)} opacity={0.45} />
+          )}
           <View style={{ position: 'absolute', left: sc(5), right: sc(5), bottom: sc(5), flexDirection: 'row', justifyContent: 'center' }}>
             {/* fixed colours: the tile is always dark, in both themes */}
             <View
@@ -100,14 +147,27 @@ export default function CheckIn() {
   };
 
   return (
-    <Screen footer={<Btn title={t(coached ? 'ci.send' : 'ci.save')} onPress={send} />}>
+    <Screen
+      footer={
+        busy ? (
+          <View style={{ paddingVertical: sc(14), alignItems: 'center', gap: sc(6) }}>
+            <ActivityIndicator color={c.limeText} />
+            <Txt size={11} muted>
+              {t('ci.saving')}
+            </Txt>
+          </View>
+        ) : (
+          <Btn title={t(coached ? 'ci.send' : 'ci.save')} onPress={send} />
+        )
+      }
+    >
       <Row between>
         <IconBtn name="back" mirror onPress={goBack} label={t('common.back')} />
         <Txt v="display" size={17}>
           {t('ci.title', { day: t(`dayFull.${checkinDay}` as StringKey) })}
         </Txt>
         <Txt size={11} muted style={{ minWidth: sc(38) }} align="end">
-          {t('ci.week', { n: profileSample.week })}
+          {t('ci.week', { n: data.program.week })}
         </Txt>
       </Row>
 
@@ -136,9 +196,11 @@ export default function CheckIn() {
                 %
               </Txt>
             </Txt>
-            <Txt size={11} lime>
-              {arrow(bf - prevBf)} {n(Math.abs(bf - prevBf).toFixed(1))}
-            </Txt>
+            {prevBf != null ? (
+              <Txt size={11} lime={bf - prevBf <= 0} color={bf - prevBf > 0 ? c.orange : undefined}>
+                {arrow(bf - prevBf)} {n(Math.abs(bf - prevBf).toFixed(1))}
+              </Txt>
+            ) : null}
           </Card>
         </Row>
       </Rise>

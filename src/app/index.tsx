@@ -1,8 +1,17 @@
 import { Redirect } from 'expo-router';
+import React from 'react';
+import { View } from 'react-native';
 
 import { useApp } from '../state/app';
+import { useData } from '../state/data';
 
+// Start: signed in and set up -> the app; signed in but not set up -> onboarding; else welcome.
 export default function Index() {
-  const { onboarded } = useApp();
-  return <Redirect href={onboarded ? '/(tabs)' : '/welcome'} />;
+  const { onboarded, c } = useApp();
+  const { session, profile } = useData();
+  if (!session) return <Redirect href="/welcome" />;
+  if (profile) return <Redirect href={profile.onboarded ? '/(tabs)' : '/onboarding'} />;
+  // signed in on this phone before: open straight away, the profile catches up
+  if (onboarded) return <Redirect href="/(tabs)" />;
+  return <View style={{ flex: 1, backgroundColor: c.bg }} />;
 }

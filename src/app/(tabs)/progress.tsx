@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import React, { useMemo, useRef, useState } from 'react';
-import { PanResponder, Share, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Image, PanResponder, Share, View } from 'react-native';
 import Svg, { Circle, G, Line, Path, Polyline, Text as SvgText } from 'react-native-svg';
 
 import { Icon } from '../../components/Icon';
@@ -8,20 +8,29 @@ import { Mannequin } from '../../components/Mannequin';
 import { Screen } from '../../components/Screen';
 import { Label, Txt } from '../../components/Txt';
 import { Btn, Card, IconBtn, Pill, Rise, Row } from '../../components/ui';
-import { weights as sampleWeights } from '../../data/sample';
 import { useApp } from '../../state/app';
+import { useData } from '../../state/data';
 import { sc } from '../../theme/scale';
 
 // 08 · Progress: weight curve, distance to goal, before/after slider, share card
 export default function Progress() {
-  const { c, t, n, lang, lastCheckin, goalWeight, showToast } = useApp();
-  const weights = useMemo(() => {
-    const w = [...sampleWeights];
-    if (lastCheckin) w[w.length - 1] = lastCheckin.weight;
-    return w;
-  }, [lastCheckin]);
+  const { c, t, n, lang, goalWeight, showToast } = useApp();
+  const { weights, checkins, program } = useData();
   const current = weights[weights.length - 1];
   const lost = weights[0] - current;
+  const signed = (v: number, digits = 1) => `${v > 0 ? '+' : v < 0 ? '-' : ''}${Math.abs(v).toFixed(digits)}`;
+  // change between the first and the latest check-in
+  const firstCi = checkins[0];
+  const lastCi = checkins[checkins.length - 1];
+  const delta = (k: 'waist_cm' | 'body_fat_pct') =>
+    firstCi && lastCi && firstCi !== lastCi && firstCi[k] != null && lastCi[k] != null ? Number(lastCi[k]) - Number(firstCi[k]) : null;
+  const waistD = delta('waist_cm');
+  const bfD = delta('body_fat_pct');
+  // x-axis: up to 4 labels spread over the points
+  const ticks = useMemo(() => {
+    const last = weights.length - 1;
+    return [...new Set([0, Math.round(last / 3), Math.round((2 * last) / 3), last])];
+  }, [weights.length]);
   const toGoal = Math.max(0, current - goalWeight);
 
   // chart geometry (same proportions as the mockup)
@@ -54,7 +63,7 @@ export default function Progress() {
               {t('pr.title')}
             </Txt>
           </Row>
-          <Pill big>{t('pr.weeks')}</Pill>
+          <Pill big>{t('pr.weekN', { n: program.week })}</Pill>
         </Row>
       </Rise>
 
@@ -72,7 +81,7 @@ export default function Progress() {
             </View>
             <View>
               <Txt v="num" size={18} lime align="end">
-                {n(`-${lost.toFixed(1)}`)} {t('common.kg')}
+                {n(signed(-lost))} {t('common.kg')}
               </Txt>
               <Txt size={11} muted align="end">
                 {t('pr.toGoal', { n: toGoal.toFixed(1) })}
@@ -98,7 +107,7 @@ export default function Progress() {
             <Polyline points={pts} fill="none" stroke={c.limeText} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
             <Circle cx={x(weights.length - 1)} cy={y(current)} r={4.5} fill={c.limeText} stroke={c.panel} strokeWidth={2} />
             <G fill={c.muted} fontSize={8} fontFamily={font} textAnchor="middle">
-              {[0, 2, 4, 7].map((i) => (
+              {ticks.map((i) => (
                 <SvgText key={i} x={x(i)} y="108">
                   {lang === 'ar' ? `أ${n(i + 1)}` : `W${i + 1}`}
                 </SvgText>
@@ -124,20 +133,20 @@ export default function Progress() {
         <Row gap={8} align="stretch">
           <Card pad={10} style={{ flex: 1 }}>
             <Label>{t('pr.waist')}</Label>
-            <Txt v="num" size={18} lime>
-              {n('-6')} {t('common.cm')}
+            <Txt v="num" size={18} lime={waistD == null || waistD <= 0} color={waistD != null && waistD > 0 ? c.orange : undefined}>
+              {waistD == null ? '–' : n(signed(waistD))} {t('common.cm')}
             </Txt>
           </Card>
           <Card pad={10} style={{ flex: 1 }}>
             <Label>{t('pr.bf')}</Label>
-            <Txt v="num" size={18} lime>
-              {n('-3.1')} %
+            <Txt v="num" size={18} lime={bfD == null || bfD <= 0} color={bfD != null && bfD > 0 ? c.orange : undefined}>
+              {bfD == null ? '–' : n(signed(bfD))} %
             </Txt>
           </Card>
           <Card pad={10} style={{ flex: 1 }}>
             <Label>{t('pr.logged')}</Label>
             <Txt v="num" size={18}>
-              {n('8/8')}
+              {n(`${checkins.length}/${program.week}`)}
             </Txt>
           </Card>
         </Row>
@@ -153,6 +162,27 @@ export default function Progress() {
 /** Drag the lime handle to compare week 1 with week 8 (placeholder figures until real photos exist). */
 function BeforeAfter() {
   const { c, lang, n } = useApp();
+  const { checkins, photoUrl } = useData();
+  // the first and the latest check-in that have a front photo
+  const withPhoto = checkins.filter((x) => x.photo_front);
+  const a = withPhoto[0];
+  const b = withPhoto.length > 1 ? withPhoto[withPhoto.length - 1] : undefined;
+  const [urls, setUrls] = useState<{ a?: string; b?: string }>({});
+  useEffect(() => {
+    let live = true;
+    if (a?.photo_front && b?.photo_front) {
+      Promise.all([photoUrl(a.photo_front), photoUrl(b.photo_front)]).then(([ua, ub]) => {
+        if (live) setUrls({ a: ua ?? undefined, b: ub ?? undefined });
+      });
+    }
+    return () => {
+      live = false;
+    };
+  }, [a?.photo_front, b?.photo_front, photoUrl]);
+  const real = !!(urls.a && urls.b);
+  const weekOf = (x?: { checkin_date: string }) => (x && checkins[0] ? Math.floor((Date.parse(x.checkin_date) - Date.parse(checkins[0].checkin_date)) / 604800000) + 1 : 1);
+  const wA = real ? weekOf(a) : 1;
+  const wB = real ? weekOf(b) : 8;
   const [width, setWidth] = useState(0);
   const [pos, setPos] = useState(0.5);
   const box = useRef<React.ComponentRef<typeof View>>(null);
@@ -191,16 +221,21 @@ function BeforeAfter() {
       style={{ height: h, borderRadius: sc(12), overflow: 'hidden', marginTop: sc(8), backgroundColor: c.mode === 'light' ? '#030A0D' : c.panel2 }}
     >
       <View style={{ position: 'absolute', left: 0, right: 0, top: sc(6), alignItems: 'center' }}>
-        <Mannequin bare height={sc(118)} opacity={0.7} />
+        {real ? null : <Mannequin bare height={sc(118)} opacity={0.7} />}
       </View>
-      <Pill style={{ position: 'absolute', left: sc(6), top: sc(6), backgroundColor: c.panel }}>{wk(1)}</Pill>
+      {real ? <Image source={{ uri: urls.a }} style={{ position: 'absolute', left: 0, top: 0, width, height: h }} resizeMode="cover" /> : null}
+      <Pill style={{ position: 'absolute', left: sc(6), top: sc(6), backgroundColor: c.panel }}>{wk(wA)}</Pill>
 
       <View style={{ position: 'absolute', left: xPx, right: 0, top: 0, bottom: 0, overflow: 'hidden', backgroundColor: '#20251A' }}>
         <View style={{ position: 'absolute', left: -xPx, width, top: sc(6), alignItems: 'center' }}>
-          <Mannequin bare height={sc(118)} colors={{ abs: '#A9CC32', quads: '#D4FF3F' }} />
+          {real ? (
+            <Image source={{ uri: urls.b }} style={{ width, height: h, marginTop: -sc(6) }} resizeMode="cover" />
+          ) : (
+            <Mannequin bare height={sc(118)} colors={{ abs: '#A9CC32', quads: '#D4FF3F' }} />
+          )}
         </View>
         <Pill lime style={{ position: 'absolute', right: sc(6), top: sc(6) }}>
-          {wk(8)}
+          {wk(wB)}
         </Pill>
       </View>
 

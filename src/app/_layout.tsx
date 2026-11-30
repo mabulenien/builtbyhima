@@ -12,11 +12,13 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Toast } from '../components/Screen';
 import { AppProvider, useApp } from '../state/app';
+import { DataProvider, useData } from '../state/data';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function Root() {
   const { c, isDark, hydrated } = useApp();
+  const { authReady } = useData();
   const [fontsLoaded] = useFonts({
     Oswald_600SemiBold,
     Oswald_700Bold,
@@ -30,7 +32,7 @@ function Root() {
     Cairo_700Bold,
     Cairo_800ExtraBold,
   });
-  const ready = fontsLoaded && hydrated;
+  const ready = fontsLoaded && hydrated && authReady;
 
   useEffect(() => {
     SystemUI.setBackgroundColorAsync(c.bg).catch(() => {});
@@ -48,6 +50,7 @@ function Root() {
         <Stack.Screen name="index" options={{ animation: 'none' }} />
         <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
         <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
+        <Stack.Screen name="auth" />
         <Stack.Screen name="pro" options={{ presentation: 'modal' }} />
         <Stack.Screen name="quick-add" options={{ presentation: 'transparentModal', animation: 'fade' }} />
       </Stack>
@@ -60,7 +63,9 @@ export default function Layout() {
   return (
     <SafeAreaProvider>
       <AppProvider>
-        <Root />
+        <DataProvider>
+          <Root />
+        </DataProvider>
       </AppProvider>
     </SafeAreaProvider>
   );

@@ -9,6 +9,7 @@ import { Label, Txt } from '../components/Txt';
 import { Bar, Btn, Card, IconBtn, Press, Rise, Row, success } from '../components/ui';
 import { StringKey } from '../i18n/strings';
 import { Goal, useApp, useDir } from '../state/app';
+import { useData } from '../state/data';
 import { sc } from '../theme/scale';
 
 const TOTAL = 5;
@@ -20,8 +21,34 @@ export default function Onboarding() {
   const d = useDir();
   const [step, setStep] = useState(1);
 
-  const next = () => {
+  const data = useData();
+  const [saving, setSaving] = useState(false);
+
+  const next = async () => {
+    if (step === 1 && !app.name.trim()) return app.showToast(t('ob.name.ph'));
     if (step < TOTAL) return setStep(step + 1);
+    if (!data.session) {
+      // last step: make the account, which saves these answers
+      router.push('/auth?mode=signup');
+      return;
+    }
+    // already signed in (set up on a new account): save the answers now
+    if (saving) return;
+    setSaving(true);
+    const err = await data.saveProfile({
+      full_name: app.name.trim(),
+      sex: app.sex,
+      goal: app.goal,
+      coached: app.coached,
+      checkin_day: app.checkinDay,
+      height_cm: app.height,
+      start_weight_kg: app.weight,
+      goal_weight_kg: app.goalWeight,
+      lang: app.lang,
+      onboarded: true,
+    });
+    setSaving(false);
+    if (err) return app.showToast(t('auth.err.failed'));
     success();
     set({ onboarded: true });
     router.replace('/(tabs)');

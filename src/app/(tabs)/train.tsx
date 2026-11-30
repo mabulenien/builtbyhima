@@ -11,9 +11,10 @@ import { Card, Divider, Pill, Press, Rise, Row } from '../../components/ui';
 import { nextDays, weekIndex } from '../../data/date';
 import { DemoThumb } from '../../components/ExerciseDemo';
 import { demos, library } from '../../data/demos';
-import { week, type Exercise } from '../../data/plan';
+import { type Exercise } from '../../data/plan';
 import { keepRanges, StringKey } from '../../i18n/strings';
 import { useApp, useDir } from '../../state/app';
+import { useData } from '../../state/data';
 import { sc } from '../../theme/scale';
 
 const days = nextDays(7); // the plan is a 7-day cycle that starts today
@@ -22,6 +23,7 @@ const days = nextDays(7); // the plan is a 7-day cycle that starts today
 export default function Train() {
   const { c, t, n, lang, coached } = useApp();
   const d = useDir();
+  const { week, program } = useData();
   const [sel, setSel] = useState(0);
   const orangeDim = c.mode === 'dark' ? '#C9672F' : '#F29A6C';
   const day = week[sel % week.length];
@@ -34,7 +36,7 @@ export default function Train() {
           <Txt v="display" size={26}>
             {t('train.title')}
           </Txt>
-          <Pill lime>{t('train.week', { n: 3, total: 12 })}</Pill>
+          <Pill lime>{t('train.week', { n: program.week, total: program.total })}</Pill>
         </Row>
       </Rise>
 

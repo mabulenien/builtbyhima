@@ -9,16 +9,18 @@ import { Screen } from '../../components/Screen';
 import { Label, Txt } from '../../components/Txt';
 import { Avatar, Bar, Btn, Card, IconBtn, Press, Rise, Ring, Row } from '../../components/ui';
 import { longDate } from '../../data/date';
-import { mealPlan, profileSample, quotes, selfTips, todayWorkout, watch, weights } from '../../data/sample';
+import { quotes, selfTips } from '../../data/sample';
 import { dayMuscles } from '../../data/plan';
 import { StringKey } from '../../i18n/strings';
 import { useApp, useDir } from '../../state/app';
+import { useData } from '../../state/data';
 import { sc } from '../../theme/scale';
 
 // 03 · Home dashboard (12 · the same screen in Arabic)
 export default function Home() {
   const { c, t, n, lang, name, mealsDone, waterMl, waterGoal, workoutDone, showToast, checkinDay, lastCheckin, coached, goalWeight } = useApp();
   const dir = useDir();
+  const { meals: mealPlan, todayWorkout, weights, streak } = useData();
 
   const mealsCount = mealPlan.meals.filter((m) => mealsDone[m.id]).length;
   const mealsTotal = mealPlan.meals.length;
@@ -28,10 +30,10 @@ export default function Home() {
   // coached clients hear from Hima; people on their own get a neutral tip
   const pool = coached ? quotes : selfTips;
   const quote = pool[(new Date().getDate() + new Date().getMonth()) % pool.length];
-  const current = lastCheckin?.weight ?? weights[weights.length - 1];
+  const current = weights[weights.length - 1];
   const lost = weights[0] - current;
   const toGo = Math.max(0, current - goalWeight);
-  const trend = [...weights.slice(0, -1), current];
+  const trend = weights;
   const goalPct = Math.max(0, Math.min(1, lost / Math.max(0.1, weights[0] - goalWeight)));
 
   return (
@@ -115,7 +117,11 @@ export default function Home() {
                 glow
                 title={`${t('home.start')} ${lang === 'ar' ? '←' : '→'}`}
                 style={{ marginTop: sc(8) }}
-                onPress={() => router.push(`/exercise/${todayWorkout.exercises[0].id}?day=${todayWorkout.id}` as never)}
+                onPress={() =>
+                  todayWorkout.exercises[0]
+                    ? router.push(`/exercise/${todayWorkout.exercises[0].id}?day=${todayWorkout.id}` as never)
+                    : router.navigate('/(tabs)/train')
+                }
               />
             </View>
             <Mannequin height={sc(108)} colors={Object.fromEntries(dayMuscles(todayWorkout).slice(0, 3).map((m, i) => [m, [c.lime, limeShades.b, limeShades.c][i]]))} />
@@ -139,7 +145,7 @@ export default function Home() {
           <Row gap={12} style={{ marginTop: sc(8) }}>
             <View style={{ flex: 1 }}>
               <Txt v="num" size={24} lime>
-                {t('home.lost', { n: lost.toFixed(1) })}
+                {t(lost >= 0 ? 'home.lost' : 'home.gained', { n: Math.abs(lost).toFixed(1) })}
               </Txt>
               <Txt size={11} muted>
                 {t('home.toGo', { n: toGo.toFixed(1) })}
@@ -159,7 +165,7 @@ export default function Home() {
             <Row gap={4}>
               <Icon name="fire" size={sc(14)} color={c.orange} />
               <Txt v="num" size={20}>
-                {n(profileSample.streak)}
+                {n(streak)}
               </Txt>
             </Row>
             <Txt size={11} muted>
@@ -177,21 +183,7 @@ export default function Home() {
         </Row>
       </Rise>
 
-      <Rise i={6}>
-        <Card pad={11}>
-          <Row between>
-            <Stat icon="steps" color={c.limeText} text={n(watch.steps.toLocaleString('en-US'))} />
-            <Stat icon="heart" color={c.red} text={`${n(watch.bpm)} ${t('home.bpm')}`} />
-            <Stat icon="moon" color={c.blue} text={lang === 'ar' ? watch.sleepAr : watch.sleep} />
-            <Row gap={4}>
-              <Icon name="watch" size={sc(13)} color={c.muted} />
-              <Txt size={11} muted>
-                {t('home.watch')}
-              </Txt>
-            </Row>
-          </Row>
-        </Card>
-      </Rise>
+      {/* Apple Watch / Apple Health numbers come with the health-sync part */}
     </Screen>
   );
 }
