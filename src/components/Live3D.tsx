@@ -57,7 +57,7 @@ export const live3d: Record<string, number> = {
 };
 
 /** `hero`: no buttons, no dragging, a slow rep on the given background (welcome screen). */
-export function Live3D({ model, height, hero, bg: bgProp }: { model: number; height: number; hero?: boolean; bg?: string }) {
+export function Live3D({ model, height, hero, bg: bgProp, pose }: { model: number; height: number; hero?: boolean; bg?: string; /** hold a pose instead of the exercise (welcome: back double biceps) */ pose?: 'backflex' }) {
   const { t, isDark, lang } = useApp();
   // the file is usually in memory already (fetched when the app opened); otherwise read it now
   const [data, setData] = useState<string | undefined>(() => modelReady(model));
@@ -87,6 +87,7 @@ export function Live3D({ model, height, hero, bg: bgProp }: { model: number; hei
       rtl: lang === 'ar',
       hero: !!hero,
       bg: bgProp,
+      pose,
       loading: t('live.loading'),
       hint: t('live.hint'),
       views: [t('live.front'), t('live.angle'), t('live.side'), t('live.back')],
@@ -94,7 +95,7 @@ export function Live3D({ model, height, hero, bg: bgProp }: { model: number; hei
       failed: t('live.failed'),
     };
     return `${VIEWER_HEAD}<script>window.__BBH=${JSON.stringify(setup).replace(/</g, '\\u003c')};</script>${VIEWER_TAIL}`;
-  }, [data, t, isDark, lang, hero, bgProp]);
+  }, [data, t, isDark, lang, hero, bgProp, pose]);
 
   if (!html) {
     return (

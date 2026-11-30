@@ -38,7 +38,7 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
   renderer.setClearColor(B.bg ? new THREE.Color(B.bg) : (look === 'shaded' ? STUDIO : INK), 1);   // the welcome screen passes its own background
 
   var scene = new THREE.Scene();
-  var VIEW_H = 2.12, CENTER = new THREE.Vector3(0, 0.9, 0), DIST = 6, currentAz = B.hero ? 32 : 55;
+  var VIEW_H = 2.12, CENTER = new THREE.Vector3(0, 0.9, 0), DIST = 6, currentAz = B.pose ? 180 : (B.hero ? 32 : 55);
   var camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 50);
   var controls = new THREE.OrbitControls(camera, canvas);
   controls.target.copy(CENTER); controls.enablePan = false; controls.enableDamping = true; controls.dampingFactor = 0.08;
@@ -122,10 +122,44 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
       }
     });
     current = gltf.scene; scene.add(current);
-    if (gltf.animations && gltf.animations.length) { mixer = new THREE.AnimationMixer(gltf.scene); mixer.clipAction(gltf.animations[0]).play(); mixer.timeScale = B.hero ? 0.6 : 1; }   // welcome screen: a slow, calm rep
+    if (B.pose) { startPose(gltf.scene); }
+    else if (gltf.animations && gltf.animations.length) { mixer = new THREE.AnimationMixer(gltf.scene); mixer.clipAction(gltf.animations[0]).play(); mixer.timeScale = B.hero ? 0.6 : 1; }   // welcome screen: a slow, calm rep
     fitCamera(gltf);
     statusEl.hidden = true; requestAnimationFrame(function () { document.body.classList.add('in'); });
   }, undefined, function () { statusEl.textContent = B.failed; });
+
+  // Welcome screen: the character holds a classic back double biceps and "breathes" the flex (no exercise file motion).
+  var poseTick = null;
+  function startPose(root) {
+    var bones = {}, base = {}, P = window.__POSE || {};
+    root.traverse(function (o) { if (o.isBone) { bones[o.name] = o; base[o.name] = o.quaternion.clone(); } else if (o.isMesh && o.name !== 'body' && o.name.indexOf('strokes') !== 0) o.visible = false; });
+    var Y = new THREE.Vector3(0, 1, 0), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qp = new THREE.Quaternion(), v = new THREE.Vector3();
+    function aim(name, x, y, z, twist) {            // point the bone along a world direction, then roll it about its own length
+      var b = bones[name]; if (!b) return;
+      b.quaternion.copy(base[name]); b.updateWorldMatrix(true, false);
+      b.getWorldQuaternion(qa); b.parent.getWorldQuaternion(qp);
+      v.copy(Y).applyQuaternion(qa); qb.setFromUnitVectors(v.normalize(), new THREE.Vector3(x, y, z).normalize());
+      qa.premultiply(qb); if (twist) qa.multiply(new THREE.Quaternion().setFromAxisAngle(Y, twist));
+      b.quaternion.copy(qp.invert().multiply(qa)); b.updateMatrixWorld(true);
+    }
+    function lean(name, rx) { var b = bones[name]; if (!b) return; b.quaternion.copy(base[name]).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), rx)); b.updateMatrixWorld(true); }
+    poseTick = function (t) {
+      var f = 0.5 - 0.5 * Math.cos(t * 1.5), e = f * f * (3 - 2 * f);     // 0 relaxed .. 1 full squeeze
+      var up = (P.up != null ? P.up : 0.3) + 0.10 * e, back = P.back != null ? P.back : -0.12, tw = P.tw != null ? P.tw : 0;
+      var fin = (P.fin != null ? P.fin : 0.62) + 0.16 * e, fup = P.fup != null ? P.fup : 1, ftw = P.ftw != null ? P.ftw : 0;
+      lean('Spine01', -0.05 - 0.03 * e); lean('Spine', -0.06 - 0.03 * e); lean('Head', 0.10);
+      // Arnold's stance: one leg set back on the toes to show the calf
+      aim('RightUpLeg', -0.10, -1, -0.16, 0); aim('RightLeg', -0.04, -1, -0.42, 0); aim('RightFoot', 0, -0.92, 0.4, 0);
+      [['Left', 1], ['Right', -1]].forEach(function (sd) {
+        var n = sd[0], k = sd[1];
+        aim(n + 'Shoulder', k, 0.28 + 0.1 * e, back * 0.5, 0);
+        aim(n + 'Arm', k, up, back, k * tw);
+        aim(n + 'ForeArm', -k * fin, fup, P.fz != null ? P.fz : 0.05, k * ftw);
+        aim(n + 'Hand', -k * (P.hin != null ? P.hin : 1), P.hup != null ? P.hup : 0.25, 0.1, 0);
+      });
+    };
+    poseTick(0);
+  }
 
   var playBtn = document.getElementById('play');
   var ICON_PAUSE = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="4" y="3" width="4" height="14" rx="1"/><rect x="12" y="3" width="4" height="14" rx="1"/></svg>';
@@ -144,6 +178,7 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
     requestAnimationFrame(loop);
     var dt = Math.min(clock.getDelta(), 0.05);
     if (mixer && playing) mixer.update(dt);
+    if (poseTick) { var pt = clock.elapsedTime; poseTick(pt); if (B.hero) setAzimuth(currentAz + 9 * Math.sin(pt * 0.35), false); }
     controls.update();
     renderer.render(scene, camera);
   })();

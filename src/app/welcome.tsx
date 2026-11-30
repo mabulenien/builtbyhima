@@ -11,7 +11,7 @@ import { Btn, Press, Rise, Row } from '../components/ui';
 import { useApp } from '../state/app';
 import { sc } from '../theme/scale';
 
-// 01 · Welcome. Calm and simple: small logo, the real 3D character doing a slow rep
+// 01 · Welcome. Calm and simple: small logo, the real 3D character holding Arnold's back double biceps (seen from behind)
 // (3D shaded in light mode, clean lines in dark mode), one line, one button.
 export const WELCOME_MODEL = live3d['lunge'];
 
@@ -39,7 +39,7 @@ export default function Welcome() {
 
       {/* the character, with plenty of room around it */}
       <View style={{ flex: 1, marginTop: sc(8), marginBottom: sc(8) }} onLayout={(e) => setStageH(e.nativeEvent.layout.height)} pointerEvents="none">
-        {stageH > 0 ? <Live3D model={WELCOME_MODEL} height={stageH} hero bg={bg} /> : null}
+        {stageH > 0 ? <Live3D model={WELCOME_MODEL} height={stageH} hero pose="backflex" bg={bg} /> : null}
       </View>
 
       <View style={{ paddingHorizontal: sc(24), gap: sc(10) }}>
