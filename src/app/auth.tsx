@@ -37,7 +37,7 @@ export default function Auth() {
 
   // the answers from onboarding become the profile, then into the app
   const finish = async () => {
-    await data.saveProfile({
+    const profile = {
       full_name: app.name.trim(),
       sex: app.sex,
       goal: app.goal,
@@ -48,11 +48,17 @@ export default function Auth() {
       goal_weight_kg: app.goalWeight,
       lang: app.lang,
       onboarded: true,
-    });
+    };
+    // the account is made at this point, so nothing here may leave him stuck on this page
+    try {
+      if (await data.saveProfile(profile)) await data.saveProfile(profile);
+    } catch {}
     setBusy(false);
     success();
     app.set({ onboarded: true });
-    router.dismissAll();
+    try {
+      router.dismissAll();
+    } catch {}
     router.replace('/(tabs)');
   };
 
@@ -86,6 +92,8 @@ export default function Auth() {
       setWait(60);
       return app.showToast(t('auth.codeSent'));
     }
+    // the account was already made by an earlier code: log him in instead of sending him away
+    if (r === 'email_taken' && !(await data.signIn(email.trim().toLowerCase(), password))) return finish();
     setErr(r ?? 'failed');
   };
 
