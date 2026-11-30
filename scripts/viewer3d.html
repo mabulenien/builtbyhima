@@ -43,7 +43,7 @@ body.shaded .status{color:#23282c}
   var controls = new THREE.OrbitControls(camera, canvas);
   controls.target.copy(CENTER); controls.enablePan = false; controls.enableDamping = true; controls.dampingFactor = 0.08;
   controls.minPolarAngle = Math.PI * 0.30; controls.maxPolarAngle = Math.PI * 0.56;
-  controls.minZoom = 0.9; controls.maxZoom = 2.6; controls.rotateSpeed = 0.9;
+  controls.minZoom = 0.7; controls.maxZoom = 2.6; controls.rotateSpeed = 0.9;
   scene.add(new THREE.HemisphereLight(0xffffff, 0x6b7078, 0.78));
   var key = new THREE.DirectionalLight(0xffffff, 0.85); key.position.set(-2.5, 4, 3); camera.add(key); camera.add(key.target); key.target.position.set(0, 0, -6); scene.add(camera);
 
@@ -97,7 +97,7 @@ body.shaded .status{color:#23282c}
     box.min.y -= 0.02; box.max.y += 0.16;               // head and feet beyond the joints
     var c = new THREE.Vector3(); box.getCenter(c); var sz = new THREE.Vector3(); box.getSize(sz);
     CENTER.copy(c); controls.target.copy(c);
-    VIEW_H = Math.max(1.6, Math.max(sz.y, Math.max(sz.x, sz.z) * 0.9) * 1.22);
+    VIEW_H = Math.max(2.1, Math.max(sz.y, Math.max(sz.x, sz.z) * 0.9) * 1.6);   // zoomed out: the whole body and equipment with room around it (owner, 30 Nov)
     resize(); setAzimuth(currentAz, false);
   }
 
