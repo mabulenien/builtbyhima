@@ -1,6 +1,7 @@
 import React from 'react';
 import { View } from 'react-native';
 
+import { BuildEntry } from '../../components/Build';
 import { Icon } from '../../components/Icon';
 import { Screen } from '../../components/Screen';
 import { Label, Txt } from '../../components/Txt';
@@ -11,7 +12,7 @@ import { sc } from '../../theme/scale';
 
 // 06 · Food: calories and macros, the coach's meal plan, swaps
 export default function Food() {
-  const { c, t, n, lang, mealsDone, set, ramadan, showToast } = useApp();
+  const { c, t, n, lang, mealsDone, set, ramadan, showToast, coached } = useApp();
 
   const { meals: mealPlan } = useData();
   const eaten = mealPlan.meals.filter((m) => mealsDone[m.id]);
@@ -35,6 +36,13 @@ export default function Food() {
           </Pill>
         </Row>
       </Rise>
+
+      {/* people who coach themselves can make or change their own meals from here */}
+      {coached ? null : (
+        <Rise i={1}>
+          <BuildEntry kind="meals" />
+        </Rise>
+      )}
 
       <Rise i={1}>
         <Card>

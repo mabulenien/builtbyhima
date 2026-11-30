@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
+import { BuildEntry } from '../../components/Build';
 import { Cardio } from '../../components/Cardio';
 import { Icon } from '../../components/Icon';
 import { live3d } from '../../components/Live3D';
@@ -44,6 +45,13 @@ export default function Train() {
           <Pill lime>{t('train.week', { n: program.week, total: program.total })}</Pill>
         </Row>
       </Rise>
+
+      {/* people who coach themselves can make or change their own workout from here */}
+      {coached ? null : (
+        <Rise i={1}>
+          <BuildEntry kind="workout" />
+        </Rise>
+      )}
 
       <Rise i={1}>
         <Row between gap={3}>

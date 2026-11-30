@@ -40,6 +40,7 @@ const text = {
   hubMeals: ['Build my meals', 'ابنِ وجباتي'],
   hubMealsD: ['Calories for your goal, then each meal', 'السعرات المناسبة لهدفك، ثم كل وجبة'],
   hubEdit: ['Edit', 'تعديل'],
+  loadMore: ['Load more', 'عرض المزيد'],
   hubStart: ['Start', 'ابدأ'],
 
   // workout: days

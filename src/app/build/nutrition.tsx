@@ -460,6 +460,8 @@ export default function BuildNutrition() {
               filter={(f) => (cat === 'all' ? true : f.cat === cat)}
               trailing={scanButton}
               joined
+              page={6}
+              pageKey={cat}
               before={
                 <ChipRow scroll>
                   <Chip label={b('all')} on={cat === 'all'} onPress={() => setCat('all')} />

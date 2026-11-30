@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -181,6 +181,8 @@ export function Finder<T>({
   filter,
   trailing,
   joined,
+  page,
+  pageKey,
 }: {
   placeholder: string;
   find: (q: string) => T[];
@@ -196,6 +198,10 @@ export function Finder<T>({
   trailing?: React.ReactNode;
   /** show the results as one list with thin lines instead of separate cards */
   joined?: boolean;
+  /** show this many rows at first, with a "Load more" button for the next ones */
+  page?: number;
+  /** changes when the caller's group changes, so the list starts from the top again */
+  pageKey?: string;
 }) {
   const { c, lang } = useApp();
   const b = useB();
@@ -206,6 +212,11 @@ export function Finder<T>({
     const found = find(typed ? q : '');
     return typed || !filter ? found : found.filter(filter);
   }, [q, typed, find, filter]);
+  // a new search or group starts again from the first few rows
+  const [shown, setShown] = useState(page ?? 0);
+  useEffect(() => setShown(page ?? 0), [q, pageKey, page]);
+  const rows = page ? items.slice(0, shown) : items;
+  const more = page ? items.length - rows.length : 0;
 
   return (
     <View style={{ gap: sc(10) }}>
@@ -243,13 +254,22 @@ export function Finder<T>({
         </View>
       ) : (
         <View style={joined ? { borderRadius: sc(18), backgroundColor: c.panel, borderWidth: 1, borderColor: c.line, overflow: 'hidden' } : { gap: sc(6) }}>
-          {items.map((x, i) => (
+          {rows.map((x, i) => (
             <View key={keyOf(x)} style={joined && i > 0 ? { borderTopWidth: 1, borderTopColor: c.line } : undefined}>
               {row(x)}
             </View>
           ))}
         </View>
       )}
+      {more > 0 && page ? (
+        <Press onPress={() => setShown((v) => v + page)} accessibilityLabel={b('loadMore')}>
+          <View style={{ borderRadius: sc(16), borderWidth: 1, borderColor: c.line, paddingVertical: sc(11), alignItems: 'center' }}>
+            <Txt w={700} size={12.5}>
+              {b('loadMore')}
+            </Txt>
+          </View>
+        </Press>
+      ) : null}
     </View>
   );
 }
@@ -271,5 +291,33 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
         <View style={{ paddingHorizontal: sc(18), paddingBottom: insets.bottom + sc(24), gap: sc(10) }}>{children}</View>
       </ScrollView>
     </View>
+  );
+}
+
+/** A one-line way into a builder, for the top of the Train and Food tabs (people who coach themselves). */
+export function BuildEntry({ kind }: { kind: 'workout' | 'meals' }) {
+  const { c } = useApp();
+  const b = useB();
+  const d = useDir();
+  const workout = kind === 'workout';
+  return (
+    <Press onPress={() => router.push(workout ? '/build/workout' : '/build/nutrition')} accessibilityLabel={b(workout ? 'hubWorkout' : 'hubMeals')}>
+      <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10), borderRadius: sc(18), borderWidth: 1, borderColor: c.limeText, backgroundColor: c.panel, paddingVertical: sc(10), paddingHorizontal: sc(12) }}>
+        <View style={{ width: sc(32), height: sc(32), borderRadius: sc(16), backgroundColor: c.lime, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name={workout ? 'train' : 'food'} size={sc(15)} color={c.onLime} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Txt w={800} size={13.5}>
+            {b(workout ? 'hubWorkout' : 'hubMeals')}
+          </Txt>
+          <Txt size={11} muted>
+            {b(workout ? 'hubWorkoutD' : 'hubMealsD')}
+          </Txt>
+        </View>
+        <View style={{ transform: d.mirror }}>
+          <Icon name="chev" size={sc(15)} color={c.muted} />
+        </View>
+      </View>
+    </Press>
   );
 }
