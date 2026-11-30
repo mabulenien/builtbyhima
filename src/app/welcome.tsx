@@ -1,70 +1,126 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
-import { View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, View } from 'react-native';
+import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { FIGURE_BG } from '../components/Figure';
+import { Glow } from '../components/Glow';
 import { Icon } from '../components/Icon';
-import { live3d, Live3D } from '../components/Live3D';
 import { Logo } from '../components/Logo';
+import { Mannequin } from '../components/Mannequin';
 import { Txt } from '../components/Txt';
 import { Btn, Press, Rise, Row } from '../components/ui';
 import { useApp } from '../state/app';
 import { sc } from '../theme/scale';
 
-// 01 · Welcome. Calm and simple: small logo, the real 3D character holding Arnold's back double biceps (seen from behind)
-// (3D shaded in light mode, clean lines in dark mode), one line, one button.
-export const WELCOME_MODEL = live3d['lunge'];
+// 01 · Welcome. Always dark (the brand's ink background) in both themes:
+// small logo, the two BuiltByHima characters standing in a soft light, one line, one button.
+// Kept calm on purpose: the only motion is the light behind the characters breathing slowly.
+const INK = FIGURE_BG;
+const OFFWHITE = '#F3F4EF';
+const SOFT = 'rgba(243,244,239,0.62)';
+const LIME = '#D4FF3F';
 
 export default function Welcome() {
-  const { t, set, lang, rtl, isDark, c } = useApp();
+  const { t, set, lang, rtl } = useApp();
   const insets = useSafeAreaInsets();
-  const [stageH, setStageH] = useState(0);
-  const bg = isDark ? '#030A0D' : '#D9DCD6'; // light: a soft grey so the white character stands out
-  const fg = isDark ? '#F3F4EF' : '#0E1012';
-  const soft = isDark ? 'rgba(243,244,239,0.6)' : 'rgba(14,16,18,0.6)';
-  const headSize = rtl ? 30 : 34;
-  const headLine = sc(headSize) * (rtl ? 1.5 : 1.2);
+  const [stage, setStage] = useState({ w: 0, h: 0 });
+  const headSize = rtl ? 32 : 36;
+  const headLine = sc(headSize) * (rtl ? 1.5 : 1.15);
 
   return (
-    <View style={{ flex: 1, backgroundColor: bg, paddingTop: insets.top + sc(12), paddingBottom: insets.bottom + sc(18) }}>
+    <View style={{ flex: 1, backgroundColor: INK, paddingTop: insets.top + sc(12), paddingBottom: insets.bottom + sc(18) }}>
       <Row between style={{ paddingHorizontal: sc(24) }}>
-        <Logo kind="wordmark" height={15} />
+        <Logo kind="wordmark" height={16} onDark />
         {/* language: a small quiet icon button */}
         <Press onPress={() => set({ lang: lang === 'ar' ? 'en' : 'ar' })} accessibilityLabel={t('welcome.lang')}>
-          <View style={{ width: sc(34), height: sc(34), borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: isDark ? 'rgba(243,244,239,0.08)' : 'rgba(14,16,18,0.06)' }}>
-            <Icon name="globe" size={sc(16)} color={soft} />
+          <View style={{ width: sc(36), height: sc(36), borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(243,244,239,0.08)' }}>
+            <Icon name="globe" size={sc(16)} color={SOFT} />
           </View>
         </Press>
       </Row>
 
-      {/* the character, with plenty of room around it */}
-      <View style={{ flex: 1, marginTop: sc(8), marginBottom: sc(8) }} onLayout={(e) => setStageH(e.nativeEvent.layout.height)} pointerEvents="none">
-        {stageH > 0 ? <Live3D model={WELCOME_MODEL} height={stageH} hero pose="backflex" bg={bg} /> : null}
+      {/* Hero: both characters, fully visible at any screen size */}
+      <View style={{ flex: 1, marginTop: sc(10) }} onLayout={(e) => setStage({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+        {stage.h > 0 ? <Hero w={stage.w} h={stage.h} /> : null}
       </View>
 
-      <View style={{ paddingHorizontal: sc(24), gap: sc(10) }}>
+      <View style={{ paddingHorizontal: sc(24), gap: sc(10), marginTop: sc(6) }}>
         <Rise i={0}>
-          <Txt v="display" size={headSize} color={fg} style={{ lineHeight: headLine, paddingTop: sc(4) }}>
-            {t('welcome.h1')} <Txt v="display" size={headSize} color={c.limeText} style={{ lineHeight: headLine }}>{t('welcome.h2')}</Txt>
+          <Txt v="display" size={headSize} color={OFFWHITE} style={{ lineHeight: headLine, paddingTop: sc(4) }}>
+            {t('welcome.h1')}{' '}
+            <Txt v="display" size={headSize} color={LIME} style={{ lineHeight: headLine }}>
+              {t('welcome.h2')}
+            </Txt>
           </Txt>
         </Rise>
         <Rise i={1}>
-          <Txt size={14} color={soft} style={{ lineHeight: sc(21) }}>
+          <Txt size={14} color={SOFT} style={{ lineHeight: sc(21) }}>
             {t('welcome.sub')}
           </Txt>
         </Rise>
         <Rise i={2} style={{ gap: sc(14), marginTop: sc(14) }}>
           <Btn title={t('welcome.start')} onPress={() => router.push('/onboarding')} />
           <Press onPress={() => router.push('/auth?mode=login')}>
-            <Txt size={12} color={soft} align="center">
+            <Txt size={12} color={SOFT} align="center">
               {t('welcome.have')}{' '}
-              <Txt size={12} w={700} color={fg}>
+              <Txt size={12} w={700} color={OFFWHITE}>
                 {t('welcome.login')}
               </Txt>
             </Txt>
           </Press>
         </Rise>
       </View>
+    </View>
+  );
+}
+
+function Hero({ w, h }: { w: number; h: number }) {
+  // size both figures so they always fit the space, head to shoes, with air above and below
+  const GAP = 0.04;
+  const perH = 0.4263 + 0.3684 * 0.94 - GAP; // combined width for 1 unit of height
+  const H = Math.min(h * 0.9, (w * 0.8) / perH);
+  const hf = H * 0.94;
+  const breathe = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(breathe, { toValue: 1, duration: 3200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(breathe, { toValue: 0, duration: 3200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [breathe]);
+
+  const row = H * perH;
+  return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: h * 0.05 }}>
+      {/* a soft lime light behind the characters, breathing very slowly */}
+      <Animated.View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, opacity: breathe.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }} pointerEvents="none">
+        <Glow color={LIME} opacity={0.2} style={{ position: 'absolute', left: -w * 0.1, right: -w * 0.1, top: -h * 0.05, bottom: 0 }} />
+      </Animated.View>
+      {/* the floor: a soft shadow so the characters stand on something */}
+      <Svg width={row * 1.5} height={H * 0.12} style={{ position: 'absolute', bottom: h * 0.05 - H * 0.05 }} pointerEvents="none">
+        <Defs>
+          <RadialGradient id="floor" cx="50%" cy="50%" r="50%">
+            <Stop offset="0" stopColor="#000" stopOpacity={0.75} />
+            <Stop offset="0.6" stopColor="#000" stopOpacity={0.35} />
+            <Stop offset="1" stopColor="#000" stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Ellipse cx={row * 0.75} cy={H * 0.06} rx={row * 0.75} ry={H * 0.06} fill="url(#floor)" />
+      </Svg>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
+        <Mannequin bare sex="male" view="front" height={H} />
+        <View style={{ marginLeft: -H * GAP }}>
+          <Mannequin bare sex="female" view="front" height={hf} />
+        </View>
+      </View>
+      <LinearGradient colors={['rgba(3,10,13,0)', INK]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: '9%' }} pointerEvents="none" />
     </View>
   );
 }

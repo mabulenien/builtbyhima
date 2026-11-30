@@ -10,14 +10,9 @@ import React, { useEffect } from 'react';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { live3d } from '../components/Live3D';
 import { Toast } from '../components/Screen';
-import { prefetch3d } from '../data/model3d';
 import { AppProvider, useApp } from '../state/app';
 import { DataProvider, useData } from '../state/data';
-
-// the welcome screen's 3D character: read it while the app is still starting, so it is there at once
-prefetch3d([live3d['lunge']]);
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
