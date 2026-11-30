@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { goBack } from '../data/nav';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -53,7 +54,7 @@ export function StepPage({
           <Txt size={11} w={700} muted>
             {title} · {b('step', { a: step, b: total })}
           </Txt>
-          <IconBtn name="close" onPress={() => router.back()} label="close" />
+          <IconBtn name="close" onPress={() => goBack()} label="close" />
         </Row>
         {/* progress */}
         <View style={{ flexDirection: d.row, gap: sc(4) }}>

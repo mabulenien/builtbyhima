@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { goBack } from '../data/nav';
 import React, { useState } from 'react';
 import { TextInput, View } from 'react-native';
 
@@ -53,7 +54,7 @@ export default function Onboarding() {
     set({ onboarded: true });
     router.replace('/(tabs)');
   };
-  const back = () => (step > 1 ? setStep(step - 1) : router.back());
+  const back = () => (step > 1 ? setStep(step - 1) : goBack());
 
   const titles: Record<number, StringKey> = {
     1: 'ob.name.title',

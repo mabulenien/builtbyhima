@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { goBack } from '../../data/nav';
 import React, { useMemo, useState } from 'react';
 import { TextInput, View } from 'react-native';
 
@@ -138,7 +139,7 @@ export default function BuildNutrition() {
     return { kcal: dayKcal, protein: goalMacros.protein, carbs: goalMacros.carbs, fat: goalMacros.fat, water: app.waterGoal || 3000, meals: list };
   };
 
-  const back = () => (step > 1 ? setStep(step - 1) : router.back());
+  const back = () => (step > 1 ? setStep(step - 1) : goBack());
   const next = async () => {
     if (onMeal && items(mealIx).length === 0) return showToast(b('mNeedFood', { meal: mealName(mealIx) }));
     if (step < TOTAL) {
@@ -153,7 +154,7 @@ export default function BuildNutrition() {
     success();
     if (!forClient) app.set({ mealsDone: {} });
     showToast(b('saved'));
-    router.back();
+    goBack();
   };
 
   const question = step === 1 ? b('mCountQ') : step === 2 ? b('mTargetQ') : step === 3 ? b('mKcalQ') : onReview ? b('mReviewQ') : b('mBuildQ', { meal: mealName(mealIx) });

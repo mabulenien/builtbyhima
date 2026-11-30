@@ -19,7 +19,7 @@ export default function QuickAdd() {
   const { todayWorkout } = useData();
 
   const go = (path: string) => {
-    router.back();
+    goBack();
     setTimeout(() => router.push(path as never), 50);
   };
 

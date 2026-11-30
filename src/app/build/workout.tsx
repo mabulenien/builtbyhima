@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { goBack } from '../../data/nav';
 import React, { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
@@ -168,7 +169,7 @@ export default function BuildWorkout() {
   );
 
   // ---------- moving between steps ----------
-  const back = () => (step > 1 ? setStep(step - 1) : router.back());
+  const back = () => (step > 1 ? setStep(step - 1) : goBack());
   const next = async () => {
     if (step === 2) {
       const emptyDay = training.find((x) => x.d.exercises.length === 0);
@@ -189,7 +190,7 @@ export default function BuildWorkout() {
     success();
     if (!target) app.set({ workoutDone: false, cardioDone: false });
     showToast(b('saved'));
-    router.back();
+    goBack();
   };
 
   const questions = [b('wDaysQ'), b('wExQ'), b('wAbsQ'), b('wCardioQ'), b('wReviewQ')];
