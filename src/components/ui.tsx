@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef } from 'react';
-import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleProp, View, ViewProps, ViewStyle } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, StyleProp, View, ViewProps, ViewStyle } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { useApp, useDir } from '../state/app';
@@ -395,9 +395,11 @@ export function IconBtn({ name, onPress, mirror, label }: { name: IconName; onPr
   );
 }
 
-/** Circle avatar with the first letter of a name. */
-export function Avatar({ name, size = 34, onPress }: { name: string; size?: number; onPress?: () => void }) {
-  const { c } = useApp();
+const faces = { m: require('../../assets/brand/face-m.png'), f: require('../../assets/brand/face-f.png') };
+
+/** Circle avatar: the head of the app's character, a man or a woman to match the person. */
+export function Avatar({ size = 34, onPress }: { name?: string; size?: number; onPress?: () => void }) {
+  const { c, sex } = useApp();
   const s = sc(size);
   const inner = (
     <View
@@ -405,16 +407,16 @@ export function Avatar({ name, size = 34, onPress }: { name: string; size?: numb
         width: s,
         height: s,
         borderRadius: s / 2,
-        backgroundColor: c.panel2,
+        // the character is drawn light, so it always sits on the dark brand ink
+        backgroundColor: '#030A0D',
         borderWidth: 1.5,
         borderColor: c.limeText,
+        overflow: 'hidden',
         alignItems: 'center',
-        justifyContent: 'center',
+        justifyContent: 'flex-end',
       }}
     >
-      <Txt v="num" size={size * 0.38} lime>
-        {(name.trim()[0] ?? 'B').toUpperCase()}
-      </Txt>
+      <Image source={sex === 'female' ? faces.f : faces.m} style={{ width: s * 0.92, height: s * 0.92 }} resizeMode="contain" />
     </View>
   );
   return onPress ? (

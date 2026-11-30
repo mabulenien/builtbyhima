@@ -1,12 +1,13 @@
 import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useB } from '../i18n/build';
 import { useApp, useDir } from '../state/app';
 import { sc } from '../theme/scale';
 import { Icon } from './Icon';
+import { useKeyboardOpen } from './Screen';
 import { Txt } from './Txt';
 import { Btn, IconBtn, Press, Row, tap } from './ui';
 
@@ -41,8 +42,11 @@ export function StepPage({
   const b = useB();
   const d = useDir();
   const insets = useSafeAreaInsets();
+  // while typing, the main button moves to the end of the page so it never covers a box
+  const typing = useKeyboardOpen();
+  const button = <Btn title={busy ? b('saving') : (nextLabel ?? b('next'))} onPress={busy ? undefined : onNext} />;
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
+    <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
       <View style={{ paddingHorizontal: sc(18), paddingTop: sc(6), paddingBottom: sc(6), gap: sc(10) }}>
         <Row between>
           <IconBtn name="back" mirror onPress={onBack} label={b('back')} />
@@ -58,7 +62,7 @@ export function StepPage({
           ))}
         </View>
       </View>
-      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
         <View style={{ paddingHorizontal: sc(18), paddingTop: sc(16), paddingBottom: sc(24), gap: sc(12) }}>
           <View style={{ gap: sc(4) }}>
             <Txt v="display" size={24} style={{ lineHeight: sc(24) * (d.rtl ? 1.5 : 1.2) }}>
@@ -71,12 +75,11 @@ export function StepPage({
             ) : null}
           </View>
           {children}
+          {typing ? button : null}
         </View>
       </ScrollView>
-      <View style={{ paddingHorizontal: sc(18), paddingTop: sc(8), paddingBottom: insets.bottom + sc(12) }}>
-        <Btn title={busy ? b('saving') : (nextLabel ?? b('next'))} onPress={busy ? undefined : onNext} />
-      </View>
-    </KeyboardAvoidingView>
+      {typing ? null : <View style={{ paddingHorizontal: sc(18), paddingTop: sc(8), paddingBottom: insets.bottom + sc(12) }}>{button}</View>}
+    </View>
   );
 }
 
@@ -121,8 +124,15 @@ export function Chip({ label, on, onPress }: { label: string; on: boolean; onPre
   );
 }
 
-export function ChipRow({ children }: { children: React.ReactNode }) {
+export function ChipRow({ children, scroll }: { children: React.ReactNode; scroll?: boolean }) {
   const d = useDir();
+  // scroll: one line that slides sideways (and runs to the screen edges), so many chips stay tidy
+  if (scroll)
+    return (
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -sc(18), flexGrow: 0 }} contentContainerStyle={{ flexDirection: d.row, gap: sc(7), paddingHorizontal: sc(18) }}>
+        {children}
+      </ScrollView>
+    );
   return <View style={{ flexDirection: d.row, flexWrap: 'wrap', gap: sc(7) }}>{children}</View>;
 }
 
@@ -169,6 +179,8 @@ export function Finder<T>({
   before,
   empty,
   filter,
+  trailing,
+  joined,
 }: {
   placeholder: string;
   find: (q: string) => T[];
@@ -180,6 +192,10 @@ export function Finder<T>({
   empty?: (q: string) => React.ReactNode;
   /** narrows the list while the box is empty (e.g. the chosen group) */
   filter?: (x: T) => boolean;
+  /** a small button at the end of the search box (e.g. scan a barcode) */
+  trailing?: React.ReactNode;
+  /** show the results as one list with thin lines instead of separate cards */
+  joined?: boolean;
 }) {
   const { c, lang } = useApp();
   const b = useB();
@@ -210,7 +226,9 @@ export function Finder<T>({
           <Press onPress={() => setQ('')} accessibilityLabel="clear">
             <Icon name="close" size={sc(15)} color={c.muted} />
           </Press>
-        ) : null}
+        ) : (
+          trailing
+        )}
       </View>
       {typed ? null : before}
       {typed && items.length === 0 ? (
@@ -224,7 +242,13 @@ export function Finder<T>({
           {empty?.(q.trim())}
         </View>
       ) : (
-        <View style={{ gap: sc(6) }}>{items.map((x) => <React.Fragment key={keyOf(x)}>{row(x)}</React.Fragment>)}</View>
+        <View style={joined ? { borderRadius: sc(18), backgroundColor: c.panel, borderWidth: 1, borderColor: c.line, overflow: 'hidden' } : { gap: sc(6) }}>
+          {items.map((x, i) => (
+            <View key={keyOf(x)} style={joined && i > 0 ? { borderTopWidth: 1, borderTopColor: c.line } : undefined}>
+              {row(x)}
+            </View>
+          ))}
+        </View>
       )}
     </View>
   );
@@ -236,16 +260,16 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   const b = useB();
   const insets = useSafeAreaInsets();
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: c.bg, paddingTop: insets.top, zIndex: 20 }}>
+    <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: c.bg, paddingTop: insets.top, zIndex: 20 }}>
       <Row between style={{ paddingHorizontal: sc(18), paddingTop: sc(6), paddingBottom: sc(10) }}>
         <Txt v="display" size={20}>
           {title}
         </Txt>
         <Btn small title={b('done')} onPress={onClose} />
       </Row>
-      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
         <View style={{ paddingHorizontal: sc(18), paddingBottom: insets.bottom + sc(24), gap: sc(10) }}>{children}</View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </View>
   );
 }

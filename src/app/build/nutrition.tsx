@@ -185,21 +185,21 @@ export default function BuildNutrition() {
     const on = items(mealIx).some((x) => x.id === f.id);
     const m = macros(f, f.serving);
     return (
-      <Card pad={10} border={on ? c.limeText : undefined} onPress={() => addFood(f)}>
-        <Row gap={10}>
-          <View style={{ width: sc(26), height: sc(26), borderRadius: sc(13), alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.lime : c.panel2 }}>
-            <Icon name={on ? 'check' : 'plus'} size={sc(13)} color={on ? c.onLime : c.fg} />
-          </View>
+      <Press onPress={() => addFood(f)} accessibilityLabel={name(f)}>
+        <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10), paddingVertical: sc(10), paddingHorizontal: sc(14) }}>
           <View style={{ flex: 1 }}>
-            <Txt w={700} size={13}>
+            <Txt w={700} size={13.5}>
               {name(f)}
             </Txt>
-            <Txt size={10.5} muted>
+            <Txt size={11} muted>
               {amount(f, f.serving)} · {n(round(m.kcal))} {b('kcal')} · {b('protein')} {n(round(m.protein))} {b('g')}
             </Txt>
           </View>
-        </Row>
-      </Card>
+          <View style={{ width: sc(28), height: sc(28), borderRadius: sc(14), alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.lime : c.panel2 }}>
+            <Icon name={on ? 'check' : 'plus'} size={sc(14)} color={on ? c.onLime : c.fg} />
+          </View>
+        </View>
+      </Press>
     );
   };
 
@@ -236,19 +236,11 @@ export default function BuildNutrition() {
     showToast(b(res.state === 'found' ? 'scanNoNumbers' : 'scanMissing'));
   };
   const scanButton = (
-    <Card pad={12} onPress={() => setScanning(true)}>
-      <Row gap={10}>
-        <Icon name="scan" size={sc(18)} color={c.limeText} />
-        <View style={{ flex: 1 }}>
-          <Txt w={800} size={13.5}>
-            {b('scanBtn')}
-          </Txt>
-          <Txt size={11} muted>
-            {b('scanBtnSub')}
-          </Txt>
-        </View>
-      </Row>
-    </Card>
+    <Press onPress={() => setScanning(true)} accessibilityLabel={b('scanBtn')}>
+      <View style={{ paddingVertical: sc(8), paddingHorizontal: sc(4) }}>
+        <Icon name="scan" size={sc(20)} color={c.limeText} />
+      </View>
+    </Press>
   );
   const ownButton = (q = '') => (
     <Card pad={12} dashed onPress={() => setOwn({ name: q, kcal: 0, protein: 0, carbs: 0, fat: 0 })}>
@@ -425,7 +417,6 @@ export default function BuildNutrition() {
 
       {picking && onMeal ? (
         <Sheet title={`${b('mAddFood')} · ${mealName(mealIx)}`} onClose={() => setPicking(false)}>
-          {own ? null : scanButton}
           {own ? (
             <Card>
               <View style={{ gap: sc(10) }}>
@@ -467,8 +458,10 @@ export default function BuildNutrition() {
               keyOf={(f) => f.id}
               row={foodRow}
               filter={(f) => (cat === 'all' ? true : f.cat === cat)}
+              trailing={scanButton}
+              joined
               before={
-                <ChipRow>
+                <ChipRow scroll>
                   <Chip label={b('all')} on={cat === 'all'} onPress={() => setCat('all')} />
                   {myFoods.length ? <Chip label={b('cat_mine')} on={cat === 'mine'} onPress={() => setCat('mine')} /> : null}
                   {CATS.map((k) => (

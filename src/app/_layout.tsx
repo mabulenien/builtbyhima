@@ -49,7 +49,7 @@ function Root() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, animation: 'default' }}>
         <Stack.Screen name="index" options={{ animation: 'none' }} />
         <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
-        <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
+        <Stack.Screen name="(tabs)" options={{ animation: 'fade', gestureEnabled: false }} />
         <Stack.Screen name="auth" />
         <Stack.Screen name="pro" options={{ presentation: 'modal' }} />
         <Stack.Screen name="quick-add" options={{ presentation: 'transparentModal', animation: 'fade' }} />

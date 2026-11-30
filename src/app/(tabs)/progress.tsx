@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Image, PanResponder, Share, View } from 'react-native';
+import { Animated, Image, PanResponder, Share, View } from 'react-native';
 import Svg, { Circle, G, Line, Path, Polyline, Text as SvgText } from 'react-native-svg';
 
 import { Icon } from '../../components/Icon';
@@ -186,7 +186,9 @@ function BeforeAfter() {
   const wA = real ? weekOf(a) : 1;
   const wB = real ? weekOf(b) : 8;
   const [width, setWidth] = useState(0);
-  const [pos, setPos] = useState(0.5);
+  // the divider follows the finger directly (no re-render on every move), so the drag stays smooth
+  const x = useRef(new Animated.Value(0)).current;
+  const frac = useRef(0.5);
   const box = useRef<React.ComponentRef<typeof View>>(null);
   const left = useRef(0);
   const h = sc(130);
@@ -196,6 +198,7 @@ function BeforeAfter() {
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
         onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > Math.abs(g.dy),
+        onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dx) > Math.abs(g.dy),
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: (e) => move(e.nativeEvent.pageX),
         onPanResponderMove: (e) => move(e.nativeEvent.pageX),
@@ -205,16 +208,17 @@ function BeforeAfter() {
   );
   function move(pageX: number) {
     if (!width) return;
-    setPos(Math.min(0.92, Math.max(0.08, (pageX - left.current) / width)));
+    frac.current = Math.min(0.92, Math.max(0.08, (pageX - left.current) / width));
+    x.setValue(frac.current * width);
   }
 
-  const xPx = pos * width;
   const wk = (i: number) => (lang === 'ar' ? `أ${n(i)}` : `W${i}`);
   return (
     <View
       ref={box}
       onLayout={(e) => {
         setWidth(e.nativeEvent.layout.width);
+        x.setValue(frac.current * e.nativeEvent.layout.width);
         box.current?.measureInWindow((px: number) => {
           left.current = px;
         });
@@ -228,24 +232,24 @@ function BeforeAfter() {
       {real ? <Image source={{ uri: urls.a }} style={{ position: 'absolute', left: 0, top: 0, width, height: h }} resizeMode="cover" /> : null}
       <Pill style={{ position: 'absolute', left: sc(6), top: sc(6), backgroundColor: c.panel }}>{wk(wA)}</Pill>
 
-      <View style={{ position: 'absolute', left: xPx, right: 0, top: 0, bottom: 0, overflow: 'hidden', backgroundColor: '#20251A' }}>
-        <View style={{ position: 'absolute', left: -xPx, width, top: sc(6), alignItems: 'center' }}>
+      <Animated.View style={{ position: 'absolute', left: x, right: 0, top: 0, bottom: 0, overflow: 'hidden', backgroundColor: '#20251A' }}>
+        <Animated.View style={{ position: 'absolute', left: Animated.multiply(x, -1), width, top: sc(6), alignItems: 'center' }}>
           {real ? (
             <Image source={{ uri: urls.b }} style={{ width, height: h, marginTop: -sc(6) }} resizeMode="cover" />
           ) : (
             <Mannequin bare height={sc(118)} colors={{ abs: '#A9CC32', quads: '#D4FF3F' }} />
           )}
-        </View>
+        </Animated.View>
         <Pill lime style={{ position: 'absolute', right: sc(6), top: sc(6) }}>
           {wk(wB)}
         </Pill>
-      </View>
+      </Animated.View>
 
-      <View style={{ position: 'absolute', left: xPx - 1.5, top: 0, bottom: 0, width: 3, backgroundColor: c.lime }} />
-      <View
+      <Animated.View style={{ position: 'absolute', left: Animated.subtract(x, 1.5), top: 0, bottom: 0, width: 3, backgroundColor: c.lime }} />
+      <Animated.View
         style={{
           position: 'absolute',
-          left: xPx - sc(15),
+          left: Animated.subtract(x, sc(15)),
           top: h / 2 - sc(15),
           width: sc(30),
           height: sc(30),
@@ -256,7 +260,7 @@ function BeforeAfter() {
         }}
       >
         <Icon name="swap" size={sc(15)} color={c.onLime} strokeWidth={2.4} />
-      </View>
+      </Animated.View>
     </View>
   );
 }

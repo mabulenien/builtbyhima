@@ -114,7 +114,7 @@ const text = {
   mAim: ['Aim for about {k} kcal and {p} g protein in this meal', 'استهدف نحو {k} سعرة و {p} جم بروتين في هذه الوجبة'],
   mAddFood: ['Add food', 'إضافة طعام'],
   mNoFood: ['Nothing in this meal yet.', 'لا يوجد شيء في هذه الوجبة بعد.'],
-  mSearchFood: ['Search food: chicken, rice, protein…', 'ابحث عن طعام: دجاج، أرز، بروتين…'],
+  mSearchFood: ['Search or scan a food', 'ابحث عن طعام أو امسحه'],
   mMealTotal: ['This meal', 'هذه الوجبة'],
   mNeedFood: ['Add at least one food to {meal}.', 'أضف طعاماً واحداً على الأقل إلى {meal}.'],
   mAddOwn: ['Add your own food', 'أضف طعامك الخاص'],

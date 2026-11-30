@@ -1,6 +1,6 @@
 import { BlurView } from 'expo-blur';
-import React, { useEffect, useRef } from 'react';
-import { Animated, KeyboardAvoidingView, Platform, ScrollView, StyleProp, View, ViewStyle } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleProp, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useApp } from '../state/app';
@@ -8,6 +8,22 @@ import { sc } from '../theme/scale';
 import { Txt } from './Txt';
 
 export const TAB_SPACE = 98;
+
+/** True while the on-screen keyboard is up. */
+export function useKeyboardOpen() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const ios = Platform.OS === 'ios';
+    const a = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => setOpen(true));
+    const b = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setOpen(false));
+    return () => {
+      a.remove();
+      b.remove();
+    };
+  }, []);
+  return open;
+}
 
 /** Page container: safe area, background, side padding, optional scrolling. */
 export function Screen({
@@ -29,22 +45,27 @@ export function Screen({
 }) {
   const { c } = useApp();
   const insets = useSafeAreaInsets();
+  // While the keyboard is up, the main button stops being pinned (it would sit on top of the
+  // boxes) and moves to the end of the page instead, and the page scrolls to the box being typed in.
+  const typing = useKeyboardOpen();
+  const inline = !!footer && scroll && typing;
   const bottom = tabs ? sc(TAB_SPACE) + insets.bottom : footer ? sc(12) : insets.bottom + sc(20);
   const content = (
     <View style={[{ paddingHorizontal: sc(18), paddingTop: sc(6), gap: sc(gap), paddingBottom: bottom }, !scroll && { flex: 1 }, style]}>
       {children}
+      {inline ? <View style={{ paddingTop: sc(6) }}>{footer}</View> : null}
     </View>
   );
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
+    <KeyboardAvoidingView enabled={!scroll} behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
       {scroll ? (
-        <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
           {content}
         </ScrollView>
       ) : (
         content
       )}
-      {footer ? <View style={{ paddingHorizontal: sc(18), paddingTop: sc(8), paddingBottom: insets.bottom + sc(12) }}>{footer}</View> : null}
+      {footer && !inline ? <View style={{ paddingHorizontal: sc(18), paddingTop: sc(8), paddingBottom: insets.bottom + sc(12) }}>{footer}</View> : null}
     </KeyboardAvoidingView>
   );
 }
