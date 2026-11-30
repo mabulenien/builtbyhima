@@ -36,7 +36,7 @@ const digits = (s: string) => s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥�
 
 /** One clean line: Western digits, no markdown, no bullet. `bullet` says whether it had one. */
 function clean(raw: string): { text: string; bullet: boolean } {
-  let s = digits(raw).replace(/[*_`#>]/g, '').replace(/‏|‎/g, '').trim();
+  let s = digits(raw).replace(/&amp;/gi, '&').replace(/[*_`#>]/g, '').replace(/‏|‎/g, '').trim();
   const m = s.match(/^(?:[-•–—·▪◦]|\d{1,2}[.)])\s+(.*)$/);
   const bullet = !!m;
   if (m) s = m[1].trim();
