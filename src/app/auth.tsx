@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, TextInput, View } from 'react-native';
 
 import { Icon } from '../components/Icon';
@@ -56,17 +56,23 @@ export default function Auth() {
     router.replace('/(tabs)');
   };
 
+  // the code must be sent once only: the last digit sends it by itself, and a tap on Confirm
+  // (or the keyboard filling the code in twice) must not send it again while it is being checked
+  const checking = useRef(false);
   const confirmCode = async (value = code) => {
-    if (busy) return;
+    if (checking.current) return;
     if (value.length !== 6) return setErr('wrong_code');
+    checking.current = true;
     setErr(null);
     setBusy(true);
     const error = await data.verifyEmail(email.trim().toLowerCase(), password, value);
     if (error) {
+      checking.current = false;
       setBusy(false);
       return setErr(error);
     }
     await finish();
+    checking.current = false;
   };
 
   const resend = async () => {

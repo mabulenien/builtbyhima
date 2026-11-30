@@ -307,9 +307,11 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const verifyEmail = useCallback(
     async (email: string, password: string, code: string) => {
       const r = await callFunction('verify-email', { email, password, code, name: app.name, lang: app.lang });
-      if (!r.ok) return r.error ?? 'failed';
+      // 'email_taken' here means the code was already accepted a moment ago: the account exists,
+      // so logging in with the same password is the right ending. A wrong password still fails.
+      if (!r.ok && r.error !== 'email_taken') return r.error ?? 'failed';
       const { error } = await supabase.auth.signInWithPassword({ email, password });
-      return error ? 'failed' : null;
+      return error ? (r.ok ? 'failed' : 'email_taken') : null;
     },
     [app.name, app.lang],
   );
