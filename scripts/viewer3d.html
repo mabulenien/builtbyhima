@@ -10,7 +10,9 @@ body.shaded .status{color:#23282c}
 .hint.gone{opacity:0}
 .views{position:absolute;top:10px;left:0;right:0;display:flex;gap:6px;justify-content:center}
 .chip{border:1px solid #23282c;background:rgba(3,10,13,.7);color:#f1efe6;border-radius:999px;padding:5px 11px;font-size:11px;font-weight:600}
-.chip[aria-pressed=true]{background:#d4ff3f;color:#030a0d;border-color:#d4ff3f}</style></head><body>
+.chip[aria-pressed=true]{background:#d4ff3f;color:#030a0d;border-color:#d4ff3f}
+body.shaded .chip{color:#f26a35;border-color:#f26a35;background:rgba(3,10,13,.75)}
+body.shaded .chip[aria-pressed=true]{background:#f26a35;color:#fff;border-color:#f26a35}</style></head><body>
 <!--SPLIT-->
 <div id="stage"><canvas id="view"></canvas><div class="status" id="status"></div>
 <button class="play" id="play" type="button" aria-label="Pause"></button>
@@ -28,7 +30,7 @@ body.shaded .status{color:#23282c}
 
   var INK = new THREE.Color(0x030a0d).convertSRGBToLinear();
   var PAPER = new THREE.Color(0xf1efe6).convertSRGBToLinear();
-  var EQUIP = new THREE.Color(B.equip || '#C9F31D').convertSRGBToLinear();   // equipment in the app's green (owner, 30 Nov); the chest dot stays orange (it is in the body texture)
+  var EQUIP = new THREE.Color(0xf26a35).convertSRGBToLinear();   // orange equipment (owner kept orange, 30 Nov)
   var STUDIO = new THREE.Color(0x9a9fa8);
   var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
   renderer.outputEncoding = THREE.sRGBEncoding;
