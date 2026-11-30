@@ -4,9 +4,11 @@ import { TextInput, View } from 'react-native';
 
 import { Chip, ChipRow, Choices, Finder, Sheet, StepPage, Stepper } from '../../components/Build';
 import { Icon } from '../../components/Icon';
+import { Scanner } from '../../components/Scanner';
 import { NumField } from '../../components/NumField';
 import { Label, Txt } from '../../components/Txt';
 import { Bar, Btn, Card, Press, Row, success } from '../../components/ui';
+import { foodIdFor, lookup } from '../../data/barcode';
 import { macrosFor, needs, type Pace, type Target } from '../../data/calories';
 import { type Food, type FoodCat, foodById, foodFinder, macros, stepFor, unitLabel } from '../../data/foods';
 import type { Meal } from '../../data/sample';
@@ -46,7 +48,9 @@ export default function BuildNutrition() {
   const [step, setStep] = useState(1);
   const [picking, setPicking] = useState(false);
   const [cat, setCat] = useState<FoodCat | 'all'>('all');
-  const [own, setOwn] = useState<{ name: string; kcal: number; protein: number; carbs: number; fat: number } | null>(null);
+  const [own, setOwn] = useState<{ name: string; kcal: number; protein: number; carbs: number; fat: number; code?: string } | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [looking, setLooking] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const TOTAL = 3 + count + 1;
@@ -201,12 +205,51 @@ export default function BuildNutrition() {
 
   const saveOwn = () => {
     if (!own || !own.name.trim() || !own.kcal) return showToast(b('mOwnNeed'));
-    const f: Food = { id: `my-${Date.now()}`, en: own.name.trim(), ar: own.name.trim(), unit: 'g', serving: 100, kcal: own.kcal, protein: own.protein, carbs: own.carbs, fat: own.fat, cat: 'mine', alt: '' };
+    const f: Food = { id: own.code ? foodIdFor(own.code) : `my-${Date.now()}`, en: own.name.trim(), ar: own.name.trim(), unit: 'g', serving: 100, kcal: own.kcal, protein: own.protein, carbs: own.carbs, fat: own.fat, cat: 'mine', alt: '' };
     app.set({ myFoods: [f, ...myFoods], recentFoods: [f.id, ...recentFoods].slice(0, 12) });
     setItems(mealIx, [...items(mealIx), { id: f.id, qty: 100 }]);
     setOwn(null);
     success();
   };
+  // a scanned barcode: use the saved food, or look it up, or open the form to type it once
+  const onCode = async (code: string) => {
+    const id = foodIdFor(code);
+    const add = (f: Food, fresh: boolean) => {
+      app.set({ myFoods: fresh ? [f, ...myFoods] : myFoods, recentFoods: [f.id, ...recentFoods.filter((x) => x !== f.id)].slice(0, 12) });
+      if (!items(mealIx).some((x) => x.id === f.id)) setItems(mealIx, [...items(mealIx), { id: f.id, qty: f.serving }]);
+      setScanning(false);
+      showToast(b('scanAdded', { name: ar ? f.ar : f.en }));
+    };
+    const saved = myFoods.find((f) => f.id === id);
+    if (saved) return add(saved, false);
+    setLooking(true);
+    const res = await lookup(code);
+    setLooking(false);
+    if (res.state === 'offline') return showToast(b('scanOffline'));
+    if (res.state === 'found' && res.food.kcal > 0) {
+      const s = res.food;
+      return add({ id, en: s.name, ar: s.nameAr, unit: s.unit, serving: s.serving, kcal: s.kcal, protein: s.protein, carbs: s.carbs, fat: s.fat, cat: 'mine', alt: code }, true);
+    }
+    // not in the database (or no numbers there): he types them once and the barcode is remembered
+    setScanning(false);
+    setOwn({ name: res.state === 'found' ? (ar ? res.food.nameAr : res.food.name) : '', kcal: 0, protein: 0, carbs: 0, fat: 0, code });
+    showToast(b(res.state === 'found' ? 'scanNoNumbers' : 'scanMissing'));
+  };
+  const scanButton = (
+    <Card pad={12} onPress={() => setScanning(true)}>
+      <Row gap={10}>
+        <Icon name="scan" size={sc(18)} color={c.limeText} />
+        <View style={{ flex: 1 }}>
+          <Txt w={800} size={13.5}>
+            {b('scanBtn')}
+          </Txt>
+          <Txt size={11} muted>
+            {b('scanBtnSub')}
+          </Txt>
+        </View>
+      </Row>
+    </Card>
+  );
   const ownButton = (q = '') => (
     <Card pad={12} dashed onPress={() => setOwn({ name: q, kcal: 0, protein: 0, carbs: 0, fat: 0 })}>
       <Row gap={10}>
@@ -382,12 +425,18 @@ export default function BuildNutrition() {
 
       {picking && onMeal ? (
         <Sheet title={`${b('mAddFood')} · ${mealName(mealIx)}`} onClose={() => setPicking(false)}>
+          {own ? null : scanButton}
           {own ? (
             <Card>
               <View style={{ gap: sc(10) }}>
                 <Txt w={800} size={14}>
                   {b('mAddOwn')}
                 </Txt>
+                {own.code ? (
+                  <Txt size={11.5} muted>
+                    {b('scanRemember', { code: own.code })}
+                  </Txt>
+                ) : null}
                 <TextInput
                   value={own.name}
                   onChangeText={(v) => setOwn({ ...own, name: v })}
@@ -432,6 +481,7 @@ export default function BuildNutrition() {
           {own ? null : ownButton()}
         </Sheet>
       ) : null}
+      {scanning && picking && onMeal ? <Scanner busy={looking} onCode={onCode} onClose={() => setScanning(false)} /> : null}
     </View>
   );
 }

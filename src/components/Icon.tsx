@@ -43,7 +43,8 @@ export type IconName =
   | 'lock'
   | 'logout'
   | 'trash'
-  | 'search';
+  | 'search'
+  | 'scan';
 
 type Props = { name: IconName; size?: number; color: string; strokeWidth?: number };
 
@@ -263,6 +264,14 @@ export function Icon({ name, size = 22, color, strokeWidth = 1.8 }: Props) {
         <>
           <Path {...s} d="M3 3v16a2 2 0 0 0 2 2h16" />
           <Path {...s} d="m19 9-5 5-4-4-3 3" />
+        </>
+      );
+      break;
+    case 'scan':
+      body = (
+        <>
+          <Path {...s} d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" />
+          <Path {...s} d="M8 9v6M11 9v6M14 9v6M16.5 9v6" />
         </>
       );
       break;
