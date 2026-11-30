@@ -1,16 +1,18 @@
 import { router } from 'expo-router';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { View } from 'react-native';
 import Svg, { Circle, Polyline } from 'react-native-svg';
 
 import { Icon } from '../../components/Icon';
+import { live3d } from '../../components/Live3D';
 import { limeShades, Mannequin } from '../../components/Mannequin';
 import { Screen } from '../../components/Screen';
 import { Label, Txt } from '../../components/Txt';
 import { Avatar, Bar, Btn, Card, IconBtn, Press, Rise, Ring, Row } from '../../components/ui';
 import { longDate } from '../../data/date';
 import { quotes, selfTips } from '../../data/sample';
-import { dayMuscles } from '../../data/plan';
+import { dayList, dayMuscles } from '../../data/plan';
+import { prefetch3d } from '../../data/model3d';
 import { StringKey } from '../../i18n/strings';
 import { useApp, useDir } from '../../state/app';
 import { useData } from '../../state/data';
@@ -21,6 +23,12 @@ export default function Home() {
   const { c, t, n, lang, name, mealsDone, waterMl, waterGoal, workoutDone, showToast, checkinDay, lastCheckin, coached, goalWeight } = useApp();
   const dir = useDir();
   const { meals: mealPlan, todayWorkout, weights, streak } = useData();
+
+  // get today's 3D exercises ready in the background, so each one opens instantly
+  const todayIds = dayList(todayWorkout).map((e) => e.id).join(',');
+  useEffect(() => {
+    prefetch3d(todayIds.split(',').map((id) => live3d[id]).filter((m): m is number => !!m));
+  }, [todayIds]);
 
   const mealsCount = mealPlan.meals.filter((m) => mealsDone[m.id]).length;
   const mealsTotal = mealPlan.meals.length;

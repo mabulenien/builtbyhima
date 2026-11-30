@@ -1,15 +1,17 @@
 import { router } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { Cardio } from '../../components/Cardio';
 import { Icon } from '../../components/Icon';
+import { live3d } from '../../components/Live3D';
 import { BODY_BG, Mannequin } from '../../components/Mannequin';
 import { Screen } from '../../components/Screen';
 import { Label, Txt } from '../../components/Txt';
 import { Card, Divider, Pill, Press, Rise, Row } from '../../components/ui';
 import { nextDays, weekIndex } from '../../data/date';
-import { type Exercise } from '../../data/plan';
+import { prefetch3d } from '../../data/model3d';
+import { dayList, type Exercise } from '../../data/plan';
 import { keepRanges, StringKey } from '../../i18n/strings';
 import { useApp, useDir } from '../../state/app';
 import { useData } from '../../state/data';
@@ -25,6 +27,11 @@ export default function Train() {
   const [sel, setSel] = useState(0);
   const orangeDim = c.mode === 'dark' ? '#C9672F' : '#F29A6C';
   const day = week[sel % week.length];
+  // the day you look at gets its 3D exercises ready, so they open instantly
+  const dayIds = dayList(day).map((e) => e.id).join(',');
+  useEffect(() => {
+    prefetch3d(dayIds.split(',').map((id) => live3d[id]).filter((m): m is number => !!m));
+  }, [dayIds]);
   const isRest = !!day.rest;
 
   return (

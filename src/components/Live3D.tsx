@@ -1,14 +1,15 @@
-import React, { useMemo } from 'react';
-import { Asset } from 'expo-asset';
-import { Platform, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Platform, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
+import { modelData, modelReady } from '../data/model3d';
 import { VIEWER_HEAD, VIEWER_TAIL } from '../data/viewer3d';
+import { Txt } from './Txt';
 import { useApp } from '../state/app';
 
 // The live 3D demo: the real character doing the exercise, not a video.
-// Drag to turn it, pinch to zoom, tap a view. It runs in a small web page
-// (three.js) inside the app, fed with the bundled character file.
+// Drag to turn it or tap a view. It runs in a small web page
+// (three.js, inside the page) fed with the bundled exercise file from memory (see data/model3d.ts).
 
 /**
  * Exercises that have a live 3D character, by plan exercise id. The files are the ones approved in the
@@ -57,15 +58,29 @@ export const live3d: Record<string, number> = {
 
 export function Live3D({ model, height }: { model: number; height: number }) {
   const { t, isDark, lang } = useApp();
-  const uri = useMemo(() => {
-    const found = Asset.fromModule(model).uri;
-    return Platform.OS === 'web' && typeof window !== 'undefined' ? new URL(found, window.location.href).href : found;
+  // the file is usually in memory already (fetched when the app opened); otherwise read it now
+  const [data, setData] = useState<string | undefined>(() => modelReady(model));
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const now = modelReady(model);
+    setData(now);
+    setFailed(false);
+    if (!now)
+      modelData(model).then(
+        (d) => live && setData(d),
+        () => live && setFailed(true),
+      );
+    return () => {
+      live = false;
+    };
   }, [model]);
-  // the page takes the same origin as the character file, so it is allowed to fetch it
-  const baseUrl = /^https?:\/\//.test(uri) ? uri.replace(/^(https?:\/\/[^/]+).*$/, '$1/') : undefined;
+
+  const bg = isDark ? '#030A0D' : '#9A9FA8';
   const html = useMemo(() => {
+    if (!data) return '';
     const setup = {
-      model: uri,
+      model: data,
       // two looks only: 3D shaded in light mode, clean lines in dark mode
       look: isDark ? 'clean' : 'shaded',
       rtl: lang === 'ar',
@@ -76,26 +91,34 @@ export function Live3D({ model, height }: { model: number; height: number }) {
       failed: t('live.failed'),
     };
     return `${VIEWER_HEAD}<script>window.__BBH=${JSON.stringify(setup).replace(/</g, '\\u003c')};</script>${VIEWER_TAIL}`;
-  }, [uri, t, isDark, lang]);
+  }, [data, t, isDark, lang]);
 
+  if (!html) {
+    return (
+      <View style={{ height, width: '100%', backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
+        {failed ? (
+          <Txt size={12} color={isDark ? '#8D9499' : '#23282C'} align="center">
+            {t('live.failed')}
+          </Txt>
+        ) : (
+          <ActivityIndicator color={isDark ? '#D4FF3F' : '#030A0D'} />
+        )}
+      </View>
+    );
+  }
   if (Platform.OS === 'web') {
     return <View style={{ height, width: '100%' }}>{React.createElement('iframe', { srcDoc: html, title: '3D', style: { border: 0, width: '100%', height: '100%' } })}</View>;
   }
   return (
     <WebView
       key={isDark ? 'clean' : 'shaded'}
-      source={{ html, baseUrl }}
+      source={{ html }}
       originWhitelist={['*']}
-      style={{ height, width: '100%', backgroundColor: isDark ? '#030A0D' : '#9A9FA8' }}
+      style={{ height, width: '100%', backgroundColor: bg }}
       scrollEnabled={false}
       bounces={false}
       overScrollMode="never"
-      allowFileAccess
-      allowFileAccessFromFileURLs
-      allowUniversalAccessFromFileURLs
-      mixedContentMode="always"
       javaScriptEnabled
-      domStorageEnabled
     />
   );
 }
