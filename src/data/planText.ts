@@ -97,7 +97,7 @@ const MUSCLE_WORDS: [Muscle, string][] = [
 ];
 function muscleOf(text: string): Muscle | undefined {
   const w = words(text);
-  for (const g of GROUPS) if (w.some((x) => words(`${g.en} ${g.ar}`).includes(x))) return (g.id === 'shoulders' ? 'delts' : g.id === 'biceps' || g.id === 'triceps' ? 'arms' : g.id) as Muscle;
+  for (const g of GROUPS) if (g.id !== 'full' && w.some((x) => words(`${g.en} ${g.ar}`).includes(x))) return (g.id === 'shoulders' ? 'delts' : g.id === 'biceps' || g.id === 'triceps' ? 'arms' : g.id) as Muscle;
   for (const [m, list] of MUSCLE_WORDS) if (w.some((x) => list.split(' ').some((k) => same(k, x)))) return m;
   return undefined;
 }

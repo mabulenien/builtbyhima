@@ -29,7 +29,7 @@ export default function Home() {
   // get today's 3D exercises ready in the background, so each one opens instantly
   const todayIds = dayList(todayWorkout).map((e) => e.id).join(',');
   useEffect(() => {
-    prefetch3d(todayIds.split(',').map((id) => live3d[id]).filter((m): m is number => !!m));
+    prefetch3d(todayIds.split(',').map((id) => live3d[id]).filter((m): m is string => !!m));
   }, [todayIds]);
 
   const mealsCount = mealPlan.meals.filter((m) => mealsDone[m.id]).length;

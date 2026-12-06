@@ -31,7 +31,7 @@ export default function Train() {
   // the day you look at gets its 3D exercises ready, so they open instantly
   const dayIds = dayList(day).map((e) => e.id).join(',');
   useEffect(() => {
-    prefetch3d(dayIds.split(',').map((id) => live3d[id]).filter((m): m is number => !!m));
+    prefetch3d(dayIds.split(',').map((id) => live3d[id]).filter((m): m is string => !!m));
   }, [dayIds]);
   const isRest = !!day.rest;
 

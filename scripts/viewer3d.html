@@ -1,5 +1,5 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>html,body{height:100%;margin:0;background:#030a0d;overflow:hidden;font-family:-apple-system,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
-body.shaded{background:#9a9fa8}
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>html,body{height:100%;margin:0;background:#0d0e10;overflow:hidden;font-family:-apple-system,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+body.shaded{background:#dedede}
 #stage{position:absolute;inset:0}canvas{width:100%;height:100%;display:block;touch-action:none}
 .status{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 24px;color:#8d9499;font-size:13px}
 body.shaded .status{color:#23282c}
@@ -22,30 +22,32 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
 <script>(function(){var L=window.__BBH;document.getElementById('status').textContent=L.loading;document.getElementById('hintText').textContent=L.hint;var c=document.querySelectorAll('.chip');for(var i=0;i<c.length;i++)c[i].textContent=L.views[i];if(L.look==='shaded')document.body.classList.add('shaded');if(L.rtl)document.querySelector('.views').dir='rtl';if(L.hero)document.body.classList.add('hero');if(L.bg)document.body.style.background=L.bg;})();</script>
 <!--LIBS-->
 <script>
-// Same character, materials and camera as the "BBH Live 3D Exercises" viewer, with its two app looks:
-// "shaded" (lit, grey studio, orange equipment) for light mode, "clean" (ink outlines on dark) for dark mode.
+// Same character, materials and camera as the "BBH Live 3D Exercises" viewer (approved look, 1-6 Dec):
+// the new shaded character (own skin texture + muscle normal map, no drawn lines), neutral grey equipment,
+// orange only on what he holds. Light mode = soft light-grey room with a soft floor shadow; dark mode = near-black room
+// with lighter steel-grey machines. The app hands over the exercise file (glTF JSON) and the shared character separately.
 (function () {
   var B = window.__BBH, statusEl = document.getElementById('status'), canvas = document.getElementById('view'), stage = document.getElementById('stage');
-  if (!window.THREE || !THREE.GLTFLoader || !THREE.DRACOLoader) { statusEl.textContent = B.offline; return; }
-  var look = B.look === 'shaded' ? 'shaded' : 'clean';
-
-  var INK = new THREE.Color(0x030a0d).convertSRGBToLinear();
-  var PAPER = new THREE.Color(0xf1efe6).convertSRGBToLinear();
-  var EQUIP = new THREE.Color(0xf26a35).convertSRGBToLinear();   // orange equipment (owner kept orange, 30 Nov)
-  var STUDIO = new THREE.Color(0x9a9fa8);
+  if (!window.THREE || !THREE.GLTFLoader) { statusEl.textContent = B.offline; return; }
+  var dark = B.look !== 'shaded';
+  var ROOM = new THREE.Color(B.bg || (dark ? 0x0d0e10 : 0xdedede));
   var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
-  renderer.outputEncoding = THREE.sRGBEncoding;
-  renderer.setClearColor(B.bg ? new THREE.Color(B.bg) : (look === 'shaded' ? STUDIO : INK), 1);   // the welcome screen passes its own background
+  renderer.outputEncoding = THREE.sRGBEncoding; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  renderer.setClearColor(ROOM, 1);
 
   var scene = new THREE.Scene();
-  var VIEW_H = 2.12, CENTER = new THREE.Vector3(0, 0.9, 0), DIST = 6, currentAz = B.pose ? 180 : (B.hero ? 32 : 55);
+  var FIT = null, VIEW_H = 2.12, CENTER = new THREE.Vector3(0, 0.9, 0), DIST = 6, currentAz = B.pose ? 180 : (B.hero ? 32 : 55);
   var camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 50);
   var controls = new THREE.OrbitControls(camera, canvas);
   controls.target.copy(CENTER); controls.enablePan = false; controls.enableDamping = true; controls.dampingFactor = 0.08;
   controls.minPolarAngle = Math.PI * 0.30; controls.maxPolarAngle = Math.PI * 0.56;
-  controls.enableZoom = false; controls.rotateSpeed = 0.9; controls.enabled = !B.hero;   // no pinch zoom: the framing always shows the whole body and equipment
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x6b7078, 0.78));
-  var key = new THREE.DirectionalLight(0xffffff, 0.85); key.position.set(-2.5, 4, 3); camera.add(key); camera.add(key.target); key.target.position.set(0, 0, -6); scene.add(camera);
+  controls.enableZoom = false; controls.rotateSpeed = 0.9; controls.enabled = !B.hero;   // no pinch zoom: the framing always shows the whole body
+  var hemi = new THREE.HemisphereLight(0xffffff, 0x8d8d90, 0.72); scene.add(hemi);
+  var sun = new THREE.DirectionalLight(0xffffff, 0.95); sun.position.set(-1.5, 6, 3); sun.castShadow = !dark; sun.shadow.mapSize.set(1024, 1024); sun.shadow.radius = 9; sun.shadow.bias = -0.0005;
+  sun.shadow.camera.left = -3; sun.shadow.camera.right = 3; sun.shadow.camera.top = 3; sun.shadow.camera.bottom = -3; sun.shadow.camera.near = 0.5; sun.shadow.camera.far = 15; scene.add(sun);
+  var floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: 0.16 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; floor.visible = !dark; scene.add(floor);
+  var key = new THREE.DirectionalLight(0xffffff, 0.25); key.position.set(-2.5, 4, 3); camera.add(key); camera.add(key.target); key.target.position.set(0, 0, -6); scene.add(camera);
 
   function setAzimuth(deg, animate) {
     var a = deg * Math.PI / 180, polar = Math.PI * 0.47;
@@ -65,74 +67,73 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
     var w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 3));
     renderer.setSize(w, h, false);
-    var asp = w / h; camera.top = VIEW_H / 2; camera.bottom = -VIEW_H / 2; camera.left = -VIEW_H / 2 * asp; camera.right = VIEW_H / 2 * asp;
+    var asp = w / h; if (FIT) VIEW_H = Math.max(1.6, FIT.H, 2 * FIT.R * 1.08 / asp);
+    camera.top = VIEW_H / 2; camera.bottom = -VIEW_H / 2; camera.left = -VIEW_H / 2 * asp; camera.right = VIEW_H / 2 * asp;
     camera.updateProjectionMatrix();
   }
   setAzimuth(currentAz, false); resize(); window.addEventListener('resize', resize);
   if (window.ResizeObserver) new ResizeObserver(resize).observe(stage);
 
-  function addOutline(mesh, push) {     // the same shape pushed outwards, back faces only, in ink
-    var m = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide, skinning: !!mesh.isSkinnedMesh });
-    m.onBeforeCompile = function (sh) {
-      sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normalize(normal) * ' + push.toExponential(6) + ';');
-    };
-    var h = mesh.isSkinnedMesh ? new THREE.SkinnedMesh(mesh.geometry, m) : new THREE.Mesh(mesh.geometry, m);
-    h.position.copy(mesh.position); h.quaternion.copy(mesh.quaternion); h.scale.copy(mesh.scale);
-    if (mesh.isSkinnedMesh) h.bind(mesh.skeleton, mesh.bindMatrix);
-    h.frustumCulled = false; mesh.parent.add(h); return h;
-  }
-
   var mixer = null, playing = true, clock = new THREE.Clock(), current = null;
   function fitCamera(gltf) {
-    // frame the whole exercise: bones through the rep + any equipment, so tall stations and lying lifts all fit
-    var box = new THREE.Box3(), v = new THREE.Vector3(), bones = [];
+    // The CHARACTER sits in the middle of the frame (owner, 1 Dec); long equipment may run off the edge instead of pushing him aside.
+    var body = new THREE.Box3(), all = new THREE.Box3(), v = new THREE.Vector3(), bones = [];
     current.traverse(function (o) { if (o.isBone) bones.push(o); });
     var dur = (gltf.animations[0] && gltf.animations[0].duration) || 0;
     for (var k = 0; k <= 8; k++) {
       if (mixer) mixer.setTime(dur * k / 8); current.updateMatrixWorld(true);
-      bones.forEach(function (b) { b.getWorldPosition(v); if (b.name.indexOf('end') < 0 && b.name.indexOf('front') < 0) box.expandByPoint(v); });
+      bones.forEach(function (b) { b.getWorldPosition(v); if (b.name.indexOf('end') < 0 && b.name.indexOf('front') < 0) body.expandByPoint(v); });
     }
-    current.traverse(function (o) { if (o.isMesh && !o.isSkinnedMesh && o.geometry && o.material && o.material.side !== THREE.BackSide) { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); } });
+    all.copy(body);
+    current.traverse(function (o) { if (o.isMesh && !o.isSkinnedMesh && o.geometry && o.visible !== false) { o.geometry.computeBoundingBox(); all.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); } });
     if (mixer) mixer.setTime(0);
-    box.min.y -= 0.02; box.max.y += 0.16;               // head and feet beyond the joints
-    var c = new THREE.Vector3(); box.getCenter(c); var sz = new THREE.Vector3(); box.getSize(sz);
+    body.min.y -= 0.03; body.max.y += 0.17; body.expandByVector(new THREE.Vector3(0.12, 0, 0.12));   // flesh, head and feet beyond the joints
+    all.union(body);
+    var c = new THREE.Vector3(); body.getCenter(c);
+    function rad(b) { var r = 0; [b.min.x, b.max.x].forEach(function (x) { [b.min.z, b.max.z].forEach(function (z) { r = Math.max(r, Math.hypot(x - c.x, z - c.z)); }); }); return r; }
+    var rb = rad(body), ra = rad(all), R = Math.max(rb, Math.min(ra, rb * 1.35));
+    var ylo = Math.max(all.min.y, body.min.y - 0.25), yhi = Math.min(all.max.y, body.max.y + 0.35);
+    c.y = (Math.min(ylo, body.min.y) + Math.max(yhi, body.max.y)) / 2;
     CENTER.copy(c); controls.target.copy(c);
-    VIEW_H = Math.max(2.1, Math.max(sz.y, Math.max(sz.x, sz.z) * 0.9) * (B.hero ? 1.18 : 1.6));   // zoomed out: the whole body and equipment with room around it (owner, 30 Nov)
+    var zoom = B.hero ? 0.85 : 1.2;
+    FIT = { R: R * zoom, H: (Math.max(yhi, body.max.y) - Math.min(ylo, body.min.y)) * zoom };
     resize(); setAzimuth(currentAz, false);
   }
 
-  var draco = new THREE.DRACOLoader(); draco.setDecoderConfig({ type: 'wasm' });   // decoder files are inside this page (see _loadLibrary below the libraries)
-  var loader = new THREE.GLTFLoader(); loader.setDRACOLoader(draco);
-  loader.load(B.model, function (gltf) {
+  function onLoad(gltf) {
     var meshes = []; gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse(function (o) { if (o.isMesh) meshes.push(o); });
     if (!meshes.length) { statusEl.textContent = B.failed; return; }
-    var unit = 1;                       // mesh units per metre, taken from the 1.8 m body
-    meshes.forEach(function (o) { if (o.name === 'body' && o.isSkinnedMesh) { o.geometry.computeBoundingBox(); var z = new THREE.Vector3(); o.geometry.boundingBox.getSize(z); unit = Math.max(z.x, z.y, z.z) / 1.8; } });
     meshes.forEach(function (o) {
-      o.frustumCulled = false;
-      if (o.name.indexOf('strokes') === 0) { o.material = new THREE.MeshBasicMaterial({ color: INK, skinning: true }); o.visible = look === 'clean'; return; }
-      var map = o.material && o.material.map; if (map) map.encoding = THREE.sRGBEncoding;
-      var isBody = o.name === 'body';
-      o.material = new THREE.MeshStandardMaterial({ map: isBody ? (map || null) : null, color: isBody ? 0xffffff : (look === 'shaded' ? EQUIP : PAPER), roughness: look === 'shaded' ? 0.85 : 0.8, metalness: 0.0, skinning: !!o.isSkinnedMesh });
-      if (look === 'clean') {
-        var push;
-        if (o.isSkinnedMesh) { push = 0.0055 * unit; } else { var ws = new THREE.Vector3(); o.getWorldScale(ws); push = 0.0055 / (ws.x || 1); }
-        addOutline(o, push);
-      }
+      o.frustumCulled = false; o.castShadow = !dark;
+      if (o.name.indexOf('strokes') === 0) { o.visible = false; return; }
+      var sk = !!o.isSkinnedMesh, map = o.material && o.material.map, nmap = o.material && o.material.normalMap;
+      if (map) map.encoding = THREE.sRGBEncoding;
+      if (o.name === 'body') { o.material = new THREE.MeshStandardMaterial({ map: map || null, normalMap: nmap || null, color: 0xffffff, roughness: 0.62, metalness: 0.0, skinning: sk }); return; }
+      // Rule: ORANGE only on what he holds or touches (handle, bar grip); the machine frame stays neutral grey.
+      var nm = o.name.toLowerCase(), heavy = /stack|plate|_sel|_top|pin|foot|pad/.test(nm), wire = /wire|rope/.test(nm);
+      var touch = /_att|handle|grip|bar|dumbbell|kettle/.test(nm) && !/barbell_plate|rack|bench|seat|pad/.test(nm);
+      var col = touch ? 0xf26a35 : dark ? (heavy ? 0x3a3d43 : wire ? 0x9a9fa6 : 0x6c7179) : (heavy ? 0x111111 : wire ? 0x55585c : 0x34373b);
+      o.material = new THREE.MeshStandardMaterial({ color: new THREE.Color(col).convertSRGBToLinear(), roughness: heavy ? 0.6 : 0.5, metalness: heavy ? 0.05 : 0.15, skinning: sk });
     });
     current = gltf.scene; scene.add(current);
     if (B.pose) { startPose(gltf.scene); }
-    else if (gltf.animations && gltf.animations.length) { mixer = new THREE.AnimationMixer(gltf.scene); mixer.clipAction(gltf.animations[0]).play(); mixer.timeScale = B.hero ? 0.6 : 1; }   // welcome screen: a slow, calm rep
+    else if (gltf.animations && gltf.animations.length) { mixer = new THREE.AnimationMixer(gltf.scene); mixer.clipAction(gltf.animations[0]).play(); mixer.timeScale = B.hero ? 0.6 : 1; }
     fitCamera(gltf);
     statusEl.hidden = true; requestAnimationFrame(function () { document.body.classList.add('in'); });
-  }, undefined, function () { statusEl.textContent = B.failed; });
+  }
+  try {
+    var g = JSON.parse(B.model);
+    if (g.buffers[1] && g.buffers[1].uri && g.buffers[1].uri.indexOf('data:') !== 0) g.buffers[1].uri = B.char;   // the shared character
+    B.model = null; B.char = null;
+    new THREE.GLTFLoader().parse(JSON.stringify(g), '', onLoad, function () { statusEl.textContent = B.failed; });
+  } catch (e) { statusEl.textContent = B.failed; }
 
   // Welcome screen: the character holds a classic back double biceps and "breathes" the flex (no exercise file motion).
   var poseTick = null;
   function startPose(root) {
     var bones = {}, base = {}, P = window.__POSE || {};
-    root.traverse(function (o) { if (o.isBone) { bones[o.name] = o; base[o.name] = o.quaternion.clone(); } else if (o.isMesh && o.name !== 'body' && o.name.indexOf('strokes') !== 0) o.visible = false; });
+    root.traverse(function (o) { if (o.isBone) { bones[o.name] = o; base[o.name] = o.quaternion.clone(); } else if (o.isMesh && o.name !== 'body') o.visible = false; });
     var Y = new THREE.Vector3(0, 1, 0), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qp = new THREE.Quaternion(), v = new THREE.Vector3();
     function aim(name, x, y, z, twist) {            // point the bone along a world direction, then roll it about its own length
       var b = bones[name]; if (!b) return;
