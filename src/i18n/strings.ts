@@ -78,8 +78,8 @@ const en = {
   'me.lock': 'Lock with Face ID',
   'me.lockD': 'Ask for Face ID when the app opens',
   'me.lockNone': 'Set up Face ID or a passcode on this phone first.',
-  'lock.title': 'BuiltByHima is locked',
-  'lock.btn': 'Unlock',
+  'lock.title': 'Locked for your privacy',
+  'lock.btn': 'Unlock with Face ID',
   'lock.prompt': 'Unlock BuiltByHima',
 
   // 02 onboarding
@@ -495,8 +495,8 @@ const ar: Record<StringKey, string> = {
   'me.lock': 'القفل ببصمة الوجه',
   'me.lockD': 'طلب بصمة الوجه عند فتح التطبيق',
   'me.lockNone': 'فعّل بصمة الوجه أو رمز الدخول على هذا الهاتف أولاً.',
-  'lock.title': 'BuiltByHima مقفل',
-  'lock.btn': 'فتح القفل',
+  'lock.title': 'مقفل لحماية خصوصيتك',
+  'lock.btn': 'افتح بـ Face ID',
   'lock.prompt': 'افتح BuiltByHima',
 
   'ob.step': 'الخطوة {n} من {total} · دقيقة واحدة تقريباً',

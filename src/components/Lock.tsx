@@ -1,14 +1,13 @@
 import * as LocalAuthentication from 'expo-local-authentication';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Platform, View } from 'react-native';
+import { Animated, AppState, Easing, Platform, Pressable, View } from 'react-native';
+import Svg, { Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { useApp } from '../state/app';
 import { useData } from '../state/data';
 import { sc } from '../theme/scale';
-import { Icon } from './Icon';
 import { Logo } from './Logo';
 import { Txt } from './Txt';
-import { Btn } from './ui';
 
 // App lock. When it is switched on in the profile, the app asks for Face ID / fingerprint
 // (or the phone's passcode) when it opens, and again after a minute in the background.
@@ -76,14 +75,79 @@ export function Lock() {
   }, [on]);
 
   if (!on || !locked) return null;
+  return <LockView title={t('lock.title')} btn={t('lock.btn')} onUnlock={unlock} />;
+}
+
+/** Face ID glyph, drawn thin so it reads as Apple-like, not as a sticker. */
+function FaceGlyph({ size, color }: { size: number; color: string }) {
+  const s = { stroke: color, strokeWidth: 1.6, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };
   return (
-    <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 200, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center', gap: sc(18), padding: sc(28) }}>
-      <Logo kind="mark" height={34} />
-      <Icon name="lock" size={sc(26)} color={c.limeText} />
-      <Txt w={700} size={15} align="center">
-        {t('lock.title')}
-      </Txt>
-      <Btn title={t('lock.btn')} onPress={unlock} />
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path {...s} d="M3 8V6a3 3 0 0 1 3-3h2M16 3h2a3 3 0 0 1 3 3v2M21 16v2a3 3 0 0 1-3 3h-2M8 21H6a3 3 0 0 1-3-3v-2" />
+      <Path {...s} d="M9 9v1.2M15 9v1.2M12 9v3.6c0 .6-.4 1-1 1h-.4M9.2 16.2c1.6 1.2 4 1.2 5.6 0" />
+    </Svg>
+  );
+}
+
+export function LockView({ title, btn, onUnlock }: { title: string; btn: string; onUnlock: () => void }) {
+  const fade = useRef(new Animated.Value(0)).current;
+  const breathe = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(fade, { toValue: 1, duration: 520, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(breathe, { toValue: 1, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(breathe, { toValue: 0, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [fade, breathe]);
+  const glow = breathe.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] });
+  const rise = fade.interpolate({ inputRange: [0, 1], outputRange: [sc(10), 0] });
+  return (
+    <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 200, backgroundColor: '#07090A' }}>
+      <Animated.View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, opacity: glow }}>
+        <Svg width="100%" height="100%">
+          <Defs>
+            <RadialGradient id="g" cx="50%" cy="42%" rx="60%" ry="38%">
+              <Stop offset="0" stopColor="#FC931F" stopOpacity={0.16} />
+              <Stop offset="0.55" stopColor="#FC931F" stopOpacity={0.04} />
+              <Stop offset="1" stopColor="#07090A" stopOpacity={0} />
+            </RadialGradient>
+          </Defs>
+          <Rect x="0" y="0" width="100%" height="100%" fill="url(#g)" />
+        </Svg>
+      </Animated.View>
+      <Animated.View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', opacity: fade, transform: [{ translateY: rise }] }}>
+        <Logo kind="mark" height={56} onDark />
+        <Txt size={13} color="rgba(242,240,234,0.55)" style={{ marginTop: sc(18), letterSpacing: 0.4 }} align="center">
+          {title}
+        </Txt>
+      </Animated.View>
+      <Animated.View style={{ position: 'absolute', left: 0, right: 0, bottom: sc(72), alignItems: 'center', opacity: fade }}>
+        <Pressable
+          onPress={onUnlock}
+          accessibilityRole="button"
+          accessibilityLabel={btn}
+          style={({ pressed }) => ({
+            width: sc(68),
+            height: sc(68),
+            borderRadius: sc(34),
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: pressed ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.05)',
+            borderWidth: 1,
+            borderColor: 'rgba(255,255,255,0.14)',
+            transform: [{ scale: pressed ? 0.96 : 1 }],
+          })}
+        >
+          <FaceGlyph size={sc(30)} color="#F2F0EA" />
+        </Pressable>
+        <Txt size={12} color="rgba(242,240,234,0.6)" style={{ marginTop: sc(12), letterSpacing: 0.3 }}>
+          {btn}
+        </Txt>
+      </Animated.View>
     </View>
   );
 }
