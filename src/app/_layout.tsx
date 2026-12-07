@@ -17,6 +17,7 @@ import { CoachProvider } from '../state/coach';
 import { DataProvider, useData } from '../state/data';
 import { WatchSync } from '../components/WatchSync';
 import { Intro } from '../components/Intro';
+import { Reminders } from '../components/Reminders';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -62,6 +63,7 @@ function Root() {
       <Lock />
       <Toast />
       <WatchSync />
+      <Reminders />
       <Intro />
     </View>
   );

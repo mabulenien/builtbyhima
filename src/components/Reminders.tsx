@@ -1,0 +1,279 @@
+import * as Notifications from "expo-notifications";
+import { router } from "expo-router";
+import { useEffect } from "react";
+import { Platform } from "react-native";
+
+import { askNotifications } from "../data/supplements";
+import { useApp } from "../state/app";
+import { useData } from "../state/data";
+
+// Local reminders, made on the phone (no server needed): workout, meals, water, rest day and
+// the weekly check-in. They follow the plan (each day's workout name), the language and Ramadan mode,
+// and are made again every time something they depend on changes. Tapping one opens the right screen.
+
+const PREFIX = "rem:";
+
+const at = (d: Date, h: number, m: number) => {
+  const x = new Date(d);
+  x.setHours(h, m, 0, 0);
+  return x;
+};
+
+/** Meal times by how many meals there are (normal days / Ramadan). */
+function mealTimes(count: number, ramadan: boolean): [number, number][] {
+  if (ramadan) {
+    const r: Record<number, [number, number][]> = {
+      2: [
+        [17, 0],
+        [3, 30],
+      ],
+      3: [
+        [17, 0],
+        [21, 30],
+        [3, 30],
+      ],
+      4: [
+        [17, 0],
+        [21, 30],
+        [0, 30],
+        [3, 30],
+      ],
+    };
+    return r[Math.max(2, Math.min(4, count))];
+  }
+  const all: Record<number, [number, number][]> = {
+    1: [[13, 0]],
+    2: [
+      [10, 0],
+      [19, 0],
+    ],
+    3: [
+      [9, 0],
+      [14, 0],
+      [20, 0],
+    ],
+    4: [
+      [9, 0],
+      [13, 30],
+      [17, 30],
+      [21, 0],
+    ],
+    5: [
+      [8, 30],
+      [11, 30],
+      [14, 30],
+      [17, 30],
+      [21, 0],
+    ],
+    6: [
+      [8, 0],
+      [10, 30],
+      [13, 0],
+      [15, 30],
+      [18, 30],
+      [21, 30],
+    ],
+  };
+  return all[Math.max(1, Math.min(6, count))];
+}
+
+export function Reminders() {
+  const {
+    reminders,
+    lang,
+    ramadan,
+    checkinDay,
+    coached,
+    onboarded,
+    waterGoal,
+  } = useApp();
+  const { week, meals } = useData();
+  const ar = lang === "ar";
+
+  // open the screen a reminder points at
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const sub = Notifications.addNotificationResponseReceivedListener((r) => {
+      const url = r.notification.request.content.data?.url;
+      if (typeof url === "string")
+        setTimeout(() => router.push(url as never), 300);
+    });
+    return () => sub.remove();
+  }, []);
+
+  const dayKey = week.map((d) => `${d.id}:${d.rest ? 1 : 0}:${d.en}`).join("|");
+  const mealKey = meals.meals.map((m) => `${m.id}:${m.en}`).join("|");
+
+  useEffect(() => {
+    if (Platform.OS === "web" || !onboarded) return;
+    let cancelled = false;
+    (async () => {
+      const anyOn =
+        reminders.meals ||
+        reminders.workout ||
+        reminders.water ||
+        reminders.rest ||
+        (reminders.checkin ?? true);
+      const all = await Notifications.getAllScheduledNotificationsAsync().catch(
+        () => [],
+      );
+      await Promise.all(
+        all
+          .filter((x) => x.identifier.startsWith(PREFIX))
+          .map((x) =>
+            Notifications.cancelScheduledNotificationAsync(x.identifier).catch(
+              () => {},
+            ),
+          ),
+      );
+      if (!anyOn || cancelled) return;
+      if (!(await askNotifications()) || cancelled) return;
+
+      const now = new Date();
+      const jobs: {
+        id: string;
+        title: string;
+        body: string;
+        date: Date;
+        url: string;
+      }[] = [];
+      // the next 7 days, one by one, so each reminder can name that day's workout
+      for (let i = 0; i < 7; i++) {
+        const day = new Date(now);
+        day.setDate(now.getDate() + i);
+        const plan = week[i];
+        if (!plan) continue;
+        const name = ar ? plan.ar : plan.en;
+        if (reminders.workout && !plan.rest) {
+          const [h, m] = ramadan ? [16, 0] : [18, 0];
+          jobs.push({
+            id: `${PREFIX}workout:${i}`,
+            title: ar ? "وقت التمرين 💪" : "Time to train 💪",
+            body: ar
+              ? `اليوم: ${name}. تمرينك جاهز في التطبيق.`
+              : `Today: ${name}. Your workout is ready in the app.`,
+            date: at(day, h, m),
+            url: "/(tabs)/train",
+          });
+        }
+        if (reminders.rest && plan.rest) {
+          jobs.push({
+            id: `${PREFIX}rest:${i}`,
+            title: ar ? "يوم راحة 🌙" : "Rest day 🌙",
+            body: ar
+              ? "العضلات تكبر وقت الراحة. امشِ قليلاً، واشرب ماءك، وكمّل البروتين."
+              : "Muscles grow while you rest. Take a walk, drink your water, hit your protein.",
+            date: at(day, 10, 0),
+            url: "/(tabs)",
+          });
+        }
+        if (reminders.meals) {
+          const times = mealTimes(meals.meals.length, ramadan);
+          meals.meals.slice(0, times.length).forEach((meal, mi) => {
+            const [h, m] = times[mi];
+            const date = at(day, h, m);
+            if (ramadan && h < 12) date.setDate(date.getDate() + 1); // after midnight belongs to that night
+            const label = ramadan
+              ? mi === 0
+                ? ar
+                  ? "الإفطار"
+                  : "Iftar"
+                : mi === times.length - 1
+                  ? ar
+                    ? "السحور"
+                    : "Suhoor"
+                  : ar
+                    ? `الوجبة ${mi + 1}`
+                    : `Meal ${mi + 1}`
+              : ar
+                ? `الوجبة ${mi + 1}`
+                : `Meal ${mi + 1}`;
+            jobs.push({
+              id: `${PREFIX}meal:${i}:${mi}`,
+              title: ar ? `${label} 🍽️` : `${label} 🍽️`,
+              body: ar
+                ? `${meal.ar} · ${meal.kcal} سعرة`
+                : `${meal.en} · ${meal.kcal} kcal`,
+              date,
+              url: "/(tabs)/food",
+            });
+          });
+        }
+        if (reminders.water) {
+          const hours = ramadan ? [18, 20, 22, 0, 2] : [10, 12, 14, 16, 18, 20];
+          hours.forEach((h, wi) => {
+            const date = at(day, h, 0);
+            if (ramadan && h < 12) date.setDate(date.getDate() + 1);
+            jobs.push({
+              id: `${PREFIX}water:${i}:${wi}`,
+              title: ar ? "اشرب ماء 💧" : "Drink water 💧",
+              body: ar
+                ? `هدفك اليوم ${(waterGoal / 1000).toFixed(1)} لتر. كوب الآن.`
+                : `Your goal today is ${(waterGoal / 1000).toFixed(1)} L. Have a glass now.`,
+              date,
+              url: "/water",
+            });
+          });
+        }
+        // weekly check-in (0 = Saturday … 6 = Friday)
+        if (
+          (reminders.checkin ?? true) &&
+          coached &&
+          (day.getDay() + 1) % 7 === checkinDay
+        ) {
+          jobs.push({
+            id: `${PREFIX}checkin:${i}`,
+            title: ar ? "يوم المتابعة 📸" : "Check-in day 📸",
+            body: ar
+              ? "سجّل وزنك وصورك اليوم حتى يراجع هيما تقدّمك."
+              : "Log your weight and photos today so Hima can review your progress.",
+            date: at(day, 9, 0),
+            url: "/checkin",
+          });
+        }
+      }
+
+      // iOS keeps at most 64 scheduled reminders: the soonest first
+      const soon = jobs
+        .filter((j) => j.date.getTime() > Date.now() + 60_000)
+        .sort((a, b) => a.date.getTime() - b.date.getTime())
+        .slice(0, 56);
+      for (const j of soon) {
+        if (cancelled) return;
+        await Notifications.scheduleNotificationAsync({
+          identifier: j.id,
+          content: {
+            title: j.title,
+            body: j.body,
+            data: { url: j.url },
+            sound: true,
+          },
+          trigger: {
+            type: Notifications.SchedulableTriggerInputTypes.DATE,
+            date: j.date,
+          },
+        }).catch(() => {});
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    reminders.meals,
+    reminders.workout,
+    reminders.water,
+    reminders.rest,
+    reminders.checkin,
+    lang,
+    ramadan,
+    checkinDay,
+    coached,
+    onboarded,
+    waterGoal,
+    dayKey,
+    mealKey,
+  ]);
+
+  return null;
+}

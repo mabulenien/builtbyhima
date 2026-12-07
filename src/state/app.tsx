@@ -31,7 +31,7 @@ type Persisted = {
   goalWeight: number;
   themePref: ThemePref;
   lang: Lang;
-  reminders: { meals: boolean; workout: boolean; water: boolean; rest: boolean };
+  reminders: { meals: boolean; workout: boolean; water: boolean; rest: boolean; checkin?: boolean };
   mealsDone: Record<string, boolean>;
   /** today's water entries, newest last */
   waterLog: WaterEntry[];
@@ -101,7 +101,7 @@ const defaults: Persisted = {
   goalWeight: 78,
   themePref: 'auto',
   lang: deviceLang(),
-  reminders: { meals: true, workout: true, water: true, rest: false },
+  reminders: { meals: true, workout: true, water: true, rest: false, checkin: true },
   mealsDone: {},
   waterLog: [],
   day: '',

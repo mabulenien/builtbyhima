@@ -52,7 +52,7 @@ export default function Profile() {
 
   const reminder = (key: keyof typeof reminders, icon: IconName, title: string, sub?: string) => (
     <ItemRow icon={icon} title={title} sub={sub}>
-      <Toggle on={reminders[key]} onChange={(v) => set({ reminders: { ...reminders, [key]: v } })} />
+      <Toggle on={reminders[key] ?? true} onChange={(v) => set({ reminders: { ...reminders, [key]: v } })} />
     </ItemRow>
   );
   const chev = (
@@ -150,6 +150,8 @@ export default function Profile() {
           {reminder('water', 'drop', t('me.rWater'), t('me.rWaterD'))}
           <Divider />
           {reminder('rest', 'sleep', t('me.rRest'))}
+          <Divider />
+          {reminder('checkin', 'scale', t('me.rCheckin'), t('me.rCheckinD'))}
         </Card>
       </Rise>
 
