@@ -95,7 +95,7 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
     var ylo = Math.max(all.min.y, body.min.y - 0.25), yhi = Math.min(all.max.y, body.max.y + 0.35);
     c.y = (Math.min(ylo, body.min.y) + Math.max(yhi, body.max.y)) / 2;
     CENTER.copy(c); controls.target.copy(c);
-    var zoom = B.hero ? 0.85 : 1.2;
+    var zoom = B.hero ? 0.85 : 1.45;   // owner 2026-12-07: zoomed out for a better view
     FIT = { R: R * zoom, H: (Math.max(yhi, body.max.y) - Math.min(ylo, body.min.y)) * zoom };
     resize(); setAzimuth(currentAz, false);
   }

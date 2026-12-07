@@ -63,6 +63,12 @@ type Persisted = {
   coachMode: boolean;
   /** the dashboard shows sample clients */
   coachDemo: boolean;
+  /** today's meal swaps: meal id -> index of the alternative picked (resets every day) */
+  mealSwap: Record<string, number>;
+  /** weekly grocery list: ticked items and the person's own items */
+  grocery: { week: string; done: Record<string, boolean>; mine: { id: string; name: string }[] };
+  /** photos of meals taken today ("Snap a meal"), local files */
+  snaps: { id: string; uri: string; at: string }[];
 };
 
 export type CardioMachine = 'treadmill' | 'stair' | 'elliptical' | 'bike';
@@ -113,6 +119,9 @@ const defaults: Persisted = {
   isCoach: false,
   coachMode: true,
   coachDemo: false,
+  mealSwap: {},
+  grocery: { week: '', done: {}, mine: [] },
+  snaps: [],
 };
 
 const KEY = 'bbh:v1';
@@ -154,7 +163,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (raw) {
           const saved = { ...defaults, ...JSON.parse(raw) } as Persisted;
           // a new day starts with nothing ticked
-          if (saved.day !== todayKey()) Object.assign(saved, { day: todayKey(), mealsDone: {}, waterLog: [], workoutDone: false, cardioDone: false, cardioMin: undefined });
+          if (saved.day !== todayKey()) Object.assign(saved, { day: todayKey(), mealsDone: {}, mealSwap: {}, snaps: [], waterLog: [], workoutDone: false, cardioDone: false, cardioMin: undefined });
           setState(saved);
         } else setState((s) => ({ ...s, day: todayKey() }));
       })
@@ -171,7 +180,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const sub = AppState.addEventListener('change', (st) => {
       if (st !== 'active') return;
       setState((s) =>
-        s.day === todayKey() ? s : { ...s, day: todayKey(), mealsDone: {}, waterLog: [], workoutDone: false, cardioDone: false, cardioMin: undefined },
+        s.day === todayKey() ? s : { ...s, day: todayKey(), mealsDone: {}, mealSwap: {}, snaps: [], waterLog: [], workoutDone: false, cardioDone: false, cardioMin: undefined },
       );
     });
     return () => sub.remove();
