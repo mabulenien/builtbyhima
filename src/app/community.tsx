@@ -448,12 +448,16 @@ function PostCard({ p, cm }: { p: Post; cm: CM }) {
 function Initials({ name, size, ring }: { name: string; size: number; ring?: string }) {
   const s = sc(size);
   const col = hue(name);
-  const letters = name
-    .split(/\s+/)
-    .map((w) => w[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
+  // Arabic letters join together, so Arabic names show one letter
+  const arabic = /[\u0600-\u06FF]/.test(name);
+  const letters = arabic
+    ? name.trim()[0]
+    : name
+        .split(/\s+/)
+        .map((w) => w[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase();
   return (
     <View style={{ width: s, height: s, borderRadius: s / 2, backgroundColor: `${col}2E`, borderWidth: ring ? 2.5 : 0, borderColor: ring, alignItems: 'center', justifyContent: 'center' }}>
       <Txt w={800} size={size * 0.36} color={col}>
