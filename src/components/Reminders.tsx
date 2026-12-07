@@ -195,7 +195,7 @@ export function Reminders() {
               id: `${PREFIX}meal:${i}:${mi}`,
               title: ar ? `${label} · ${dish.ar} 🍽️` : `${label} · ${dish.en} 🍽️`,
               body: ar
-                ? `${dish.kcal} سعرة · ${dish.protein} جم بروتين. علّم عليها بعد ما تخلص.`
+                ? `${dish.kcal} سعرة · ${dish.protein} جم بروتين. ضع علامة عليها بعد الانتهاء.`
                 : `${dish.kcal} kcal · ${dish.protein} g protein. Tick it off when you're done.`,
               date,
               url: "/(tabs)/food",
@@ -244,7 +244,7 @@ export function Reminders() {
             id: `${PREFIX}checkin:${i}`,
             title: ar ? "يوم المتابعة 📸" : "Check-in day 📸",
             body: ar
-              ? "اوزن نفسك قبل الفطار، ثم 3 صور. هيما يراجع تقدّمك اليوم."
+              ? "سجّل وزنك قبل الإفطار، ثم التقط 3 صور. هيما يراجع تقدّمك اليوم."
               : "Weigh in before breakfast, then 3 photos. Hima reviews your progress today.",
             date: at(day, 9, 0),
             url: "/checkin",
