@@ -31,7 +31,7 @@ type Persisted = {
   goalWeight: number;
   themePref: ThemePref;
   lang: Lang;
-  reminders: { meals: boolean; workout: boolean; water: boolean; rest: boolean; checkin?: boolean };
+  reminders: { meals: boolean; workout: boolean; water: boolean; rest: boolean; checkin?: boolean; motivation?: boolean };
   mealsDone: Record<string, boolean>;
   /** today's water entries, newest last */
   waterLog: WaterEntry[];
@@ -69,6 +69,8 @@ type Persisted = {
   grocery: { week: string; done: Record<string, boolean>; mine: { id: string; name: string }[] };
   /** photos of meals taken today ("Snap a meal"), local files */
   snaps: { id: string; uri: string; at: string }[];
+  /** daily "A word from Hima": planned message per date and every message already used (never repeated) */
+  motiv: { plan: Record<string, string>; used: string[] };
 };
 
 export type CardioMachine = 'treadmill' | 'stair' | 'elliptical' | 'bike';
@@ -122,6 +124,7 @@ const defaults: Persisted = {
   mealSwap: {},
   grocery: { week: '', done: {}, mine: [] },
   snaps: [],
+  motiv: { plan: {}, used: [] },
 };
 
 const KEY = 'bbh:v1';

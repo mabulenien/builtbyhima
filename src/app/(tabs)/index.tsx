@@ -11,6 +11,7 @@ import { Screen } from '../../components/Screen';
 import { Label, Txt } from '../../components/Txt';
 import { Avatar, Bar, Btn, Card, IconBtn, Press, Rise, Ring, Row } from '../../components/ui';
 import { longDate } from '../../data/date';
+import { messageText, motivKey } from '../../data/motivationPick';
 import { quotes, selfTips } from '../../data/sample';
 import { dayList, dayMuscles } from '../../data/plan';
 import { prefetch3d } from '../../data/model3d';
@@ -22,7 +23,7 @@ import { sc } from '../../theme/scale';
 
 // 03 · Home dashboard (12 · the same screen in Arabic)
 export default function Home() {
-  const { c, t, n, lang, sex, name, mealsDone, waterMl, waterGoal, workoutDone, showToast, checkinDay, lastCheckin, coached, goalWeight, isCoach, set } = useApp();
+  const { c, t, n, lang, sex, name, mealsDone, waterMl, waterGoal, workoutDone, showToast, checkinDay, lastCheckin, coached, goalWeight, isCoach, set, motiv } = useApp();
   const k = useK();
   const dir = useDir();
   const { meals: mealPlan, todayWorkout, weights, streak } = useData();
@@ -40,7 +41,10 @@ export default function Home() {
   const today = (Number(workoutDone) + mealsCount / mealsTotal + Math.min(1, waterL / goalL)) / 3;
   // coached clients hear from Hima; people on their own get a neutral tip
   const pool = coached ? quotes : selfTips;
-  const quote = pool[(new Date().getDate() + new Date().getMonth()) % pool.length];
+  // today's "A word from Hima" (the same one the morning notification brings), never repeated
+  const quote =
+    messageText(motiv?.plan[motivKey(lang, new Date())], lang) ??
+    pool[(new Date().getDate() + new Date().getMonth()) % pool.length][lang];
   const current = weights[weights.length - 1];
   const lost = weights[0] - current;
   const toGo = Math.max(0, current - goalWeight);
@@ -132,7 +136,7 @@ export default function Home() {
         <Card highlight>
           <Label lime>{t(coached ? 'home.himaSays' : 'home.focus')}</Label>
           <Txt w={700} size={13} style={{ marginTop: sc(4), lineHeight: sc(18) }}>
-            “{quote[lang]}”
+            “{quote}”
           </Txt>
         </Card>
       </Rise>

@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { useEffect } from "react";
 import { Platform } from "react-native";
 
+import { messageText, motivKey, planMotivation } from "../data/motivationPick";
 import { askNotifications } from "../data/supplements";
 import { useApp } from "../state/app";
 import { useData } from "../state/data";
@@ -86,9 +87,32 @@ export function Reminders() {
     coached,
     onboarded,
     waterGoal,
+    motiv,
+    set,
   } = useApp();
-  const { week, meals } = useData();
+  const { week, meals, streak, workoutsDone } = useData();
   const ar = lang === "ar";
+  const missed = streak === 0 && workoutsDone > 0;
+
+  // plan the daily "A word from Hima" for the next 7 days (also on the web, for the Home card)
+  useEffect(() => {
+    if (!onboarded) return;
+    const now = new Date();
+    const days = week.slice(0, 7).map((plan, i) => {
+      const date = new Date(now);
+      date.setDate(now.getDate() + i);
+      return {
+        date,
+        rest: !!plan.rest,
+        checkin: (date.getDay() + 1) % 7 === checkinDay,
+        missed: i === 0 && missed,
+      };
+    });
+    const next = planMotivation(motiv ?? { plan: {}, used: [] }, days, lang, ramadan, coached);
+    if (next) set({ motiv: next });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onboarded, lang, ramadan, coached, checkinDay, missed, week.length, new Date().toDateString()]);
+  const motivSig = Object.keys(motiv?.plan ?? {}).length + ":" + (motiv?.used.length ?? 0);
 
   // open the screen a reminder points at
   useEffect(() => {
@@ -113,7 +137,8 @@ export function Reminders() {
         reminders.workout ||
         reminders.water ||
         reminders.rest ||
-        (reminders.checkin ?? true);
+        (reminders.checkin ?? true) ||
+        (reminders.motivation ?? true);
       const all = await Notifications.getAllScheduledNotificationsAsync().catch(
         () => [],
       );
@@ -144,6 +169,22 @@ export function Reminders() {
         const plan = week[i];
         if (!plan) continue;
         const name = ar ? plan.ar : plan.en;
+        const word = messageText(motiv?.plan[motivKey(lang, day)], lang);
+        if ((reminders.motivation ?? true) && word) {
+          jobs.push({
+            id: `${PREFIX}motiv:${i}`,
+            title: coached
+              ? ar
+                ? "كلمة من هيما 🧡"
+                : "A word from Hima 🧡"
+              : ar
+                ? "كلمة اليوم 🧡"
+                : "Today's word 🧡",
+            body: word,
+            date: at(day, ramadan ? 14 : 8, 0),
+            url: "/(tabs)",
+          });
+        }
         if (reminders.workout && !plan.rest) {
           const [h, m] = ramadan ? [16, 0] : [18, 0];
           const first = plan.exercises[0];
@@ -284,6 +325,8 @@ export function Reminders() {
     reminders.water,
     reminders.rest,
     reminders.checkin,
+    reminders.motivation,
+    motivSig,
     lang,
     ramadan,
     checkinDay,

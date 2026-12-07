@@ -152,6 +152,8 @@ export default function Profile() {
           {reminder('rest', 'sleep', t('me.rRest'))}
           <Divider />
           {reminder('checkin', 'scale', t('me.rCheckin'), t('me.rCheckinD'))}
+          <Divider />
+          {reminder('motivation', 'spark', t('me.rMotiv'), t('me.rMotivD'))}
         </Card>
       </Rise>
 
