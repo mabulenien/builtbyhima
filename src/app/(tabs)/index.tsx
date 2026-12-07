@@ -241,7 +241,7 @@ export default function Home() {
               {lang === 'ar' ? 'فيتاميناتك في وقتها' : 'Vitamins on time'}
             </Txt>
           </Card>
-          <Card pad={12} style={{ flex: 1 }} onPress={() => router.push('/community' as never)}>
+          <Card pad={12} style={{ flex: 1 }} onPress={() => router.navigate('/(tabs)/progress?view=community' as never)}>
             <Row between>
               <Icon name="trophy" size={sc(18)} color={c.limeText} />
               <View style={{ transform: dir.mirror }}>

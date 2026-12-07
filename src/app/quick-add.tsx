@@ -27,6 +27,8 @@ export default function QuickAdd() {
     { icon: 'train', label: t('qa.workout'), onPress: () => go(todayWorkout.exercises[0] ? `/exercise/${todayWorkout.exercises[0].id}?day=${todayWorkout.id}` : '/(tabs)/train') },
     { icon: 'food', label: t('qa.meal'), onPress: () => go('/(tabs)/food') },
     { icon: 'drop', label: t('qa.water'), onPress: () => go('/water') },
+    { icon: 'pill', label: t('qa.supps'), onPress: () => go('/supplements') },
+    { icon: 'cam', label: t('qa.story'), onPress: () => go('/story') },
     { icon: 'scale', label: t('qa.weight'), onPress: () => go('/checkin') },
     { icon: coached ? 'coach' : 'chart', label: t(coached ? 'qa.msg' : 'qa.plans'), onPress: () => go('/(tabs)/coach') },
   ];

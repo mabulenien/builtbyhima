@@ -1,95 +1,153 @@
-import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { Image, TextInput, View } from 'react-native';
+import { router } from "expo-router";
+import React, { useEffect, useState } from "react";
+import { Image, TextInput, View } from "react-native";
 
-import { Icon, IconName } from '../components/Icon';
-import { Mannequin } from '../components/Mannequin';
-import { Screen } from '../components/Screen';
-import { Label, Txt } from '../components/Txt';
-import { Btn, Card, IconBtn, Pill, Press, Rise, Row, success, Toggle } from '../components/ui';
-import { Metric, Post, RankRow, ReportReason, useCommunity } from '../data/community';
-import { goBack } from '../data/nav';
-import { useL } from '../i18n/local';
-import { useApp, useDir } from '../state/app';
-import { useData } from '../state/data';
-import { sc } from '../theme/scale';
+import { Icon, IconName } from "../components/Icon";
+import { Mannequin } from "../components/Mannequin";
+import { Screen } from "../components/Screen";
+import { Label, Txt } from "../components/Txt";
+import {
+  Btn,
+  Card,
+  IconBtn,
+  Pill,
+  Press,
+  Rise,
+  Row,
+  success,
+  Toggle,
+} from "../components/ui";
+import {
+  Metric,
+  Post,
+  RankRow,
+  ReportReason,
+  useCommunity,
+} from "../data/community";
+import { goBack } from "../data/nav";
+import { useL } from "../i18n/local";
+import { useApp, useDir } from "../state/app";
+import { useData } from "../state/data";
+import { sc } from "../theme/scale";
 
 const W = {
-  title: ['Community', 'المجتمع'],
-  sub: ['Train together. Compete with yourself and others.', 'تدرّب مع الآخرين. نافس نفسك ونافسهم.'],
-  board: ['Leaderboard', 'الترتيب'],
-  wall: ['Wall', 'الحائط'],
-  workouts: ['Workouts', 'التمارين'],
-  progress: ['Progress', 'التقدّم'],
-  steps: ['Steps', 'الخطوات'],
-  calories: ['Calories', 'السعرات'],
-  thisWeek: ['Last 7 days', 'آخر 7 أيام'],
-  unitWorkouts: ['days', 'أيام'],
-  unitProgress: ['% to goal', '% من الهدف'],
-  unitSteps: ['steps / day', 'خطوة / يوم'],
-  unitCalories: ['kcal / day', 'سعرة / يوم'],
-  you: ['You', 'أنت'],
-  empty: ['Nobody here yet this week. Be the first.', 'لا أحد هنا هذا الأسبوع بعد. كن الأول.'],
-  healthOff: ['Share your Apple Watch / phone steps in Settings above to appear here.', 'شارك خطوات ساعتك أو هاتفك من الإعدادات بالأعلى لتظهر هنا.'],
-  sample: ['Sample', 'مثال'],
-  joinTitle: ['Train together', 'تدرّب مع الآخرين'],
-  j1: ['Weekly leaderboards: workouts, progress, steps and calories', 'ترتيب أسبوعي: التمارين والتقدّم والخطوات والسعرات'],
-  j2: ['A wall of real before / after results', 'حائط لنتائج حقيقية قبل وبعد'],
-  j3: ['You choose what others see. Photos only when you post them.', 'أنت تختار ما يراه الآخرون. الصور فقط عندما تنشرها.'],
-  name: ['Name shown to others', 'الاسم الظاهر للآخرين'],
-  nameHint: ['e.g. Omar K.', 'مثال: عمر ك.'],
-  shareProgress: ['Show my progress to goal (%)', 'أظهر نسبة تقدّمي نحو الهدف'],
-  shareHealth: ['Show my steps and calories', 'أظهر خطواتي وسعراتي'],
-  shareHealthD: ['From Apple Watch, Apple Health or Health Connect', 'من Apple Watch أو Apple Health أو Health Connect'],
-  rules: ['Community rules: be respectful, no nudity, no hate or spam, only your own photos. Reported posts are hidden and reviewed within 24 hours, and accounts that break the rules are removed.', 'قواعد المجتمع: الاحترام، لا عُري، لا كراهية أو رسائل مزعجة، وصورك فقط. تُخفى المنشورات المُبلَّغ عنها وتُراجع خلال 24 ساعة، ويُحذف الحساب المخالف.'],
-  join: ['Agree and join', 'أوافق وأنضم'],
-  signIn: ['Sign in to join the community.', 'سجّل الدخول للانضمام إلى المجتمع.'],
-  shortName: ['Use 2 to 24 letters for your name.', 'استخدم من 2 إلى 24 حرفاً للاسم.'],
-  failed: ['Something went wrong. Try again.', 'حدث خطأ. حاول مجدداً.'],
-  settings: ['Privacy', 'الخصوصية'],
-  leave: ['Leave the community', 'غادر المجتمع'],
-  save: ['Save', 'حفظ'],
-  shareBA: ['Post my before / after', 'انشر صوري قبل وبعد'],
-  shareBAD: ['Your first and latest check-in photos, side by side', 'صور أول وآخر متابعة جنباً إلى جنب'],
-  caption: ['Say something (optional)', 'اكتب شيئاً (اختياري)'],
-  post: ['Post', 'انشر'],
-  cancel: ['Cancel', 'إلغاء'],
-  posted: ['Posted', 'نُشر'],
-  needPhotos: ['You need photos in 2 check-ins first. Your milestone was posted instead.', 'تحتاج صوراً في متابعتين أولاً. نُشر إنجازك بدلاً من ذلك.'],
-  words: ['Please keep it clean.', 'رجاءً التزم بلغة لائقة.'],
-  day: ['Day {x}', 'اليوم {x}'],
-  before: ['Before', 'قبل'],
-  after: ['Now', 'الآن'],
-  respect: ['Respect', 'احترام'],
-  report: ['Report', 'إبلاغ'],
-  block: ['Block', 'حظر'],
-  delete: ['Delete', 'حذف'],
-  why: ['Why are you reporting this?', 'لماذا تبلّغ عن هذا؟'],
-  spam: ['Spam', 'مزعج'],
-  nudity: ['Nudity', 'عُري'],
-  abuse: ['Abuse', 'إساءة'],
-  fake: ['Fake result', 'نتيجة مزيفة'],
-  other: ['Other', 'أخرى'],
-  reported: ['Thanks. The post is hidden for you and will be reviewed.', 'شكراً. أُخفي المنشور عنك وستتم مراجعته.'],
-  blocked: ['Blocked. You will not see this person again.', 'تم الحظر. لن ترى هذا الشخص مجدداً.'],
-  ago: ['{x} ago', 'منذ {x}'],
-  h: ['{x}h', '{x} س'],
-  dd: ['{x}d', '{x} ي'],
-  m: ['{x}m', '{x} د'],
-  kgDown: ['{x} kg', '{x} كغ'],
-  muscle: ['+{x} kg muscle', '+{x} كغ عضل'],
+  title: ["Community", "المجتمع"],
+  sub: [
+    "Train together. Compete with yourself and others.",
+    "تدرّب مع الآخرين. نافس نفسك ونافسهم.",
+  ],
+  board: ["Leaderboard", "الترتيب"],
+  wall: ["Wall", "الحائط"],
+  workouts: ["Workouts", "التمارين"],
+  progress: ["Progress", "التقدّم"],
+  steps: ["Steps", "الخطوات"],
+  calories: ["Calories", "السعرات"],
+  thisWeek: ["Last 7 days", "آخر 7 أيام"],
+  unitWorkouts: ["days", "أيام"],
+  unitProgress: ["% to goal", "% من الهدف"],
+  unitSteps: ["steps / day", "خطوة / يوم"],
+  unitCalories: ["kcal / day", "سعرة / يوم"],
+  you: ["You", "أنت"],
+  empty: [
+    "Nobody here yet this week. Be the first.",
+    "لا أحد هنا هذا الأسبوع بعد. كن الأول.",
+  ],
+  healthOff: [
+    "Share your Apple Watch / phone steps in Settings above to appear here.",
+    "شارك خطوات ساعتك أو هاتفك من الإعدادات بالأعلى لتظهر هنا.",
+  ],
+  sample: ["Sample", "مثال"],
+  joinTitle: ["Train together", "تدرّب مع الآخرين"],
+  j1: [
+    "Weekly leaderboards: workouts, progress, steps and calories",
+    "ترتيب أسبوعي: التمارين والتقدّم والخطوات والسعرات",
+  ],
+  j2: ["A wall of real before / after results", "حائط لنتائج حقيقية قبل وبعد"],
+  j3: [
+    "You choose what others see. Photos only when you post them.",
+    "أنت تختار ما يراه الآخرون. الصور فقط عندما تنشرها.",
+  ],
+  name: ["Name shown to others", "الاسم الظاهر للآخرين"],
+  nameHint: ["e.g. Omar K.", "مثال: عمر ك."],
+  shareProgress: ["Show my progress to goal (%)", "أظهر نسبة تقدّمي نحو الهدف"],
+  shareHealth: ["Show my steps and calories", "أظهر خطواتي وسعراتي"],
+  shareHealthD: [
+    "From Apple Watch, Apple Health or Health Connect",
+    "من Apple Watch أو Apple Health أو Health Connect",
+  ],
+  rules: [
+    "Community rules: be respectful, no nudity, no hate or spam, only your own photos. Reported posts are hidden and reviewed within 24 hours, and accounts that break the rules are removed.",
+    "قواعد المجتمع: الاحترام، لا عُري، لا كراهية أو رسائل مزعجة، وصورك فقط. تُخفى المنشورات المُبلَّغ عنها وتُراجع خلال 24 ساعة، ويُحذف الحساب المخالف.",
+  ],
+  join: ["Agree and join", "أوافق وأنضم"],
+  signIn: [
+    "Sign in to join the community.",
+    "سجّل الدخول للانضمام إلى المجتمع.",
+  ],
+  shortName: [
+    "Use 2 to 24 letters for your name.",
+    "استخدم من 2 إلى 24 حرفاً للاسم.",
+  ],
+  failed: ["Something went wrong. Try again.", "حدث خطأ. حاول مجدداً."],
+  settings: ["Privacy", "الخصوصية"],
+  leave: ["Leave the community", "غادر المجتمع"],
+  save: ["Save", "حفظ"],
+  shareBA: ["Post my before / after", "انشر صوري قبل وبعد"],
+  shareBAD: [
+    "Your first and latest check-in photos, side by side",
+    "صور أول وآخر متابعة جنباً إلى جنب",
+  ],
+  caption: ["Say something (optional)", "اكتب شيئاً (اختياري)"],
+  post: ["Post", "انشر"],
+  cancel: ["Cancel", "إلغاء"],
+  posted: ["Posted", "نُشر"],
+  needPhotos: [
+    "You need photos in 2 check-ins first. Your milestone was posted instead.",
+    "تحتاج صوراً في متابعتين أولاً. نُشر إنجازك بدلاً من ذلك.",
+  ],
+  words: ["Please keep it clean.", "رجاءً التزم بلغة لائقة."],
+  day: ["Day {x}", "اليوم {x}"],
+  before: ["Before", "قبل"],
+  after: ["Now", "الآن"],
+  respect: ["Respect", "احترام"],
+  report: ["Report", "إبلاغ"],
+  block: ["Block", "حظر"],
+  delete: ["Delete", "حذف"],
+  why: ["Why are you reporting this?", "لماذا تبلّغ عن هذا؟"],
+  spam: ["Spam", "مزعج"],
+  nudity: ["Nudity", "عُري"],
+  abuse: ["Abuse", "إساءة"],
+  fake: ["Fake result", "نتيجة مزيفة"],
+  other: ["Other", "أخرى"],
+  reported: [
+    "Thanks. The post is hidden for you and will be reviewed.",
+    "شكراً. أُخفي المنشور عنك وستتم مراجعته.",
+  ],
+  blocked: [
+    "Blocked. You will not see this person again.",
+    "تم الحظر. لن ترى هذا الشخص مجدداً.",
+  ],
+  ago: ["{x} ago", "منذ {x}"],
+  h: ["{x}h", "{x} س"],
+  dd: ["{x}d", "{x} ي"],
+  m: ["{x}m", "{x} د"],
+  kgDown: ["{x} kg", "{x} كغ"],
+  muscle: ["+{x} kg muscle", "+{x} كغ عضل"],
 } as const;
 
 type Key = keyof typeof W;
 const METRICS: { id: Metric; icon: IconName; label: Key; unit: Key }[] = [
-  { id: 'workouts', icon: 'train', label: 'workouts', unit: 'unitWorkouts' },
-  { id: 'progress', icon: 'chart', label: 'progress', unit: 'unitProgress' },
-  { id: 'steps', icon: 'steps', label: 'steps', unit: 'unitSteps' },
-  { id: 'calories', icon: 'fire', label: 'calories', unit: 'unitCalories' },
+  { id: "workouts", icon: "train", label: "workouts", unit: "unitWorkouts" },
+  { id: "progress", icon: "chart", label: "progress", unit: "unitProgress" },
+  { id: "steps", icon: "steps", label: "steps", unit: "unitSteps" },
+  { id: "calories", icon: "fire", label: "calories", unit: "unitCalories" },
 ];
 
-const MEDAL = ['#F5C542', '#C9CED6', '#D08B4E'];
-const hue = (s: string) => ['#D4FF3F', '#5AB8FF', '#FF7A3D', '#B79CFF', '#4FD1C5', '#F5C542', '#FF5A8A'][[...s].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 7];
+const MEDAL = ["#F5C542", "#C9CED6", "#D08B4E"];
+const hue = (s: string) =>
+  ["#D4FF3F", "#5AB8FF", "#FF7A3D", "#B79CFF", "#4FD1C5", "#F5C542", "#FF5A8A"][
+    [...s].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 7
+  ];
 
 export default function Community() {
   const { c, lang } = useApp();
@@ -97,10 +155,13 @@ export default function Community() {
   const L = useL(W);
   const { session } = useData();
   const cm = useCommunity(session?.user.id ?? null, lang);
-  const [tab, setTab] = useState<'board' | 'wall'>('board');
+  const [tab, setTab] = useState<"board" | "wall">("board");
   const [settings, setSettings] = useState(false);
 
-  if (cm.member === null || settings) return <Join cm={cm} editing={settings} onDone={() => setSettings(false)} />;
+  if (cm.member === null || settings)
+    return (
+      <Join cm={cm} editing={settings} onDone={() => setSettings(false)} />
+    );
 
   return (
     <Screen>
@@ -109,20 +170,42 @@ export default function Community() {
           <IconBtn name="back" mirror onPress={goBack} />
           <View style={{ flex: 1 }}>
             <Txt v="display" size={26}>
-              {L('title')}
+              {L("title")}
             </Txt>
             <Txt size={11} muted>
-              {L('sub')}
+              {L("sub")}
             </Txt>
           </View>
-          {cm.demo ? <Pill>{L('sample')}</Pill> : <IconBtn name="lock" onPress={() => setSettings(true)} label={L('settings')} />}
+          {cm.demo ? (
+            <Pill>{L("sample")}</Pill>
+          ) : (
+            <IconBtn
+              name="lock"
+              onPress={() => setSettings(true)}
+              label={L("settings")}
+            />
+          )}
         </Row>
       </Rise>
       <Rise i={1}>
-        <View style={{ flexDirection: d.row, padding: 3, borderRadius: 999, backgroundColor: c.panel2 }}>
-          {(['board', 'wall'] as const).map((k) => (
+        <View
+          style={{
+            flexDirection: d.row,
+            padding: 3,
+            borderRadius: 999,
+            backgroundColor: c.panel2,
+          }}
+        >
+          {(["board", "wall"] as const).map((k) => (
             <Press key={k} style={{ flex: 1 }} onPress={() => setTab(k)}>
-              <View style={{ paddingVertical: sc(9), borderRadius: 999, alignItems: 'center', backgroundColor: tab === k ? c.fg : 'transparent' }}>
+              <View
+                style={{
+                  paddingVertical: sc(9),
+                  borderRadius: 999,
+                  alignItems: "center",
+                  backgroundColor: tab === k ? c.fg : "transparent",
+                }}
+              >
                 <Txt w={800} size={12.5} color={tab === k ? c.bg : c.muted}>
                   {L(k)}
                 </Txt>
@@ -131,8 +214,85 @@ export default function Community() {
           ))}
         </View>
       </Rise>
-      {tab === 'board' ? <Board cm={cm} /> : <Wall cm={cm} />}
+      {tab === "board" ? <Board cm={cm} /> : <Wall cm={cm} />}
     </Screen>
+  );
+}
+
+/** Community inside the Progress tab: leaderboard and wall, no page header. */
+export function CommunitySection() {
+  const { c } = useApp();
+  const d = useDir();
+  const L = useL(W);
+  const { session } = useData();
+  const cm = useCommunity(session?.user.id ?? null, useApp().lang);
+  const [tab, setTab] = useState<"board" | "wall">("board");
+
+  if (cm.member === null)
+    return (
+      <Rise i={1}>
+        <Card highlight>
+          <View style={{ gap: sc(8) }}>
+            <Icon name="trophy" size={sc(24)} color={c.limeText} />
+            <Txt v="display" size={20}>
+              {L("title")}
+            </Txt>
+            <Txt size={12} muted>
+              {L("sub")}
+            </Txt>
+            <Btn
+              icon="users"
+              title={L("title")}
+              onPress={() => router.push("/community" as never)}
+            />
+          </View>
+        </Card>
+      </Rise>
+    );
+
+  return (
+    <>
+      <Rise i={1}>
+        <Row gap={8}>
+          <View
+            style={{
+              flex: 1,
+              flexDirection: d.row,
+              padding: 3,
+              borderRadius: 999,
+              backgroundColor: c.panel2,
+            }}
+          >
+            {(["board", "wall"] as const).map((k) => (
+              <Press key={k} style={{ flex: 1 }} onPress={() => setTab(k)}>
+                <View
+                  style={{
+                    paddingVertical: sc(9),
+                    borderRadius: 999,
+                    alignItems: "center",
+                    backgroundColor: tab === k ? c.fg : "transparent",
+                  }}
+                >
+                  <Txt w={800} size={12.5} color={tab === k ? c.bg : c.muted}>
+                    {L(k)}
+                  </Txt>
+                </View>
+              </Press>
+            ))}
+          </View>
+          {cm.demo ? (
+            <Pill>{L("sample")}</Pill>
+          ) : (
+            <IconBtn
+              name="lock"
+              onPress={() => router.push("/community" as never)}
+              label={L("settings")}
+            />
+          )}
+        </Row>
+      </Rise>
+      {tab === "board" ? <Board cm={cm} /> : <Wall cm={cm} />}
+    </>
   );
 }
 
@@ -142,7 +302,7 @@ function Board({ cm }: { cm: CM }) {
   const { c, n } = useApp();
   const d = useDir();
   const L = useL(W);
-  const [metric, setMetric] = useState<Metric>('workouts');
+  const [metric, setMetric] = useState<Metric>("workouts");
   const [rows, setRows] = useState<RankRow[] | null>(null);
   useEffect(() => {
     let live = true;
@@ -153,9 +313,14 @@ function Board({ cm }: { cm: CM }) {
     };
   }, [metric, cm]);
   const meta = METRICS.find((m) => m.id === metric)!;
-  const fmt = (v: number) => n(metric === 'steps' ? Math.round(v).toLocaleString('en-US') : Math.round(v));
+  const fmt = (v: number) =>
+    n(
+      metric === "steps"
+        ? Math.round(v).toLocaleString("en-US")
+        : Math.round(v),
+    );
   const top = (rows ?? []).slice(0, 3);
-  const health = metric === 'steps' || metric === 'calories';
+  const health = metric === "steps" || metric === "calories";
 
   return (
     <>
@@ -164,9 +329,27 @@ function Board({ cm }: { cm: CM }) {
           {METRICS.map((m) => {
             const on = m.id === metric;
             return (
-              <Press key={m.id} style={{ flex: 1 }} onPress={() => setMetric(m.id)}>
-                <View style={{ alignItems: 'center', gap: sc(4), paddingVertical: sc(9), borderRadius: sc(16), backgroundColor: on ? c.lime : c.panel, borderWidth: 1, borderColor: on ? c.lime : c.cardBorder }}>
-                  <Icon name={m.icon} size={sc(17)} color={on ? c.onLime : c.muted} />
+              <Press
+                key={m.id}
+                style={{ flex: 1 }}
+                onPress={() => setMetric(m.id)}
+              >
+                <View
+                  style={{
+                    alignItems: "center",
+                    gap: sc(4),
+                    paddingVertical: sc(9),
+                    borderRadius: sc(16),
+                    backgroundColor: on ? c.lime : c.panel,
+                    borderWidth: 1,
+                    borderColor: on ? c.lime : c.cardBorder,
+                  }}
+                >
+                  <Icon
+                    name={m.icon}
+                    size={sc(17)}
+                    color={on ? c.onLime : c.muted}
+                  />
                   <Txt w={800} size={10.5} color={on ? c.onLime : c.muted}>
                     {L(m.label)}
                   </Txt>
@@ -180,31 +363,71 @@ function Board({ cm }: { cm: CM }) {
       <Rise i={3}>
         <Card highlight padV={16}>
           <Row between>
-            <Label lime>{L('thisWeek')}</Label>
+            <Label lime>{L("thisWeek")}</Label>
             <Txt size={10.5} muted>
               {L(meta.unit)}
             </Txt>
           </Row>
           {rows && rows.length ? (
-            <View style={{ flexDirection: d.row, alignItems: 'flex-end', justifyContent: 'center', gap: sc(10), marginTop: sc(14) }}>
+            <View
+              style={{
+                flexDirection: d.row,
+                alignItems: "flex-end",
+                justifyContent: "center",
+                gap: sc(10),
+                marginTop: sc(14),
+              }}
+            >
               {[top[1], top[0], top[2]].map((r, i) =>
                 r ? (
-                  <View key={r.user_id} style={{ flex: 1, alignItems: 'center', gap: sc(5) }}>
+                  <View
+                    key={r.user_id}
+                    style={{ flex: 1, alignItems: "center", gap: sc(5) }}
+                  >
                     <View>
-                      <Initials name={r.me ? L('you') : r.display_name} size={i === 1 ? 64 : 50} ring={MEDAL[r.rank - 1] ?? c.line} />
-                      <View style={{ position: 'absolute', bottom: -sc(6), alignSelf: 'center', width: sc(20), height: sc(20), borderRadius: sc(10), backgroundColor: MEDAL[r.rank - 1] ?? c.line, alignItems: 'center', justifyContent: 'center' }}>
+                      <Initials
+                        name={r.me ? L("you") : r.display_name}
+                        size={i === 1 ? 64 : 50}
+                        ring={MEDAL[r.rank - 1] ?? c.line}
+                      />
+                      <View
+                        style={{
+                          position: "absolute",
+                          bottom: -sc(6),
+                          alignSelf: "center",
+                          width: sc(20),
+                          height: sc(20),
+                          borderRadius: sc(10),
+                          backgroundColor: MEDAL[r.rank - 1] ?? c.line,
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
                         <Txt v="num" size={11} color="#0B0C0E" latin>
                           {r.rank}
                         </Txt>
                       </View>
                     </View>
-                    <Txt w={800} size={12} numberOfLines={1} style={{ marginTop: sc(9) }}>
-                      {r.me ? L('you') : r.display_name}
+                    <Txt
+                      w={800}
+                      size={12}
+                      numberOfLines={1}
+                      style={{ marginTop: sc(9) }}
+                    >
+                      {r.me ? L("you") : r.display_name}
                     </Txt>
                     <Txt v="num" size={i === 1 ? 20 : 16} lime>
                       {fmt(r.value)}
                     </Txt>
-                    <View style={{ width: '100%', height: sc(i === 1 ? 46 : i === 0 ? 30 : 20), borderTopLeftRadius: sc(10), borderTopRightRadius: sc(10), backgroundColor: c.limeSoft }} />
+                    <View
+                      style={{
+                        width: "100%",
+                        height: sc(i === 1 ? 46 : i === 0 ? 30 : 20),
+                        borderTopLeftRadius: sc(10),
+                        borderTopRightRadius: sc(10),
+                        backgroundColor: c.limeSoft,
+                      }}
+                    />
                   </View>
                 ) : (
                   <View key={i} style={{ flex: 1 }} />
@@ -213,7 +436,11 @@ function Board({ cm }: { cm: CM }) {
             </View>
           ) : (
             <Txt size={12} muted style={{ marginTop: sc(10) }}>
-              {rows ? (health && !cm.member?.share_health ? L('healthOff') : L('empty')) : '…'}
+              {rows
+                ? health && !cm.member?.share_health
+                  ? L("healthOff")
+                  : L("empty")
+                : "…"}
             </Txt>
           )}
         </Card>
@@ -223,13 +450,39 @@ function Board({ cm }: { cm: CM }) {
         <Rise i={4}>
           <Card padV={4}>
             {rows.slice(3).map((r, i) => (
-              <View key={r.user_id} style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10), paddingVertical: sc(9), borderTopWidth: i ? 1 : 0, borderTopColor: c.line, marginHorizontal: r.me ? -sc(8) : 0, paddingHorizontal: r.me ? sc(8) : 0, borderRadius: r.me ? sc(12) : 0, backgroundColor: r.me ? c.limeSoft : 'transparent' }}>
-                <Txt v="num" size={14} muted style={{ width: sc(22) }} align="center" latin>
+              <View
+                key={r.user_id}
+                style={{
+                  flexDirection: d.row,
+                  alignItems: "center",
+                  gap: sc(10),
+                  paddingVertical: sc(9),
+                  borderTopWidth: i ? 1 : 0,
+                  borderTopColor: c.line,
+                  marginHorizontal: r.me ? -sc(8) : 0,
+                  paddingHorizontal: r.me ? sc(8) : 0,
+                  borderRadius: r.me ? sc(12) : 0,
+                  backgroundColor: r.me ? c.limeSoft : "transparent",
+                }}
+              >
+                <Txt
+                  v="num"
+                  size={14}
+                  muted
+                  style={{ width: sc(22) }}
+                  align="center"
+                  latin
+                >
                   {r.rank}
                 </Txt>
-                <Initials name={r.me ? L('you') : r.display_name} size={30} />
-                <Txt w={r.me ? 800 : 700} size={13} style={{ flex: 1 }} numberOfLines={1}>
-                  {r.me ? L('you') : r.display_name}
+                <Initials name={r.me ? L("you") : r.display_name} size={30} />
+                <Txt
+                  w={r.me ? 800 : 700}
+                  size={13}
+                  style={{ flex: 1 }}
+                  numberOfLines={1}
+                >
+                  {r.me ? L("you") : r.display_name}
                 </Txt>
                 <Txt v="num" size={15}>
                   {fmt(r.value)}
@@ -249,25 +502,30 @@ function Wall({ cm }: { cm: CM }) {
   const L = useL(W);
   const { checkins, photoUrl, weights, dayNumber } = useData();
   const [composing, setComposing] = useState(false);
-  const [caption, setCaption] = useState('');
+  const [caption, setCaption] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function post() {
-    if (cm.demo) return showToast(L('signIn'));
+    if (cm.demo) return showToast(L("signIn"));
     setBusy(true);
     const withPhoto = checkins.filter((x) => x.photo_front);
     const a = withPhoto[0]?.photo_front;
-    const b = withPhoto.length > 1 ? withPhoto[withPhoto.length - 1].photo_front : null;
-    const [ua, ub] = a && b ? await Promise.all([photoUrl(a), photoUrl(b)]) : [null, null];
+    const b =
+      withPhoto.length > 1 ? withPhoto[withPhoto.length - 1].photo_front : null;
+    const [ua, ub] =
+      a && b ? await Promise.all([photoUrl(a), photoUrl(b)]) : [null, null];
     const kg = Math.round((weights[weights.length - 1] - weights[0]) * 10) / 10;
-    const err = await cm.postBeforeAfter(caption.trim(), ua, ub, { days: dayNumber, kg });
+    const err = await cm.postBeforeAfter(caption.trim(), ua, ub, {
+      days: dayNumber,
+      kg,
+    });
     setBusy(false);
-    if (err === 'words') return showToast(L('words'));
-    if (err) return showToast(L('failed'));
+    if (err === "words") return showToast(L("words"));
+    if (err) return showToast(L("failed"));
     success();
     setComposing(false);
-    setCaption('');
-    showToast(ua && ub ? L('posted') : L('needPhotos'));
+    setCaption("");
+    showToast(ua && ub ? L("posted") : L("needPhotos"));
   }
 
   return (
@@ -276,35 +534,77 @@ function Wall({ cm }: { cm: CM }) {
         {composing ? (
           <Card>
             <Txt w={800} size={14}>
-              {L('shareBA')}
+              {L("shareBA")}
             </Txt>
             <TextInput
               value={caption}
               onChangeText={(v) => setCaption(v.slice(0, 280))}
-              placeholder={L('caption')}
+              placeholder={L("caption")}
               placeholderTextColor={c.muted}
               multiline
-              style={{ minHeight: sc(64), marginTop: sc(8), padding: sc(10), borderRadius: sc(12), backgroundColor: c.panel2, color: c.fg, fontFamily: 'Inter_500Medium', fontSize: sc(13), textAlign: d.start, textAlignVertical: 'top' }}
+              style={{
+                minHeight: sc(64),
+                marginTop: sc(8),
+                padding: sc(10),
+                borderRadius: sc(12),
+                backgroundColor: c.panel2,
+                color: c.fg,
+                fontFamily: "Inter_500Medium",
+                fontSize: sc(13),
+                textAlign: d.start,
+                textAlignVertical: "top",
+              }}
             />
             <Row gap={8} style={{ marginTop: sc(10) }}>
-              <Btn small ghost title={L('cancel')} onPress={() => setComposing(false)} />
+              <Btn
+                small
+                ghost
+                title={L("cancel")}
+                onPress={() => setComposing(false)}
+              />
               <View style={{ flex: 1 }}>
-                <Btn small stretch icon="send" title={busy ? '…' : L('post')} onPress={post} />
+                <Btn
+                  small
+                  stretch
+                  icon="send"
+                  title={busy ? "…" : L("post")}
+                  onPress={post}
+                />
               </View>
             </Row>
           </Card>
         ) : (
           <Card dashed onPress={() => setComposing(true)}>
-            <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(12) }}>
-              <View style={{ width: sc(42), height: sc(42), borderRadius: sc(14), backgroundColor: c.lime, alignItems: 'center', justifyContent: 'center' }}>
-                <Icon name="plus" size={sc(20)} color={c.onLime} strokeWidth={2.4} />
+            <View
+              style={{
+                flexDirection: d.row,
+                alignItems: "center",
+                gap: sc(12),
+              }}
+            >
+              <View
+                style={{
+                  width: sc(42),
+                  height: sc(42),
+                  borderRadius: sc(14),
+                  backgroundColor: c.lime,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Icon
+                  name="plus"
+                  size={sc(20)}
+                  color={c.onLime}
+                  strokeWidth={2.4}
+                />
               </View>
               <View style={{ flex: 1 }}>
                 <Txt w={800} size={13.5}>
-                  {L('shareBA')}
+                  {L("shareBA")}
                 </Txt>
                 <Txt size={11} muted>
-                  {L('shareBAD')}
+                  {L("shareBAD")}
                 </Txt>
               </View>
             </View>
@@ -318,7 +618,7 @@ function Wall({ cm }: { cm: CM }) {
       ))}
       {cm.posts.length === 0 ? (
         <Txt size={12} muted align="center" style={{ marginTop: sc(10) }}>
-          {L('empty')}
+          {L("empty")}
         </Txt>
       ) : null}
     </>
@@ -329,61 +629,98 @@ function PostCard({ p, cm }: { p: Post; cm: CM }) {
   const { c, n, showToast } = useApp();
   const d = useDir();
   const L = useL(W);
-  const [menu, setMenu] = useState<'none' | 'menu' | 'report'>('none');
-  const mins = Math.max(1, Math.round((Date.now() - Date.parse(p.created_at)) / 60000));
-  const ago = mins < 60 ? L('m', { x: n(mins) }) : mins < 1440 ? L('h', { x: n(Math.round(mins / 60)) }) : L('dd', { x: n(Math.round(mins / 1440)) });
-  const reasons: ReportReason[] = ['spam', 'nudity', 'abuse', 'fake', 'other'];
+  const [menu, setMenu] = useState<"none" | "menu" | "report">("none");
+  const mins = Math.max(
+    1,
+    Math.round((Date.now() - Date.parse(p.created_at)) / 60000),
+  );
+  const ago =
+    mins < 60
+      ? L("m", { x: n(mins) })
+      : mins < 1440
+        ? L("h", { x: n(Math.round(mins / 60)) })
+        : L("dd", { x: n(Math.round(mins / 1440)) });
+  const reasons: ReportReason[] = ["spam", "nudity", "abuse", "fake", "other"];
   return (
     <Card pad={12}>
-      <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10) }}>
+      <View style={{ flexDirection: d.row, alignItems: "center", gap: sc(10) }}>
         <Initials name={p.name} size={36} />
         <View style={{ flex: 1 }}>
           <Txt w={800} size={13.5}>
             {p.name}
           </Txt>
           <Txt size={10.5} muted>
-            {p.stats.days ? `${L('day', { x: n(p.stats.days) })} · ` : ''}
-            {L('ago', { x: ago })}
+            {p.stats.days ? `${L("day", { x: n(p.stats.days) })} · ` : ""}
+            {L("ago", { x: ago })}
           </Txt>
         </View>
-        <Press onPress={() => setMenu(menu === 'none' ? 'menu' : 'none')} accessibilityLabel={L('report')}>
+        <Press
+          onPress={() => setMenu(menu === "none" ? "menu" : "none")}
+          accessibilityLabel={L("report")}
+        >
           <View style={{ padding: sc(6) }}>
-            <Icon name={p.mine ? 'trash' : 'flag'} size={sc(16)} color={c.muted} />
+            <Icon
+              name={p.mine ? "trash" : "flag"}
+              size={sc(16)}
+              color={c.muted}
+            />
           </View>
         </Press>
       </View>
 
-      {menu !== 'none' ? (
-        <View style={{ marginTop: sc(8), padding: sc(10), borderRadius: sc(12), backgroundColor: c.panel2, gap: sc(8) }}>
+      {menu !== "none" ? (
+        <View
+          style={{
+            marginTop: sc(8),
+            padding: sc(10),
+            borderRadius: sc(12),
+            backgroundColor: c.panel2,
+            gap: sc(8),
+          }}
+        >
           {p.mine ? (
-            <Btn small ghost icon="trash" title={L('delete')} onPress={() => cm.remove(p)} />
-          ) : menu === 'menu' ? (
+            <Btn
+              small
+              ghost
+              icon="trash"
+              title={L("delete")}
+              onPress={() => cm.remove(p)}
+            />
+          ) : menu === "menu" ? (
             <Row gap={8}>
-              <Btn small ghost icon="flag" title={L('report')} onPress={() => setMenu('report')} />
+              <Btn
+                small
+                ghost
+                icon="flag"
+                title={L("report")}
+                onPress={() => setMenu("report")}
+              />
               <Btn
                 small
                 ghost
                 icon="ban"
-                title={L('block')}
+                title={L("block")}
                 onPress={() => {
                   cm.block(p);
-                  showToast(L('blocked'));
+                  showToast(L("blocked"));
                 }}
               />
             </Row>
           ) : (
             <>
               <Txt w={700} size={12}>
-                {L('why')}
+                {L("why")}
               </Txt>
-              <View style={{ flexDirection: d.row, flexWrap: 'wrap', gap: sc(6) }}>
+              <View
+                style={{ flexDirection: d.row, flexWrap: "wrap", gap: sc(6) }}
+              >
                 {reasons.map((r) => (
                   <Pill
                     key={r}
                     big
                     onPress={() => {
                       cm.report(p, r);
-                      showToast(L('reported'));
+                      showToast(L("reported"));
                     }}
                   >
                     {L(r)}
@@ -401,40 +738,118 @@ function PostCard({ p, cm }: { p: Post; cm: CM }) {
         </Txt>
       ) : null}
 
-      {p.kind === 'before_after' ? (
-        <View style={{ flexDirection: d.row, gap: sc(6), height: sc(210), marginTop: sc(10) }}>
+      {p.kind === "before_after" ? (
+        <View
+          style={{
+            flexDirection: d.row,
+            gap: sc(6),
+            height: sc(210),
+            marginTop: sc(10),
+          }}
+        >
           {[p.before, p.after].map((uri, i) => (
-            <View key={i} style={{ flex: 1, borderRadius: sc(14), overflow: 'hidden', backgroundColor: c.mode === 'dark' ? '#1E2125' : '#030A0D', alignItems: 'center', justifyContent: 'flex-end' }}>
+            <View
+              key={i}
+              style={{
+                flex: 1,
+                borderRadius: sc(14),
+                overflow: "hidden",
+                backgroundColor: c.mode === "dark" ? "#1E2125" : "#030A0D",
+                alignItems: "center",
+                justifyContent: "flex-end",
+              }}
+            >
               {uri ? (
-                <Image source={{ uri }} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} resizeMode="cover" />
+                <Image
+                  source={{ uri }}
+                  style={{
+                    position: "absolute",
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    bottom: 0,
+                  }}
+                  resizeMode="cover"
+                />
               ) : (
-                <Mannequin bare height={sc(196)} opacity={i ? 1 : 0.55} colors={i ? { abs: '#A9CC32', chest: '#D4FF3F', quads: '#D4FF3F' } : {}} />
+                <Mannequin
+                  bare
+                  height={sc(196)}
+                  opacity={i ? 1 : 0.55}
+                  colors={
+                    i
+                      ? { abs: "#A9CC32", chest: "#D4FF3F", quads: "#D4FF3F" }
+                      : {}
+                  }
+                />
               )}
-              <View style={{ position: 'absolute', top: sc(7), [i ? 'right' : 'left']: sc(7), borderRadius: 999, paddingVertical: sc(3), paddingHorizontal: sc(8), backgroundColor: i ? c.lime : 'rgba(0,0,0,0.55)' }}>
-                <Txt w={800} size={9.5} color={i ? c.onLime : '#F2F3F0'}>
-                  {L(i ? 'after' : 'before')}
+              <View
+                style={{
+                  position: "absolute",
+                  top: sc(7),
+                  [i ? "right" : "left"]: sc(7),
+                  borderRadius: 999,
+                  paddingVertical: sc(3),
+                  paddingHorizontal: sc(8),
+                  backgroundColor: i ? c.lime : "rgba(0,0,0,0.55)",
+                }}
+              >
+                <Txt w={800} size={9.5} color={i ? c.onLime : "#F2F3F0"}>
+                  {L(i ? "after" : "before")}
                 </Txt>
               </View>
             </View>
           ))}
         </View>
       ) : (
-        <View style={{ marginTop: sc(10), paddingVertical: sc(18), borderRadius: sc(14), backgroundColor: c.limeSoft, alignItems: 'center' }}>
+        <View
+          style={{
+            marginTop: sc(10),
+            paddingVertical: sc(18),
+            borderRadius: sc(14),
+            backgroundColor: c.limeSoft,
+            alignItems: "center",
+          }}
+        >
           <Icon name="medal" size={sc(26)} color={c.limeText} />
           <Txt v="display" size={22} style={{ marginTop: sc(4) }}>
-            {L('day', { x: n(p.stats.days ?? 1) })}
+            {L("day", { x: n(p.stats.days ?? 1) })}
           </Txt>
         </View>
       )}
 
       <Row between style={{ marginTop: sc(10) }}>
         <Row gap={6}>
-          {p.stats.kg ? <Pill lime>{L('kgDown', { x: n(`${p.stats.kg > 0 ? '+' : '−'}${Math.abs(p.stats.kg).toFixed(1)}`) })}</Pill> : null}
-          {p.stats.muscle ? <Pill lime>{L('muscle', { x: n(p.stats.muscle.toFixed(1)) })}</Pill> : null}
+          {p.stats.kg ? (
+            <Pill lime>
+              {L("kgDown", {
+                x: n(
+                  `${p.stats.kg > 0 ? "+" : "−"}${Math.abs(p.stats.kg).toFixed(1)}`,
+                ),
+              })}
+            </Pill>
+          ) : null}
+          {p.stats.muscle ? (
+            <Pill lime>{L("muscle", { x: n(p.stats.muscle.toFixed(1)) })}</Pill>
+          ) : null}
         </Row>
-        <Press onPress={() => cm.cheer(p)} accessibilityLabel={L('respect')}>
-          <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(5), borderRadius: 999, paddingVertical: sc(6), paddingHorizontal: sc(11), backgroundColor: p.cheered ? c.lime : c.panel2 }}>
-            <Icon name="fire" size={sc(14)} color={p.cheered ? c.onLime : c.orange} />
+        <Press onPress={() => cm.cheer(p)} accessibilityLabel={L("respect")}>
+          <View
+            style={{
+              flexDirection: d.row,
+              alignItems: "center",
+              gap: sc(5),
+              borderRadius: 999,
+              paddingVertical: sc(6),
+              paddingHorizontal: sc(11),
+              backgroundColor: p.cheered ? c.lime : c.panel2,
+            }}
+          >
+            <Icon
+              name="fire"
+              size={sc(14)}
+              color={p.cheered ? c.onLime : c.orange}
+            />
             <Txt w={800} size={11.5} color={p.cheered ? c.onLime : c.fg}>
               {n(p.cheers)}
             </Txt>
@@ -445,7 +860,15 @@ function PostCard({ p, cm }: { p: Post; cm: CM }) {
   );
 }
 
-function Initials({ name, size, ring }: { name: string; size: number; ring?: string }) {
+function Initials({
+  name,
+  size,
+  ring,
+}: {
+  name: string;
+  size: number;
+  ring?: string;
+}) {
   const s = sc(size);
   const col = hue(name);
   // Arabic letters join together, so Arabic names show one letter
@@ -455,11 +878,22 @@ function Initials({ name, size, ring }: { name: string; size: number; ring?: str
     : name
         .split(/\s+/)
         .map((w) => w[0])
-        .join('')
+        .join("")
         .slice(0, 2)
         .toUpperCase();
   return (
-    <View style={{ width: s, height: s, borderRadius: s / 2, backgroundColor: `${col}2E`, borderWidth: ring ? 2.5 : 0, borderColor: ring, alignItems: 'center', justifyContent: 'center' }}>
+    <View
+      style={{
+        width: s,
+        height: s,
+        borderRadius: s / 2,
+        backgroundColor: `${col}2E`,
+        borderWidth: ring ? 2.5 : 0,
+        borderColor: ring,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
       <Txt w={800} size={size * 0.36} color={col}>
         {letters}
       </Txt>
@@ -467,18 +901,37 @@ function Initials({ name, size, ring }: { name: string; size: number; ring?: str
   );
 }
 
-function Join({ cm, editing, onDone }: { cm: CM; editing: boolean; onDone: () => void }) {
+function Join({
+  cm,
+  editing,
+  onDone,
+}: {
+  cm: CM;
+  editing: boolean;
+  onDone: () => void;
+}) {
   const { c, name: myName, showToast, lang } = useApp();
   const d = useDir();
   const L = useL(W);
-  const first = (myName || '').trim().split(/\s+/);
-  const suggested = first[0] ? `${first[0]}${first[1] ? ` ${first[1][0]}.` : ''}` : '';
+  const first = (myName || "").trim().split(/\s+/);
+  const suggested = first[0]
+    ? `${first[0]}${first[1] ? ` ${first[1][0]}.` : ""}`
+    : "";
   const [name, setName] = useState(cm.member?.display_name ?? suggested);
   const [sp, setSp] = useState(cm.member?.share_progress ?? true);
   const [sh, setSh] = useState(cm.member?.share_health ?? false);
   const bullet = (icon: IconName, text: string) => (
-    <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10) }}>
-      <View style={{ width: sc(30), height: sc(30), borderRadius: sc(10), backgroundColor: c.limeSoft, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ flexDirection: d.row, alignItems: "center", gap: sc(10) }}>
+      <View
+        style={{
+          width: sc(30),
+          height: sc(30),
+          borderRadius: sc(10),
+          backgroundColor: c.limeSoft,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
         <Icon name={icon} size={sc(15)} color={c.limeText} />
       </View>
       <Txt size={12.5} style={{ flex: 1 }}>
@@ -492,14 +945,22 @@ function Join({ cm, editing, onDone }: { cm: CM; editing: boolean; onDone: () =>
         <View style={{ paddingHorizontal: sc(18), gap: sc(8) }}>
           <Btn
             glow={!editing}
-            icon={editing ? 'check' : 'users'}
-            title={L(editing ? 'save' : 'join')}
+            icon={editing ? "check" : "users"}
+            title={L(editing ? "save" : "join")}
             onPress={async () => {
-              if (cm.demo) return showToast(L('signIn'));
+              if (cm.demo) return showToast(L("signIn"));
               const nm = name.trim();
-              if (nm.length < 2 || nm.length > 24) return showToast(L('shortName'));
-              const err = await cm.join({ display_name: nm, share_progress: sp, share_health: sh });
-              if (err) return showToast(L(err === 'not_signed_in' ? 'signIn' : 'failed'));
+              if (nm.length < 2 || nm.length > 24)
+                return showToast(L("shortName"));
+              const err = await cm.join({
+                display_name: nm,
+                share_progress: sp,
+                share_health: sh,
+              });
+              if (err)
+                return showToast(
+                  L(err === "not_signed_in" ? "signIn" : "failed"),
+                );
               success();
               onDone();
             }}
@@ -507,7 +968,7 @@ function Join({ cm, editing, onDone }: { cm: CM; editing: boolean; onDone: () =>
           {editing ? (
             <Btn
               ghost
-              title={L('leave')}
+              title={L("leave")}
               onPress={async () => {
                 await cm.leave();
                 onDone();
@@ -522,7 +983,7 @@ function Join({ cm, editing, onDone }: { cm: CM; editing: boolean; onDone: () =>
         <Row gap={10}>
           <IconBtn name="back" mirror onPress={editing ? onDone : goBack} />
           <Txt v="display" size={24}>
-            {L(editing ? 'settings' : 'title')}
+            {L(editing ? "settings" : "title")}
           </Txt>
         </Row>
       </Rise>
@@ -530,12 +991,12 @@ function Join({ cm, editing, onDone }: { cm: CM; editing: boolean; onDone: () =>
         <Rise i={1}>
           <Card highlight padV={18}>
             <Txt v="display" size={26}>
-              {L('joinTitle')}
+              {L("joinTitle")}
             </Txt>
             <View style={{ gap: sc(10), marginTop: sc(12) }}>
-              {bullet('trophy', L('j1'))}
-              {bullet('swap', L('j2'))}
-              {bullet('lock', L('j3'))}
+              {bullet("trophy", L("j1"))}
+              {bullet("swap", L("j2"))}
+              {bullet("lock", L("j3"))}
             </View>
           </Card>
         </Rise>
@@ -543,29 +1004,45 @@ function Join({ cm, editing, onDone }: { cm: CM; editing: boolean; onDone: () =>
       <Rise i={2}>
         <Card>
           <Txt w={700} size={12} muted>
-            {L('name')}
+            {L("name")}
           </Txt>
           <TextInput
             value={name}
             onChangeText={(v) => setName(v.slice(0, 24))}
-            placeholder={L('nameHint')}
+            placeholder={L("nameHint")}
             placeholderTextColor={c.muted}
-            style={{ marginTop: sc(6), padding: sc(11), borderRadius: sc(12), backgroundColor: c.panel2, color: c.fg, fontFamily: lang === 'ar' ? 'Cairo_600SemiBold' : 'Inter_600SemiBold', fontSize: sc(14), textAlign: d.start }}
+            style={{
+              marginTop: sc(6),
+              padding: sc(11),
+              borderRadius: sc(12),
+              backgroundColor: c.panel2,
+              color: c.fg,
+              fontFamily:
+                lang === "ar" ? "Cairo_600SemiBold" : "Inter_600SemiBold",
+              fontSize: sc(14),
+              textAlign: d.start,
+            }}
           />
-          <View style={{ height: 1, backgroundColor: c.line, marginVertical: sc(12) }} />
+          <View
+            style={{
+              height: 1,
+              backgroundColor: c.line,
+              marginVertical: sc(12),
+            }}
+          />
           <Row between>
             <Txt w={700} size={13} style={{ flex: 1 }}>
-              {L('shareProgress')}
+              {L("shareProgress")}
             </Txt>
             <Toggle on={sp} onChange={setSp} />
           </Row>
           <Row between style={{ marginTop: sc(12) }}>
             <View style={{ flex: 1 }}>
               <Txt w={700} size={13}>
-                {L('shareHealth')}
+                {L("shareHealth")}
               </Txt>
               <Txt size={10.5} muted>
-                {L('shareHealthD')}
+                {L("shareHealthD")}
               </Txt>
             </View>
             <Toggle on={sh} onChange={setSh} />
@@ -573,8 +1050,12 @@ function Join({ cm, editing, onDone }: { cm: CM; editing: boolean; onDone: () =>
         </Card>
       </Rise>
       <Rise i={3}>
-        <Txt size={10.5} muted style={{ lineHeight: sc(16), paddingHorizontal: sc(4) }}>
-          {L('rules')}
+        <Txt
+          size={10.5}
+          muted
+          style={{ lineHeight: sc(16), paddingHorizontal: sc(4) }}
+        >
+          {L("rules")}
         </Txt>
       </Rise>
     </Screen>

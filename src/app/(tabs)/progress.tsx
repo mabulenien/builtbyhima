@@ -1,36 +1,62 @@
-import { router } from 'expo-router';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Image, PanResponder, View } from 'react-native';
-import Svg, { Circle, G, Line, Path, Polyline, Text as SvgText } from 'react-native-svg';
+import { router, useLocalSearchParams } from "expo-router";
+import { CommunitySection } from "../community";
+import { Press } from "../../components/ui";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Animated, Image, PanResponder, View } from "react-native";
+import Svg, {
+  Circle,
+  G,
+  Line,
+  Path,
+  Polyline,
+  Text as SvgText,
+} from "react-native-svg";
 
-import { Icon } from '../../components/Icon';
-import { Mannequin } from '../../components/Mannequin';
-import { Screen } from '../../components/Screen';
-import { Label, Txt } from '../../components/Txt';
-import { Btn, Card, IconBtn, Pill, Rise, Row } from '../../components/ui';
-import { useApp } from '../../state/app';
-import { useData } from '../../state/data';
-import { InbodyCard } from '../../components/InbodyCard';
-import { sc } from '../../theme/scale';
+import { Icon } from "../../components/Icon";
+import { Mannequin } from "../../components/Mannequin";
+import { Screen } from "../../components/Screen";
+import { Label, Txt } from "../../components/Txt";
+import { Btn, Card, IconBtn, Pill, Rise, Row } from "../../components/ui";
+import { useApp } from "../../state/app";
+import { useData } from "../../state/data";
+import { InbodyCard } from "../../components/InbodyCard";
+import { sc } from "../../theme/scale";
 
 // 08 · Progress: weight curve, distance to goal, before/after slider, share card
 export default function Progress() {
   const { c, t, n, lang, goalWeight } = useApp();
   const { weights, checkins, program } = useData();
+  const params = useLocalSearchParams<{ view?: string }>();
+  const [view, setView] = useState<"me" | "community">(
+    params.view === "community" ? "community" : "me",
+  );
+  useEffect(() => {
+    if (params.view === "community" || params.view === "me")
+      setView(params.view);
+  }, [params.view]);
   const current = weights[weights.length - 1];
   const lost = weights[0] - current;
-  const signed = (v: number, digits = 1) => `${v > 0 ? '+' : v < 0 ? '-' : ''}${Math.abs(v).toFixed(digits)}`;
+  const signed = (v: number, digits = 1) =>
+    `${v > 0 ? "+" : v < 0 ? "-" : ""}${Math.abs(v).toFixed(digits)}`;
   // change between the first and the latest check-in
   const firstCi = checkins[0];
   const lastCi = checkins[checkins.length - 1];
-  const delta = (k: 'waist_cm' | 'body_fat_pct') =>
-    firstCi && lastCi && firstCi !== lastCi && firstCi[k] != null && lastCi[k] != null ? Number(lastCi[k]) - Number(firstCi[k]) : null;
-  const waistD = delta('waist_cm');
-  const bfD = delta('body_fat_pct');
+  const delta = (k: "waist_cm" | "body_fat_pct") =>
+    firstCi &&
+    lastCi &&
+    firstCi !== lastCi &&
+    firstCi[k] != null &&
+    lastCi[k] != null
+      ? Number(lastCi[k]) - Number(firstCi[k])
+      : null;
+  const waistD = delta("waist_cm");
+  const bfD = delta("body_fat_pct");
   // x-axis: up to 4 labels spread over the points
   const ticks = useMemo(() => {
     const last = weights.length - 1;
-    return [...new Set([0, Math.round(last / 3), Math.round((2 * last) / 3), last])];
+    return [
+      ...new Set([0, Math.round(last / 3), Math.round((2 * last) / 3), last]),
+    ];
   }, [weights.length]);
   const toGoal = Math.max(0, current - goalWeight);
 
@@ -41,141 +67,264 @@ export default function Progress() {
   const bottom = Math.floor(Math.min(goalWeight, ...weights)) - 1;
   const x = (i: number) => 24 + (i * (W - 42)) / (weights.length - 1);
   const y = (w: number) => 10 + ((top - w) / (top - bottom)) * 84;
-  const pts = weights.map((w, i) => `${x(i).toFixed(1)},${y(w).toFixed(1)}`).join(' ');
-  const area = `M${weights.map((w, i) => `${x(i).toFixed(1)} ${y(w).toFixed(1)}`).join(' L')} L${x(weights.length - 1)} 94 L${x(0)} 94 Z`;
-  const font = lang === 'ar' ? 'Cairo_600SemiBold' : 'Inter_500Medium';
+  const pts = weights
+    .map((w, i) => `${x(i).toFixed(1)},${y(w).toFixed(1)}`)
+    .join(" ");
+  const area = `M${weights.map((w, i) => `${x(i).toFixed(1)} ${y(w).toFixed(1)}`).join(" L")} L${x(weights.length - 1)} 94 L${x(0)} 94 Z`;
+  const font = lang === "ar" ? "Cairo_600SemiBold" : "Inter_500Medium";
   const mid = (top + bottom) / 2;
-
 
   return (
     <Screen tabs>
       <Rise i={0}>
         <Row between>
           <Row gap={10}>
-            <IconBtn name="back" mirror onPress={() => router.navigate('/(tabs)')} label={t('common.back')} />
+            <IconBtn
+              name="back"
+              mirror
+              onPress={() => router.navigate("/(tabs)")}
+              label={t("common.back")}
+            />
             <Txt v="display" size={26}>
-              {t('pr.title')}
+              {t("pr.title")}
             </Txt>
           </Row>
-          <Pill big>{t('pr.weekN', { n: program.week })}</Pill>
+          <Pill big>{t("pr.weekN", { n: program.week })}</Pill>
         </Row>
       </Rise>
 
-      <Rise i={1}>
-        <Card>
-          <Row between align="flex-start">
-            <View>
-              <Label>{t('pr.weight')}</Label>
-              <Txt v="num" size={26}>
-                {n(current.toFixed(1))}{' '}
-                <Txt size={11} muted>
-                  {t('common.kg')}
+      <Rise i={0}>
+        <View
+          style={{
+            flexDirection: lang === "ar" ? "row-reverse" : "row",
+            padding: 3,
+            borderRadius: 999,
+            backgroundColor: c.panel2,
+          }}
+        >
+          {(["me", "community"] as const).map((k) => (
+            <Press key={k} style={{ flex: 1 }} onPress={() => setView(k)}>
+              <View
+                style={{
+                  paddingVertical: sc(9),
+                  borderRadius: 999,
+                  alignItems: "center",
+                  backgroundColor: view === k ? c.lime : "transparent",
+                }}
+              >
+                <Txt
+                  w={800}
+                  size={12.5}
+                  color={view === k ? c.onLime : c.muted}
+                >
+                  {k === "me"
+                    ? lang === "ar"
+                      ? "تقدّمي"
+                      : "My progress"
+                    : lang === "ar"
+                      ? "المجتمع"
+                      : "Community"}
                 </Txt>
-              </Txt>
-            </View>
-            <View>
-              <Txt v="num" size={18} lime align="end">
-                {n(signed(-lost))} {t('common.kg')}
-              </Txt>
-              <Txt size={11} muted align="end">
-                {t('pr.toGoal', { n: toGoal.toFixed(1) })}
-              </Txt>
-            </View>
-          </Row>
-          <Svg width="100%" height={sc(118)} viewBox={`0 0 ${W} ${H}`} style={{ marginTop: sc(6) }}>
-            <G stroke={c.line} strokeWidth={1}>
-              <Line x1="24" y1="10" x2="282" y2="10" />
-              <Line x1="24" y1="52" x2="282" y2="52" />
-              <Line x1="24" y1="94" x2="282" y2="94" />
-            </G>
-            <G fill={c.muted} fontSize={8} fontFamily={font}>
-              <SvgText x="0" y="13">{n(top)}</SvgText>
-              <SvgText x="0" y="55">{n(mid % 1 ? mid.toFixed(1) : mid)}</SvgText>
-              <SvgText x="0" y="97">{n(bottom)}</SvgText>
-            </G>
-            <Line x1="24" y1={y(goalWeight)} x2="282" y2={y(goalWeight)} stroke={c.limeText} strokeDasharray="3 4" opacity={0.5} />
-            <SvgText x="282" y={y(goalWeight) - 3} fill={c.limeText} fontSize={8} fontFamily={font} textAnchor="end">
-              {t('pr.goal', { n: goalWeight })}
-            </SvgText>
-            <Path d={area} fill={c.lime} opacity={c.mode === 'dark' ? 0.1 : 0.25} />
-            <Polyline points={pts} fill="none" stroke={c.limeText} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
-            <Circle cx={x(weights.length - 1)} cy={y(current)} r={4.5} fill={c.limeText} stroke={c.panel} strokeWidth={2} />
-            <G fill={c.muted} fontSize={8} fontFamily={font} textAnchor="middle">
-              {ticks.map((i) => (
-                <SvgText key={i} x={x(i)} y="108">
-                  {lang === 'ar' ? `أ${n(i + 1)}` : `W${i + 1}`}
+              </View>
+            </Press>
+          ))}
+        </View>
+      </Rise>
+
+      {view === "community" ? <CommunitySection /> : null}
+      {view === "community" ? null : (
+        <>
+          <Rise i={1}>
+            <Card>
+              <Row between align="flex-start">
+                <View>
+                  <Label>{t("pr.weight")}</Label>
+                  <Txt v="num" size={26}>
+                    {n(current.toFixed(1))}{" "}
+                    <Txt size={11} muted>
+                      {t("common.kg")}
+                    </Txt>
+                  </Txt>
+                </View>
+                <View>
+                  <Txt v="num" size={18} lime align="end">
+                    {n(signed(-lost))} {t("common.kg")}
+                  </Txt>
+                  <Txt size={11} muted align="end">
+                    {t("pr.toGoal", { n: toGoal.toFixed(1) })}
+                  </Txt>
+                </View>
+              </Row>
+              <Svg
+                width="100%"
+                height={sc(118)}
+                viewBox={`0 0 ${W} ${H}`}
+                style={{ marginTop: sc(6) }}
+              >
+                <G stroke={c.line} strokeWidth={1}>
+                  <Line x1="24" y1="10" x2="282" y2="10" />
+                  <Line x1="24" y1="52" x2="282" y2="52" />
+                  <Line x1="24" y1="94" x2="282" y2="94" />
+                </G>
+                <G fill={c.muted} fontSize={8} fontFamily={font}>
+                  <SvgText x="0" y="13">
+                    {n(top)}
+                  </SvgText>
+                  <SvgText x="0" y="55">
+                    {n(mid % 1 ? mid.toFixed(1) : mid)}
+                  </SvgText>
+                  <SvgText x="0" y="97">
+                    {n(bottom)}
+                  </SvgText>
+                </G>
+                <Line
+                  x1="24"
+                  y1={y(goalWeight)}
+                  x2="282"
+                  y2={y(goalWeight)}
+                  stroke={c.limeText}
+                  strokeDasharray="3 4"
+                  opacity={0.5}
+                />
+                <SvgText
+                  x="282"
+                  y={y(goalWeight) - 3}
+                  fill={c.limeText}
+                  fontSize={8}
+                  fontFamily={font}
+                  textAnchor="end"
+                >
+                  {t("pr.goal", { n: goalWeight })}
                 </SvgText>
-              ))}
-            </G>
-          </Svg>
-        </Card>
-      </Rise>
+                <Path
+                  d={area}
+                  fill={c.lime}
+                  opacity={c.mode === "dark" ? 0.1 : 0.25}
+                />
+                <Polyline
+                  points={pts}
+                  fill="none"
+                  stroke={c.limeText}
+                  strokeWidth={2.5}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                />
+                <Circle
+                  cx={x(weights.length - 1)}
+                  cy={y(current)}
+                  r={4.5}
+                  fill={c.limeText}
+                  stroke={c.panel}
+                  strokeWidth={2}
+                />
+                <G
+                  fill={c.muted}
+                  fontSize={8}
+                  fontFamily={font}
+                  textAnchor="middle"
+                >
+                  {ticks.map((i) => (
+                    <SvgText key={i} x={x(i)} y="108">
+                      {lang === "ar" ? `أ${n(i + 1)}` : `W${i + 1}`}
+                    </SvgText>
+                  ))}
+                </G>
+              </Svg>
+            </Card>
+          </Rise>
 
-      <Rise i={2}>
-        <Card pad={10}>
-          <Row between>
-            <Label>{t('pr.ba')}</Label>
-            <Txt size={11} muted>
-              {t('pr.baWeeks')}
-            </Txt>
-          </Row>
-          <BeforeAfter />
-        </Card>
-      </Rise>
+          <Rise i={2}>
+            <Card pad={10}>
+              <Row between>
+                <Label>{t("pr.ba")}</Label>
+                <Txt size={11} muted>
+                  {t("pr.baWeeks")}
+                </Txt>
+              </Row>
+              <BeforeAfter />
+            </Card>
+          </Rise>
 
-      <Rise i={3}>
-        <Row gap={8} align="stretch">
-          <Card pad={10} style={{ flex: 1 }}>
-            <Label>{t('pr.waist')}</Label>
-            <Txt v="num" size={18} lime={waistD == null || waistD <= 0} color={waistD != null && waistD > 0 ? c.orange : undefined}>
-              {waistD == null ? '–' : n(signed(waistD))} {t('common.cm')}
-            </Txt>
-          </Card>
-          <Card pad={10} style={{ flex: 1 }}>
-            <Label>{t('pr.bf')}</Label>
-            <Txt v="num" size={18} lime={bfD == null || bfD <= 0} color={bfD != null && bfD > 0 ? c.orange : undefined}>
-              {bfD == null ? '–' : n(signed(bfD))} %
-            </Txt>
-          </Card>
-          <Card pad={10} style={{ flex: 1 }}>
-            <Label>{t('pr.logged')}</Label>
-            <Txt v="num" size={18}>
-              {n(`${checkins.length}/${program.week}`)}
-            </Txt>
-          </Card>
-        </Row>
-      </Rise>
+          <Rise i={3}>
+            <Row gap={8} align="stretch">
+              <Card pad={10} style={{ flex: 1 }}>
+                <Label>{t("pr.waist")}</Label>
+                <Txt
+                  v="num"
+                  size={18}
+                  lime={waistD == null || waistD <= 0}
+                  color={waistD != null && waistD > 0 ? c.orange : undefined}
+                >
+                  {waistD == null ? "–" : n(signed(waistD))} {t("common.cm")}
+                </Txt>
+              </Card>
+              <Card pad={10} style={{ flex: 1 }}>
+                <Label>{t("pr.bf")}</Label>
+                <Txt
+                  v="num"
+                  size={18}
+                  lime={bfD == null || bfD <= 0}
+                  color={bfD != null && bfD > 0 ? c.orange : undefined}
+                >
+                  {bfD == null ? "–" : n(signed(bfD))} %
+                </Txt>
+              </Card>
+              <Card pad={10} style={{ flex: 1 }}>
+                <Label>{t("pr.logged")}</Label>
+                <Txt v="num" size={18}>
+                  {n(`${checkins.length}/${program.week}`)}
+                </Txt>
+              </Card>
+            </Row>
+          </Rise>
 
-      <Rise i={4}>
-        <InbodyCard />
-      </Rise>
+          <Rise i={4}>
+            <InbodyCard />
+          </Rise>
 
-      <Rise i={5}>
-        <Row gap={8} align="stretch">
-          <Card pad={12} style={{ flex: 1 }} onPress={() => router.push('/community' as never)}>
-            <Icon name="trophy" size={sc(19)} color={c.limeText} />
-            <Txt w={800} size={13} style={{ marginTop: sc(6) }}>
-              {lang === 'ar' ? 'المجتمع' : 'Community'}
-            </Txt>
-            <Txt size={10.5} muted>
-              {lang === 'ar' ? 'الترتيب وقبل/بعد' : 'Leaderboards, before/after'}
-            </Txt>
-          </Card>
-          <Card pad={12} style={{ flex: 1 }} onPress={() => router.push('/supplements' as never)}>
-            <Icon name="pill" size={sc(19)} color={c.limeText} />
-            <Txt w={800} size={13} style={{ marginTop: sc(6) }}>
-              {lang === 'ar' ? 'المكمّلات' : 'Supplements'}
-            </Txt>
-            <Txt size={10.5} muted>
-              {lang === 'ar' ? 'تذكير يومي' : 'Daily reminders'}
-            </Txt>
-          </Card>
-        </Row>
-      </Rise>
+          <Rise i={5}>
+            <Row gap={8} align="stretch">
+              <Card
+                pad={12}
+                style={{ flex: 1 }}
+                onPress={() => router.push("/story" as never)}
+              >
+                <Icon name="cam" size={sc(19)} color={c.limeText} />
+                <Txt w={800} size={13} style={{ marginTop: sc(6) }}>
+                  {lang === "ar" ? "ستوري بصورة" : "Photo story"}
+                </Txt>
+                <Txt size={10.5} muted>
+                  {lang === "ar"
+                    ? "صورتك مع تقدّمك"
+                    : "Your photo + your progress"}
+                </Txt>
+              </Card>
+              <Card
+                pad={12}
+                style={{ flex: 1 }}
+                onPress={() => router.push("/supplements" as never)}
+              >
+                <Icon name="pill" size={sc(19)} color={c.limeText} />
+                <Txt w={800} size={13} style={{ marginTop: sc(6) }}>
+                  {lang === "ar" ? "المكمّلات" : "Supplements"}
+                </Txt>
+                <Txt size={10.5} muted>
+                  {lang === "ar" ? "تذكير يومي" : "Daily reminders"}
+                </Txt>
+              </Card>
+            </Row>
+          </Rise>
 
-      <Rise i={6}>
-        <Btn glow icon="share" title={lang === 'ar' ? 'شارك قصتك' : 'Share my story'} onPress={() => router.push('/story' as never)} />
-      </Rise>
+          <Rise i={6}>
+            <Btn
+              glow
+              icon="share"
+              title={lang === "ar" ? "شارك قصتك" : "Share my story"}
+              onPress={() => router.push("/story" as never)}
+            />
+          </Rise>
+        </>
+      )}
     </Screen>
   );
 }
@@ -188,22 +337,34 @@ function BeforeAfter() {
   const withPhoto = checkins.filter((x) => x.photo_front);
   const b = withPhoto.length > 1 ? withPhoto[withPhoto.length - 1] : undefined;
   const first = withPhoto[0];
-  const longRun = !!(first && b && Date.parse(b.checkin_date) - Date.parse(first.checkin_date) >= 90 * 86400000);
+  const longRun = !!(
+    first &&
+    b &&
+    Date.parse(b.checkin_date) - Date.parse(first.checkin_date) >= 90 * 86400000
+  );
   const a = longRun ? first : withPhoto[withPhoto.length - 2];
   const [urls, setUrls] = useState<{ a?: string; b?: string }>({});
   useEffect(() => {
     let live = true;
     if (a?.photo_front && b?.photo_front) {
-      Promise.all([photoUrl(a.photo_front), photoUrl(b.photo_front)]).then(([ua, ub]) => {
-        if (live) setUrls({ a: ua ?? undefined, b: ub ?? undefined });
-      });
+      Promise.all([photoUrl(a.photo_front), photoUrl(b.photo_front)]).then(
+        ([ua, ub]) => {
+          if (live) setUrls({ a: ua ?? undefined, b: ub ?? undefined });
+        },
+      );
     }
     return () => {
       live = false;
     };
   }, [a?.photo_front, b?.photo_front, photoUrl]);
   const real = !!(urls.a && urls.b);
-  const weekOf = (x?: { checkin_date: string }) => (x && checkins[0] ? Math.floor((Date.parse(x.checkin_date) - Date.parse(checkins[0].checkin_date)) / 604800000) + 1 : 1);
+  const weekOf = (x?: { checkin_date: string }) =>
+    x && checkins[0]
+      ? Math.floor(
+          (Date.parse(x.checkin_date) - Date.parse(checkins[0].checkin_date)) /
+            604800000,
+        ) + 1
+      : 1;
   const wA = real ? weekOf(a) : 1;
   const wB = real ? weekOf(b) : 8;
   const [width, setWidth] = useState(0);
@@ -219,7 +380,8 @@ function BeforeAfter() {
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
         onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > Math.abs(g.dy),
-        onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dx) > Math.abs(g.dy),
+        onMoveShouldSetPanResponderCapture: (_, g) =>
+          Math.abs(g.dx) > Math.abs(g.dy),
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: (e) => move(e.nativeEvent.pageX),
         onPanResponderMove: (e) => move(e.nativeEvent.pageX),
@@ -229,11 +391,14 @@ function BeforeAfter() {
   );
   function move(pageX: number) {
     if (!width) return;
-    frac.current = Math.min(0.92, Math.max(0.08, (pageX - left.current) / width));
+    frac.current = Math.min(
+      0.92,
+      Math.max(0.08, (pageX - left.current) / width),
+    );
     x.setValue(frac.current * width);
   }
 
-  const wk = (i: number) => (lang === 'ar' ? `أ${n(i)}` : `W${i}`);
+  const wk = (i: number) => (lang === "ar" ? `أ${n(i)}` : `W${i}`);
   return (
     <View
       ref={box}
@@ -245,39 +410,103 @@ function BeforeAfter() {
         });
       }}
       {...pan.panHandlers}
-      style={{ height: h, borderRadius: sc(12), overflow: 'hidden', marginTop: sc(8), backgroundColor: c.mode === 'light' ? '#030A0D' : c.panel2 }}
+      style={{
+        height: h,
+        borderRadius: sc(12),
+        overflow: "hidden",
+        marginTop: sc(8),
+        backgroundColor: c.mode === "light" ? "#030A0D" : c.panel2,
+      }}
     >
-      <View style={{ position: 'absolute', left: 0, right: 0, top: sc(6), alignItems: 'center' }}>
+      <View
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          top: sc(6),
+          alignItems: "center",
+        }}
+      >
         {real ? null : <Mannequin bare height={sc(118)} opacity={0.7} />}
       </View>
-      {real ? <Image source={{ uri: urls.a }} style={{ position: 'absolute', left: 0, top: 0, width, height: h }} resizeMode="cover" /> : null}
-      <Pill style={{ position: 'absolute', left: sc(6), top: sc(6), backgroundColor: c.panel }}>{wk(wA)}</Pill>
+      {real ? (
+        <Image
+          source={{ uri: urls.a }}
+          style={{ position: "absolute", left: 0, top: 0, width, height: h }}
+          resizeMode="cover"
+        />
+      ) : null}
+      <Pill
+        style={{
+          position: "absolute",
+          left: sc(6),
+          top: sc(6),
+          backgroundColor: c.panel,
+        }}
+      >
+        {wk(wA)}
+      </Pill>
 
-      <Animated.View style={{ position: 'absolute', left: x, right: 0, top: 0, bottom: 0, overflow: 'hidden', backgroundColor: '#20251A' }}>
-        <Animated.View style={{ position: 'absolute', left: Animated.multiply(x, -1), width, top: sc(6), alignItems: 'center' }}>
+      <Animated.View
+        style={{
+          position: "absolute",
+          left: x,
+          right: 0,
+          top: 0,
+          bottom: 0,
+          overflow: "hidden",
+          backgroundColor: "#20251A",
+        }}
+      >
+        <Animated.View
+          style={{
+            position: "absolute",
+            left: Animated.multiply(x, -1),
+            width,
+            top: sc(6),
+            alignItems: "center",
+          }}
+        >
           {real ? (
-            <Image source={{ uri: urls.b }} style={{ width, height: h, marginTop: -sc(6) }} resizeMode="cover" />
+            <Image
+              source={{ uri: urls.b }}
+              style={{ width, height: h, marginTop: -sc(6) }}
+              resizeMode="cover"
+            />
           ) : (
-            <Mannequin bare height={sc(118)} colors={{ abs: '#A9CC32', quads: '#D4FF3F' }} />
+            <Mannequin
+              bare
+              height={sc(118)}
+              colors={{ abs: "#A9CC32", quads: "#D4FF3F" }}
+            />
           )}
         </Animated.View>
-        <Pill lime style={{ position: 'absolute', right: sc(6), top: sc(6) }}>
+        <Pill lime style={{ position: "absolute", right: sc(6), top: sc(6) }}>
           {wk(wB)}
         </Pill>
       </Animated.View>
 
-      <Animated.View style={{ position: 'absolute', left: Animated.subtract(x, 1.5), top: 0, bottom: 0, width: 3, backgroundColor: c.lime }} />
       <Animated.View
         style={{
-          position: 'absolute',
+          position: "absolute",
+          left: Animated.subtract(x, 1.5),
+          top: 0,
+          bottom: 0,
+          width: 3,
+          backgroundColor: c.lime,
+        }}
+      />
+      <Animated.View
+        style={{
+          position: "absolute",
           left: Animated.subtract(x, sc(15)),
           top: h / 2 - sc(15),
           width: sc(30),
           height: sc(30),
           borderRadius: sc(15),
           backgroundColor: c.lime,
-          alignItems: 'center',
-          justifyContent: 'center',
+          alignItems: "center",
+          justifyContent: "center",
         }}
       >
         <Icon name="swap" size={sc(15)} color={c.onLime} strokeWidth={2.4} />
