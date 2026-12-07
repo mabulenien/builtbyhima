@@ -6,8 +6,23 @@ public class WatchBridgeModule: Module {
   public func definition() -> ModuleDefinition {
     Name("WatchBridge")
 
+    // Sets ticked on the watch: {"date","dayId","exerciseId","sets":[{set_no,kg,reps}]}
+    Events("onWatchSets")
+
     OnCreate {
+      WatchLink.shared.onSets = { [weak self] json in
+        self?.sendEvent("onWatchSets", ["json": json])
+      }
       WatchLink.shared.activate()
+    }
+
+    OnStartObserving {
+      WatchLink.shared.listening = true
+      WatchLink.shared.drain()
+    }
+
+    OnStopObserving {
+      WatchLink.shared.listening = false
     }
 
     Function("sendToday") { (json: String) in
@@ -25,6 +40,10 @@ public class WatchBridgeModule: Module {
 final class WatchLink: NSObject, WCSessionDelegate {
   static let shared = WatchLink()
   private var pending: String?
+  var onSets: ((String) -> Void)?
+  var listening = false
+  /// sets that came in before the app was listening
+  private var inbox: [String] = []
 
   func activate() {
     guard WCSession.isSupported() else { return }
@@ -52,6 +71,21 @@ final class WatchLink: NSObject, WCSessionDelegate {
 
   func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
     flush()
+  }
+
+  func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+    guard let json = userInfo["sets"] as? String else { return }
+    DispatchQueue.main.async {
+      self.inbox.append(json)
+      self.drain()
+    }
+  }
+
+  func drain() {
+    guard listening, let cb = onSets else { return }
+    let items = inbox
+    inbox.removeAll()
+    items.forEach(cb)
   }
 
   func sessionDidBecomeInactive(_ session: WCSession) {}

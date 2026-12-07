@@ -1,6 +1,7 @@
-// Keeps the Apple Watch app up to date with today's workout (names in the app's language).
+// Keeps the Apple Watch app up to date with today's workout (names in the app's language),
+// and saves the sets ticked on the watch like sets ticked in the app.
 import { useEffect } from 'react';
-import { sendTodayToWatch } from '../../modules/watch-bridge';
+import { onWatchSets, sendTodayToWatch } from '../../modules/watch-bridge';
 import { dayList } from '../data/plan';
 import { useApp } from '../state/app';
 import { useData } from '../state/data';
@@ -9,7 +10,7 @@ const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 
 export function WatchSync() {
   const { lang } = useApp();
-  const { week } = useData();
+  const { week, logSets } = useData();
   const day = week?.[0];
   useEffect(() => {
     if (!day) return;
@@ -17,6 +18,7 @@ export function WatchSync() {
     const payload = {
       date: ymd(new Date()),
       lang,
+      dayId: day.id,
       title: ar ? day.ar : day.en,
       rest: !!day.rest,
       minutes: day.minutes,
@@ -30,9 +32,20 @@ export function WatchSync() {
             reps: e.reps,
             rest: e.rest ?? 90,
             note: e.note ? (ar ? e.note.ar : e.note.en) : null,
+            bodyweight: !!e.bodyweight,
+            last: (e.last ?? []).map((l) => ({ kg: l.kg, reps: l.reps })),
           })),
     };
     sendTodayToWatch(JSON.stringify(payload));
   }, [day, lang]);
+
+  useEffect(
+    () =>
+      onWatchSets((s) => {
+        if (s.date !== ymd(new Date()) || !s.exerciseId || !s.sets?.length) return;
+        logSets(s.dayId || undefined, s.exerciseId, s.sets);
+      }),
+    [logSets],
+  );
   return null;
 }
