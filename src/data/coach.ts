@@ -67,6 +67,7 @@ export type ClientDetail = {
 export type ChatMsg = { id: string; client_id: string; sender_id: string; body: string; created_at: string; read_at: string | null; state?: 'sending' | 'failed'; kind?: 'text' | 'voice'; audio_path?: string | null; duration_ms?: number | null; /** a voice note still on this phone (being sent, or a sample) */ local_uri?: string };
 
 const DAY = 86400000;
+export const DAY_MS = DAY;
 const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 export const dateOf = (s: string) => {
   const [y, m, d] = s.slice(0, 10).split('-').map(Number);
@@ -76,16 +77,27 @@ export const dateOf = (s: string) => {
 export const daysSince = (s: string) => Math.floor((midnight(new Date()) - midnight(s.length > 10 ? new Date(s) : dateOf(s))) / DAY);
 export const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-export type Pkg = { state: 'none' | 'active' | 'ending' | 'ended'; daysLeft: number; week: number; weeks: number; pct: number };
+export type Pkg = { state: 'none' | 'active' | 'ending' | 'ended'; daysLeft: number; week: number; weeks: number; pct: number; /** days until a renewed package starts (0 = already running) */ startsIn: number };
 
 /** Where the client's package stands today. "ending" = 7 days or fewer left. */
 export function pkg(r: Pick<ClientRow, 'package_weeks' | 'package_start'>): Pkg {
-  if (!r.package_weeks || !r.package_start) return { state: 'none', daysLeft: 0, week: 0, weeks: 0, pct: 0 };
+  if (!r.package_weeks || !r.package_start) return { state: 'none', daysLeft: 0, week: 0, weeks: 0, pct: 0, startsIn: 0 };
   const total = r.package_weeks * 7;
-  const gone = Math.max(0, daysSince(r.package_start));
+  const since = daysSince(r.package_start);
+  const gone = Math.max(0, since);
   const daysLeft = total - gone;
   const week = Math.min(r.package_weeks, Math.floor(gone / 7) + 1);
-  return { state: daysLeft < 0 ? 'ended' : daysLeft <= 7 ? 'ending' : 'active', daysLeft: Math.max(0, daysLeft), week, weeks: r.package_weeks, pct: Math.min(1, gone / total) };
+  return { state: daysLeft < 0 ? 'ended' : daysLeft <= 7 ? 'ending' : 'active', daysLeft: Math.max(0, daysLeft), week, weeks: r.package_weeks, pct: Math.min(1, gone / total), startsIn: Math.max(0, -since) };
+}
+
+/**
+ * The day a renewed package starts: when the current package is still running, the new one
+ * follows on after it ends (the client keeps the days they paid for); otherwise the payment day.
+ */
+export function renewStart(r: Pick<ClientRow, 'package_weeks' | 'package_start'>, paidOn: string) {
+  if (!r.package_weeks || !r.package_start) return paidOn;
+  const end = ymd(new Date(dateOf(r.package_start).getTime() + r.package_weeks * 7 * DAY));
+  return end > paidOn ? end : paidOn;
 }
 
 /** Share of the planned training days done in the last 7 days (0 to 1), or null with no plan. */
@@ -159,11 +171,17 @@ const SEEDS: Seed[] = [
   ['Omar Khaled', 'male', 'fat', 96.4, 91.2, 84, 23.1, 12, 30, 0, 1, 0, 4, 2, 'Coach, can I swap rice for potato today?', 1],
   ['Sara Mostafa', 'female', 'fat', 71.0, 67.8, 62, 27.4, 12, 44, 2, 0, 1, 4, 0, 'Thank you, the new plan feels great', 20],
   ['Youssef Adel', 'male', 'muscle', 68.5, 70.9, 76, 14.2, 12, 80, 11, 0, 6, 1, 0, 'Travelling this week', 150],
-  ['Mariam Hany', 'female', 'fit', 63.2, 62.0, 60, 24.0, 12, 9, 1, 1, 0, 5, 1, 'Check-in sent', 5],
+  ['Mariam Hany', 'female', 'fit', 63.2, 62.0, 60, 24.0, 12, 5, 1, 1, 0, 5, 1, 'Check-in sent', 5],
   ['Karim Nabil', 'male', 'fat', 104.0, 99.5, 90, 28.6, 12, 60, 6, 0, 2, 3, 0, null, 0],
   ['Nour El-Din', 'male', 'muscle', 74.0, 76.1, 80, 13.0, 12, 88, 4, 0, 1, 5, 0, 'Deal, renewing next week', 30],
   ['Laila Samir', 'female', 'fat', 82.3, 82.3, 70, 31.0, 0, 0, null, 0, null, 0, 0, null, 0],
-  ['Hassan Fathy', 'male', 'fit', 88.0, 85.4, 82, 20.5, 12, 20, 5, 0, 0, 4, 0, 'Done with legs', 3],
+  ['Hassan Fathy', 'male', 'fit', 88.0, 85.4, 82, 20.5, 12, 34, 5, 0, 0, 4, 0, 'Done with legs', 3],
+  ['Ahmed Saeed', 'male', 'fat', 112.0, 101.3, 92, 29.5, 24, 120, 3, 0, 1, 5, 0, null, 0],
+  ['Reem Abdullah', 'female', 'fat', 78.5, 72.1, 65, 30.2, 12, 50, 2, 0, 0, 4, 0, 'Lost another kilo this week', 40],
+  ['Fahad Al-Mutairi', 'male', 'muscle', 70.0, 73.4, 78, 15.0, 12, 65, 4, 0, 1, 4, 0, null, 0],
+  ['Dina Farouk', 'female', 'fit', 59.0, 58.2, 57, 23.0, 4, 22, 1, 0, 2, 3, 0, null, 0],
+  ['Mostafa Gamal', 'male', 'fat', 95.0, 93.8, 85, 26.0, 12, 15, 6, 0, 5, 2, 0, null, 0],
+  ['Nada Ibrahim', 'female', 'muscle', 55.0, 56.4, 58, 22.0, 12, 70, 0, 1, 0, 5, 0, 'Sent my photos', 2],
 ];
 
 export const demoRows = (lang: 'en' | 'ar' = 'en'): ClientRow[] =>
@@ -178,7 +196,7 @@ export const demoRows = (lang: 'en' | 'ar' = 'en'): ClientRow[] =>
     height_cm: sex === 'male' ? 176 + (i % 4) * 2 : 162 + (i % 3) * 2,
     start_weight_kg: start,
     goal_weight_kg: goalKg,
-    package_name: weeks ? (lang === 'ar' ? 'تدريب 3 أشهر' : '3 months coaching') : null,
+    package_name: weeks ? (lang === 'ar' ? `تدريب ${weeks / 4} ${weeks / 4 === 1 ? 'شهر' : 'أشهر'}` : `${weeks / 4} month${weeks / 4 === 1 ? '' : 's'} coaching`) : null,
     package_weeks: weeks || null,
     package_start: weeks ? ago(pAgo) : null,
     onboarded: true,
@@ -210,10 +228,10 @@ export function demoDetail(r: ClientRow): ClientDetail {
       id: `${r.id}-c${i}`,
       checkin_date: ago(lastAgo + (count - 1 - i) * 7),
       weight_kg: newest ? end : w,
-      waist_cm: Math.round((92 - f * 5) * 10) / 10,
+      waist_cm: Math.round(((r.sex === 'female' ? 80 : 92) + (end - start) * f * 0.85) * 10) / 10,
       neck_cm: 38,
       hips_cm: r.sex === 'female' ? Math.round((101 - f * 3) * 10) / 10 : null,
-      body_fat_pct: Math.round(((r.last_body_fat ?? 22) + (1 - f) * 3) * 10) / 10,
+      body_fat_pct: Math.round(((r.last_body_fat ?? 22) + (1 - f) * (r.goal === 'muscle' ? 0.8 : Math.abs(end - start) * 0.5)) * 10) / 10,
       energy: 3 + (i % 3 === 0 ? 1 : 0),
       sleep: 3 + (i % 2),
       hunger: 2 + (i % 3),

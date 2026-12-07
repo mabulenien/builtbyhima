@@ -142,7 +142,7 @@ export function ClientCard({ row, onPress }: { row: ClientRow; onPress: () => vo
   const p = pkg(row);
   const ad = adherence(row);
   const delta = row.last_weight != null && row.start_weight_kg != null ? Math.round((row.last_weight - row.start_weight_kg) * 10) / 10 : null;
-  const pkgText = p.state === 'none' ? k('noPackage') : p.state === 'ended' ? k('ended') : k('daysLeft', { n: n(p.daysLeft) });
+  const pkgText = p.state === 'none' ? k('noPackage') : p.state === 'ended' ? k('ended') : p.startsIn ? k('renewedStarts', { n: n(p.startsIn) }) : k('daysLeft', { n: n(p.daysLeft) });
   const cell = (label: string, value: string, color?: string) => (
     <View style={{ flex: 1 }}>
       <Txt size={10} muted>
@@ -229,12 +229,14 @@ export function WeightChart({ points, goal, height = 120 }: { points: number[]; 
 }
 
 const TABS: Record<string, { icon: IconName; label: CoachKey }> = {
-  index: { icon: 'home', label: 'tabToday' },
-  clients: { icon: 'me', label: 'tabClients' },
+  index: { icon: 'grid', label: 'tabToday' },
+  clients: { icon: 'users', label: 'tabClients' },
+  progress: { icon: 'trend', label: 'tabProgress' },
+  money: { icon: 'wallet', label: 'tabMoney' },
   chats: { icon: 'coach', label: 'tabChats' },
 };
 
-/** The coach's own floating tab bar: Today, Clients, Chats (with what is waiting on each). */
+/** The coach's own floating tab bar on a phone: Today, Clients, Progress, Money, Chats (with what is waiting on each). */
 export function CoachTabBar({ state, navigateToTab }: BottomTabBarProps) {
   const { c } = useApp();
   const d = useDir();
@@ -245,7 +247,7 @@ export function CoachTabBar({ state, navigateToTab }: BottomTabBarProps) {
   const unread = rows.reduce((a, r) => a + r.unread, 0);
   const review = rows.reduce((a, r) => a + r.to_review, 0);
   return (
-    <View style={{ position: 'absolute', left: sc(28), right: sc(28), bottom: Math.max(insets.bottom - 6, sc(14)) }}>
+    <View style={{ position: 'absolute', left: sc(14), right: sc(14), bottom: Math.max(insets.bottom - 6, sc(14)) }}>
       <View style={{ height: h, borderRadius: h / 2, overflow: 'hidden', borderWidth: 1, borderColor: c.glassBorder, shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 20, shadowOffset: { width: 0, height: 12 } }}>
         <BlurView intensity={Platform.OS === 'ios' ? 55 : 80} tint={c.mode === 'dark' ? 'systemChromeMaterialDark' : 'systemChromeMaterialLight'} style={{ flex: 1, flexDirection: d.row, padding: 4, backgroundColor: c.glass }}>
           {state.routes.map((route) => {
@@ -258,14 +260,14 @@ export function CoachTabBar({ state, navigateToTab }: BottomTabBarProps) {
               <Press key={route.key} accessibilityLabel={k(meta.label)} style={{ flex: 1 }} onPress={() => (focused ? null : navigateToTab(route.key))}>
                 <View style={{ flex: 1, borderRadius: (h - 8) / 2, alignItems: 'center', justifyContent: 'center', gap: 3, backgroundColor: focused ? c.chip : 'transparent' }}>
                   <View>
-                    <Icon name={meta.icon} size={sc(22)} color={color} />
+                    <Icon name={meta.icon} size={sc(21)} color={color} />
                     {count > 0 ? (
                       <View style={{ position: 'absolute', top: -sc(5), right: -sc(12) }}>
                         <Badge n={count} />
                       </View>
                     ) : null}
                   </View>
-                  <Txt w={600} size={10} color={color} align="center">
+                  <Txt w={600} size={9.5} color={color} align="center" numberOfLines={1}>
                     {k(meta.label)}
                   </Txt>
                 </View>
