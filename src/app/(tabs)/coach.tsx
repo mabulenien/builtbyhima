@@ -1,13 +1,15 @@
-import React from 'react';
-import { View } from 'react-native';
+import React from "react";
+import { View } from "react-native";
 
-import { Chat } from '../../components/Chat';
-import { Plans } from '../../components/Plans';
-import { Txt } from '../../components/Txt';
-import { Avatar, Row } from '../../components/ui';
-import { useK } from '../../i18n/coach';
-import { useApp } from '../../state/app';
-import { useData } from '../../state/data';
+import { Chat } from "../../components/Chat";
+import { Plans } from "../../components/Plans";
+import { Txt } from "../../components/Txt";
+import { router } from "expo-router";
+import { Icon } from "../../components/Icon";
+import { Avatar, Press, Row } from "../../components/ui";
+import { useK } from "../../i18n/coach";
+import { useApp } from "../../state/app";
+import { useData } from "../../state/data";
 
 // The 4th tab: coach chat for Hima's clients, Plans for people training on their own
 export default function CoachTab() {
@@ -26,20 +28,32 @@ function Coach() {
     <Chat
       tabs
       clientId={linked ? session.user.id : null}
-      empty={k('chatEmptyClient')}
-      locked={linked ? undefined : profile?.role === 'coach' ? k('chatCoachSelf') : k('chatNoCoach')}
+      empty={k("chatEmptyClient")}
+      locked={
+        linked
+          ? undefined
+          : profile?.role === "coach"
+            ? k("chatCoachSelf")
+            : k("chatNoCoach")
+      }
       header={
-        <Row>
-          <Avatar name="H" size={38} />
-          <View style={{ flex: 1 }}>
-            <Txt w={700} size={13}>
-              {t('coach.name')}
-            </Txt>
-            <Txt size={11} muted>
-              {k('coach')}
-            </Txt>
-          </View>
-        </Row>
+        <Press
+          onPress={() => router.push("/coach-profile" as never)}
+          haptic={false}
+        >
+          <Row>
+            <Avatar name="H" size={38} />
+            <View style={{ flex: 1 }}>
+              <Txt w={700} size={13}>
+                {t("coach.name")}
+              </Txt>
+              <Txt size={11} muted>
+                {k("coach")}
+              </Txt>
+            </View>
+            <Icon name="chev" size={14} color="#888" />
+          </Row>
+        </Press>
       }
     />
   );

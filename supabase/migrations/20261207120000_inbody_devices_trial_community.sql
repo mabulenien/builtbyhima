@@ -26,7 +26,7 @@ create policy "read inbody" on public.inbody_scans for select to authenticated
 create policy "add own inbody" on public.inbody_scans for insert to authenticated with check (client_id = (select auth.uid()));
 create policy "edit own inbody" on public.inbody_scans for update to authenticated
   using (client_id = (select auth.uid())) with check (client_id = (select auth.uid()));
-create policy "delete own inbody" on public.inbody_scans for delete to authenticated using (client_id = (select auth.uid()));
+create policy "remove own inbody" on public.inbody_scans for delete to authenticated using (client_id = (select auth.uid()));
 
 -- ============ one device per account ============
 -- The phone that signed in last is the only one allowed. Older phones notice and sign out.
@@ -131,7 +131,7 @@ create policy "members see members" on public.community_members for select to au
 create policy "join as myself" on public.community_members for insert to authenticated with check (user_id = (select auth.uid()));
 create policy "edit my membership" on public.community_members for update to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
-create policy "leave" on public.community_members for delete to authenticated using (user_id = (select auth.uid()));
+create policy "leave community" on public.community_members for delete to authenticated using (user_id = (select auth.uid()));
 
 create table if not exists public.community_blocks (
   blocker uuid not null references public.profiles(id) on delete cascade,
@@ -165,7 +165,7 @@ create policy "members read posts" on public.community_posts for select to authe
   );
 create policy "members post" on public.community_posts for insert to authenticated
   with check (user_id = (select auth.uid()) and private.is_member() and not hidden);
-create policy "delete own post" on public.community_posts for delete to authenticated
+create policy "remove own post" on public.community_posts for delete to authenticated
   using (user_id = (select auth.uid()) or private.is_coach());
 create policy "coach moderates" on public.community_posts for update to authenticated
   using (private.is_coach()) with check (private.is_coach());
@@ -202,7 +202,6 @@ begin
   end if;
   return new;
 end $$;
-drop trigger if exists community_reports_hide on public.community_reports;
 create trigger community_reports_hide after insert on public.community_reports for each row execute function private.hide_reported();
 
 -- photos on the wall: a private bucket only members can read
@@ -213,7 +212,7 @@ create policy "community: members read photos" on storage.objects for select to 
   using (bucket_id = 'community-photos' and (private.is_member() or private.is_coach()));
 create policy "community: add own photos" on storage.objects for insert to authenticated
   with check (bucket_id = 'community-photos' and (storage.foldername(name))[1] = (select auth.uid())::text and private.is_member());
-create policy "community: delete own photos" on storage.objects for delete to authenticated
+create policy "community: remove own photos" on storage.objects for delete to authenticated
   using (bucket_id = 'community-photos' and ((storage.foldername(name))[1] = (select auth.uid())::text or private.is_coach()));
 
 -- leaderboard of the last 7 days. metric: workouts | progress | steps | calories (daily averages for the last two)

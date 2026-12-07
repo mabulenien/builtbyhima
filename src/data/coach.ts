@@ -64,7 +64,7 @@ export type ClientDetail = {
   notes: string;
 };
 
-export type ChatMsg = { id: string; client_id: string; sender_id: string; body: string; created_at: string; read_at: string | null; state?: 'sending' | 'failed'; kind?: 'text' | 'voice'; audio_path?: string | null; duration_ms?: number | null; /** a voice note still on this phone (being sent, or a sample) */ local_uri?: string };
+export type ChatMsg = { id: string; client_id: string; sender_id: string; body: string; created_at: string; read_at: string | null; state?: 'sending' | 'failed'; kind?: 'text' | 'voice' | 'photo' | 'card'; audio_path?: string | null; image_path?: string | null; duration_ms?: number | null; /** a voice note still on this phone (being sent, or a sample) */ local_uri?: string };
 
 const DAY = 86400000;
 export const DAY_MS = DAY;
