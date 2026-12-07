@@ -89,6 +89,7 @@ export function Reminders() {
     waterGoal,
     motiv,
     set,
+    workoutDone,
   } = useApp();
   const { week, meals, streak, workoutsDone } = useData();
   const ar = lang === "ar";
@@ -183,6 +184,18 @@ export function Reminders() {
             body: word,
             date: at(day, ramadan ? 14 : 8, 0),
             url: "/(tabs)",
+          });
+        }
+        // streak saver: tonight only, when today's training isn't logged yet (made again when it is)
+        if (i === 0 && reminders.workout && !plan.rest && !workoutDone && streak >= 2) {
+          jobs.push({
+            id: `${PREFIX}streak`,
+            title: ar ? `${streak} ${streak <= 10 ? "أيام" : "يومًا"} متتالية 🔥` : `${streak} days in a row 🔥`,
+            body: ar
+              ? "لا تُضِعها الليلة. عشرون دقيقة تكفي للحفاظ عليها."
+              : "Don't hand it back tonight. Twenty minutes keeps it alive.",
+            date: at(day, ramadan ? 22 : 20, 30),
+            url: "/(tabs)/train",
           });
         }
         if (reminders.workout && !plan.rest) {
@@ -327,6 +340,8 @@ export function Reminders() {
     reminders.checkin,
     reminders.motivation,
     motivSig,
+    workoutDone,
+    streak,
     lang,
     ramadan,
     checkinDay,
