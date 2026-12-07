@@ -59,24 +59,24 @@ export const live3d: Record<string, string> = {
 
 /** `hero`: no buttons, no dragging, a slow rep on the given background (welcome screen). */
 export function Live3D({ model, height, hero, bg: bgProp, pose }: { model: string; height: number; hero?: boolean; bg?: string; /** hold a pose instead of the exercise (welcome: back double biceps) */ pose?: 'backflex' }) {
-  const { t, isDark, lang } = useApp();
+  const { t, isDark, lang, sex } = useApp();
   // the file is usually in memory already (fetched when the app opened); otherwise read it now
-  const [data, setData] = useState<Model3D | undefined>(() => modelReady(model));
+  const [data, setData] = useState<Model3D | undefined>(() => modelReady(model, sex));
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
-    const now = modelReady(model);
+    const now = modelReady(model, sex);
     setData(now);
     setFailed(false);
     if (!now)
-      modelData(model).then(
+      modelData(model, sex).then(
         (d) => live && setData(d),
         () => live && setFailed(true),
       );
     return () => {
       live = false;
     };
-  }, [model]);
+  }, [model, sex]);
 
   const bg = bgProp ?? (isDark ? '#0D0E10' : '#DEDEDE');
   const html = useMemo(() => {
