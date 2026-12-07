@@ -94,7 +94,7 @@
         "@kingstinct/react-native-healthkit",
         {
           "NSHealthShareUsageDescription": "BuiltByHima reads your steps and active calories from Apple Health (including Apple Watch) to show your daily activity, and only puts them on the community leaderboard if you choose to.",
-          "NSHealthUpdateUsageDescription": false,
+          "NSHealthUpdateUsageDescription": "BuiltByHima can save your workouts to Apple Health, only if you allow it.",
           "background": false
         }
       ],
