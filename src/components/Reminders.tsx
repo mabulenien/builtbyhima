@@ -146,12 +146,13 @@ export function Reminders() {
         const name = ar ? plan.ar : plan.en;
         if (reminders.workout && !plan.rest) {
           const [h, m] = ramadan ? [16, 0] : [18, 0];
+          const first = plan.exercises[0];
           jobs.push({
             id: `${PREFIX}workout:${i}`,
-            title: ar ? "وقت التمرين 💪" : "Time to train 💪",
+            title: ar ? `${name} · اليوم 💪` : `${name} · today 💪`,
             body: ar
-              ? `اليوم: ${name}. تمرينك جاهز في التطبيق.`
-              : `Today: ${name}. Your workout is ready in the app.`,
+              ? `${plan.exercises.length} تمارين · حوالي ${plan.minutes} دقيقة. سخّن جيداً وابدأ بـ${first ? first.ar : "التمرين الأول"}.`
+              : `${plan.exercises.length} exercises · about ${plan.minutes} min. Warm up, then start with ${first ? first.en : "your first move"}.`,
             date: at(day, h, m),
             url: "/(tabs)/train",
           });
@@ -161,15 +162,17 @@ export function Reminders() {
             id: `${PREFIX}rest:${i}`,
             title: ar ? "يوم راحة 🌙" : "Rest day 🌙",
             body: ar
-              ? "العضلات تكبر وقت الراحة. امشِ قليلاً، واشرب ماءك، وكمّل البروتين."
-              : "Muscles grow while you rest. Take a walk, drink your water, hit your protein.",
+              ? "العضلات تُبنى وقت الراحة. مشي 20 دقيقة، ماءك، وبروتينك كامل. هذه مهمة اليوم."
+              : "Muscles are built while you rest. A 20-minute walk, your water and your protein. That's today's job.",
             date: at(day, 10, 0),
             url: "/(tabs)",
           });
         }
         if (reminders.meals) {
           const times = mealTimes(meals.meals.length, ramadan);
+          const wd = (day.getDay() + 1) % 7; // 0 = Saturday
           meals.meals.slice(0, times.length).forEach((meal, mi) => {
+            const dish = meal.options?.find((o) => o.days.includes(wd)) ?? meal;
             const [h, m] = times[mi];
             const date = at(day, h, m);
             if (ramadan && h < 12) date.setDate(date.getDate() + 1); // after midnight belongs to that night
@@ -190,10 +193,10 @@ export function Reminders() {
                 : `Meal ${mi + 1}`;
             jobs.push({
               id: `${PREFIX}meal:${i}:${mi}`,
-              title: ar ? `${label} 🍽️` : `${label} 🍽️`,
+              title: ar ? `${label} · ${dish.ar} 🍽️` : `${label} · ${dish.en} 🍽️`,
               body: ar
-                ? `${meal.ar} · ${meal.kcal} سعرة`
-                : `${meal.en} · ${meal.kcal} kcal`,
+                ? `${dish.kcal} سعرة · ${dish.protein} جم بروتين. علّم عليها بعد ما تخلص.`
+                : `${dish.kcal} kcal · ${dish.protein} g protein. Tick it off when you're done.`,
               date,
               url: "/(tabs)/food",
             });
@@ -201,15 +204,31 @@ export function Reminders() {
         }
         if (reminders.water) {
           const hours = ramadan ? [18, 20, 22, 0, 2] : [10, 12, 14, 16, 18, 20];
+          const goal = (waterGoal / 1000).toFixed(1);
+          const lines = ar
+            ? [
+                `ابدأ يومك بكوب كامل. هدفك ${goal} لتر.`,
+                "كوب الآن. العطش يُشبه الجوع أحياناً.",
+                "نصف اليوم. هل أنت في نصف الطريق لهدفك؟",
+                "كوب قبل التمرين = أداء أقوى.",
+                "كوب الآن، وسجّله في التطبيق.",
+                `آخر كوب لليوم. أكمل الـ${goal} لتر.`,
+              ]
+            : [
+                `Start the day with a full glass. Goal today: ${goal} L.`,
+                "A glass now. Thirst often feels like hunger.",
+                "Halfway through the day. Halfway to your goal?",
+                "A glass before training means a stronger session.",
+                "A glass now, then log it in the app.",
+                `Last glass of the day. Finish your ${goal} L.`,
+              ];
           hours.forEach((h, wi) => {
             const date = at(day, h, 0);
             if (ramadan && h < 12) date.setDate(date.getDate() + 1);
             jobs.push({
               id: `${PREFIX}water:${i}:${wi}`,
-              title: ar ? "اشرب ماء 💧" : "Drink water 💧",
-              body: ar
-                ? `هدفك اليوم ${(waterGoal / 1000).toFixed(1)} لتر. كوب الآن.`
-                : `Your goal today is ${(waterGoal / 1000).toFixed(1)} L. Have a glass now.`,
+              title: ar ? "وقت الماء 💧" : "Water break 💧",
+              body: lines[Math.min(wi, lines.length - 1)],
               date,
               url: "/water",
             });
@@ -225,8 +244,8 @@ export function Reminders() {
             id: `${PREFIX}checkin:${i}`,
             title: ar ? "يوم المتابعة 📸" : "Check-in day 📸",
             body: ar
-              ? "سجّل وزنك وصورك اليوم حتى يراجع هيما تقدّمك."
-              : "Log your weight and photos today so Hima can review your progress.",
+              ? "اوزن نفسك قبل الفطار، ثم 3 صور. هيما يراجع تقدّمك اليوم."
+              : "Weigh in before breakfast, then 3 photos. Hima reviews your progress today.",
             date: at(day, 9, 0),
             url: "/checkin",
           });
