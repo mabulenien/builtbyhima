@@ -53,7 +53,11 @@ export type IconName =
   | 'spark'
   | 'clock'
   | 'ban'
-  | 'image';
+  | 'image'
+  | 'wallet'
+  | 'grid'
+  | 'trend'
+  | 'calendar';
 
 type Props = { name: IconName; size?: number; color: string; strokeWidth?: number };
 
@@ -273,6 +277,50 @@ export function Icon({ name, size = 22, color, strokeWidth = 1.8 }: Props) {
         <>
           <Path {...s} d="M3 3v16a2 2 0 0 0 2 2h16" />
           <Path {...s} d="m19 9-5 5-4-4-3 3" />
+        </>
+      );
+      break;
+    case 'wallet':
+      body = (
+        <>
+          <Path {...s} d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3" />
+          <Path {...s} d="M21 8h-5a3 3 0 0 0 0 6h5z" />
+          <Circle {...f} cx="16.5" cy="11" r="1" />
+        </>
+      );
+      break;
+    case 'users':
+      body = (
+        <>
+          <Circle {...s} cx="9" cy="8" r="3.5" />
+          <Path {...s} d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+          <Path {...s} d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.5A6.5 6.5 0 0 1 21.5 20" />
+        </>
+      );
+      break;
+    case 'grid':
+      body = (
+        <>
+          <Rect {...s} x="3" y="3" width="7.5" height="7.5" rx="2" />
+          <Rect {...s} x="13.5" y="3" width="7.5" height="7.5" rx="2" />
+          <Rect {...s} x="3" y="13.5" width="7.5" height="7.5" rx="2" />
+          <Rect {...s} x="13.5" y="13.5" width="7.5" height="7.5" rx="2" />
+        </>
+      );
+      break;
+    case 'trend':
+      body = (
+        <>
+          <Path {...s} d="m3 17 6-6 4 4 8-8" />
+          <Path {...s} d="M15 7h6v6" />
+        </>
+      );
+      break;
+    case 'calendar':
+      body = (
+        <>
+          <Rect {...s} x="3" y="4.5" width="18" height="16.5" rx="3" />
+          <Path {...s} d="M3 9.5h18M8 2.5v4M16 2.5v4" />
         </>
       );
       break;

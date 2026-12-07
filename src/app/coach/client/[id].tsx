@@ -11,7 +11,8 @@ import { Label, Txt } from '../../../components/Txt';
 import { Bar, Btn, Card, Divider, IconBtn, Pill, Press, Rise, Row, Seg, success } from '../../../components/ui';
 import { ClientDetail, flags, pkg, ymd } from '../../../data/coach';
 import { goBack } from '../../../data/nav';
-import { useK } from '../../../i18n/coach';
+import { METHOD_KEY, useK } from '../../../i18n/coach';
+import { Currency, money, totals } from '../../../data/money';
 import { StringKey } from '../../../i18n/strings';
 import { useApp, useDir } from '../../../state/app';
 import { editTarget, useCoach } from '../../../state/coach';
@@ -28,6 +29,7 @@ export default function CoachClient() {
   const when = useWhen();
   const coach = useCoach();
   const row = coach.client(id);
+  const myPays = coach.payments.filter((x) => x.client_id === id);
   const [detail, setDetail] = useState<ClientDetail | null>(null);
   const [notes, setNotes] = useState('');
   const [notesSaved, setNotesSaved] = useState('');
@@ -239,13 +241,55 @@ export default function CoachClient() {
               <Bar value={p.pct} color={p.state === 'ended' ? c.red : p.state === 'ending' ? c.orange : undefined} />
               <Row between style={{ marginTop: sc(6) }}>
                 <Txt size={11} muted>
-                  {k('pkgWeek', { a: n(p.week), b: n(p.weeks) })}
+                  {p.startsIn ? k('renewedStarts', { n: n(p.startsIn) }) : k('pkgWeek', { a: n(p.week), b: n(p.weeks) })}
                 </Txt>
                 <Txt size={11} w={700} color={p.state === 'ended' ? c.red : p.state === 'ending' ? c.orange : undefined}>
                   {p.state === 'ended' ? k('ended') : k('daysLeft', { n: n(p.daysLeft) })}
                 </Txt>
               </Row>
             </>
+          )}
+        </Card>
+      </Rise>
+
+      {/* payments: what this client has paid, and a quick way to record the next one */}
+      <Rise i={1} style={{ gap: sc(8) }}>
+        <Row between>
+          <Label>{k('payments')}</Label>
+          <Pill lime icon="plus" onPress={() => router.push(`/coach/payment?client=${id}` as never)}>
+            {k('recordShort')}
+          </Pill>
+        </Row>
+        <Card padV={4} padH={12}>
+          {myPays.length ? (
+            <>
+              {myPays.slice(0, 4).map((x, i) => (
+                <View key={x.id}>
+                  {i > 0 ? <Divider /> : null}
+                  <Row between style={{ paddingVertical: sc(9) }}>
+                    <View style={{ flex: 1 }}>
+                      <Txt w={700} size={13} latin>
+                        {money(x.amount, x.currency, n)}
+                      </Txt>
+                      <Txt size={11} muted>
+                        {`${n(shortDate(x.paid_on, lang))} · ${k(METHOD_KEY[x.method])}`}
+                      </Txt>
+                    </View>
+                    <Txt size={11} w={700} color={x.status === 'paid' ? c.limeText : x.status === 'pending' ? c.orange : c.muted}>
+                      {k(x.status === 'paid' ? 'paid' : x.status === 'pending' ? 'pending' : 'refunded')}
+                    </Txt>
+                  </Row>
+                </View>
+              ))}
+              <Divider />
+              <Txt size={11} muted style={{ paddingVertical: sc(8) }}>
+                {k('totalPaid', { v: Object.entries(totals(myPays)).map(([cur, v]) => money(v ?? 0, cur as Currency, n)).join(' + ') || '0' })}
+              </Txt>
+            </>
+          ) : (
+            <Txt size={12} muted style={{ paddingVertical: sc(10) }}>
+              {k('noPaymentsClient')}
+            </Txt>
           )}
         </Card>
       </Rise>

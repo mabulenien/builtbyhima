@@ -1,6 +1,6 @@
 import { BlurView } from 'expo-blur';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleProp, View, ViewStyle } from 'react-native';
+import { Animated, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleProp, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useApp } from '../state/app';
@@ -49,9 +49,12 @@ export function Screen({
   // boxes) and moves to the end of the page instead, and the page scrolls to the box being typed in.
   const typing = useKeyboardOpen();
   const inline = !!footer && scroll && typing;
+  // on a computer browser the page stays a comfortable reading width in the middle
+  const { width } = useWindowDimensions();
+  const desk: ViewStyle | null = Platform.OS === 'web' && width >= 900 ? { width: '100%', maxWidth: 820, alignSelf: 'center', paddingTop: sc(24) } : null;
   const bottom = tabs ? sc(TAB_SPACE) + insets.bottom : footer ? sc(12) : insets.bottom + sc(20);
   const content = (
-    <View style={[{ paddingHorizontal: sc(18), paddingTop: sc(6), gap: sc(gap), paddingBottom: bottom }, !scroll && { flex: 1 }, style]}>
+    <View style={[{ paddingHorizontal: sc(18), paddingTop: sc(6), gap: sc(gap), paddingBottom: bottom }, !scroll && { flex: 1 }, desk, style]}>
       {children}
       {inline ? <View style={{ paddingTop: sc(6) }}>{footer}</View> : null}
     </View>
@@ -65,7 +68,7 @@ export function Screen({
       ) : (
         content
       )}
-      {footer && !inline ? <View style={{ paddingHorizontal: sc(18), paddingTop: sc(8), paddingBottom: insets.bottom + sc(12) }}>{footer}</View> : null}
+      {footer && !inline ? <View style={[{ paddingHorizontal: sc(18), paddingTop: sc(8), paddingBottom: insets.bottom + sc(12) }, desk && { width: '100%', maxWidth: 820, alignSelf: 'center' }]}>{footer}</View> : null}
     </KeyboardAvoidingView>
   );
 }

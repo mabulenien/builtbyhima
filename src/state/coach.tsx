@@ -5,7 +5,8 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { File } from 'expo-file-system';
 import { AppState, Platform } from 'react-native';
 
-import { ChatMsg, ClientDetail, ClientRow, CoachCheckin, demoDetail, demoRows, demoThread, ymd } from '../data/coach';
+import { ChatMsg, ClientDetail, ClientRow, CoachCheckin, demoDetail, demoRows, demoThread, renewStart, ymd } from '../data/coach';
+import { demoPayments, Payment } from '../data/money';
 import type { PlanDay } from '../data/plan';
 import type { Meal } from '../data/sample';
 import { supabase } from '../lib/supabase';
@@ -18,6 +19,10 @@ type Ctx = {
   /** sample clients are showing instead of real ones */
   demo: boolean;
   rows: ClientRow[];
+  /** every payment, newest first (money tracker) */
+  payments: Payment[];
+  /** every client's weigh-ins, oldest first (progress board) */
+  weights: Record<string, WeighIn[]>;
   /** the first load has finished */
   loaded: boolean;
   refresh: () => Promise<void>;
@@ -29,13 +34,22 @@ type Ctx = {
   saveNotes: (clientId: string, body: string) => Promise<boolean>;
   saveWorkout: (clientId: string, days: PlanDay[]) => Promise<string | null>;
   saveMeals: (clientId: string, plan: MealPlan) => Promise<string | null>;
+  /** record a payment; with `renew` the client's package starts again on the payment day */
+  addPayment: (p: Omit<Payment, 'id' | 'created_at'>, renew: boolean) => Promise<boolean>;
+  /** with `renew` a payment marked paid also starts the client's next package */
+  setPaymentStatus: (id: string, status: Payment['status'], renew?: boolean) => Promise<boolean>;
+  deletePayment: (id: string) => Promise<boolean>;
   /** the conversation was opened: its unread count is now 0 */
   seen: (clientId: string) => void;
   /** a message was sent or received in a conversation */
   touched: (clientId: string, m: ChatMsg) => void;
 };
 
+export type WeighIn = { date: string; kg: number; bf: number | null; waist: number | null };
+
 const CoachContext = createContext<Ctx | null>(null);
+
+const sortPays = (list: Payment[]) => [...list].sort((a, b) => b.paid_on.localeCompare(a.paid_on) || b.created_at.localeCompare(a.created_at));
 
 const num = (v: unknown) => (v == null ? null : Number(v));
 const cleanRow = (r: Record<string, unknown>): ClientRow =>
@@ -66,22 +80,45 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
   const demo = app.coachDemo;
   const [rows, setRows] = useState<ClientRow[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const demoStore = useRef<{ rows: ClientRow[]; detail: Record<string, ClientDetail> } | null>(null);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [weights, setWeights] = useState<Record<string, WeighIn[]>>({});
+  const demoStore = useRef<{ rows: ClientRow[]; detail: Record<string, ClientDetail>; payments: Payment[] } | null>(null);
 
   const refresh = useCallback(async () => {
     if (demo) {
-      demoStore.current ??= { rows: demoRows(app.lang), detail: {} };
-      setRows(demoStore.current.rows);
+      if (!demoStore.current) {
+        const r = demoRows(app.lang);
+        demoStore.current = { rows: r, detail: {}, payments: sortPays(demoPayments(r)) };
+      }
+      const store = demoStore.current;
+      setRows(store.rows);
+      setPayments(store.payments);
+      const w: Record<string, WeighIn[]> = {};
+      for (const r of store.rows) w[r.id] = (store.detail[r.id] ??= demoDetail(r)).checkins.map((x) => ({ date: x.checkin_date, kg: x.weight_kg, bf: x.body_fat_pct, waist: x.waist_cm }));
+      setWeights(w);
       setLoaded(true);
       return;
     }
     if (!uid || !isCoach) {
       setRows([]);
+      setPayments([]);
+      setWeights({});
       return;
     }
-    const { data, error } = await supabase.rpc('coach_overview');
-    if (error) return; // offline: keep what we have
-    setRows(((data ?? []) as Record<string, unknown>[]).map(cleanRow));
+    const [o, p, w] = await Promise.all([
+      supabase.rpc('coach_overview'),
+      supabase.from('payments').select('id, client_id, amount, currency, method, status, paid_on, package_name, package_weeks, note, created_at').order('paid_on', { ascending: false }).order('created_at', { ascending: false }).limit(2000),
+      supabase.rpc('coach_weights'),
+    ]);
+    if (o.error) return; // offline: keep what we have
+    setRows(((o.data ?? []) as Record<string, unknown>[]).map(cleanRow));
+    if (!p.error) setPayments(((p.data ?? []) as Payment[]).map((x) => ({ ...x, amount: Number(x.amount) })));
+    if (!w.error) {
+      const map: Record<string, WeighIn[]> = {};
+      for (const x of (w.data ?? []) as { client_id: string; checkin_date: string; weight_kg: number; body_fat_pct: number | null; waist_cm: number | null }[])
+        (map[x.client_id] ??= []).push({ date: x.checkin_date, kg: Number(x.weight_kg), bf: num(x.body_fat_pct), waist: num(x.waist_cm) });
+      setWeights(map);
+    }
     setLoaded(true);
   }, [uid, isCoach, demo, app.lang]);
 
@@ -214,13 +251,55 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       return null;
     };
 
+    const addPayment = async (p: Omit<Payment, 'id' | 'created_at'>, renew: boolean) => {
+      let saved: Payment;
+      if (demo) {
+        saved = { ...p, id: `demo-pay-${Date.now()}`, created_at: new Date().toISOString() };
+      } else {
+        const { data, error } = await supabase.from('payments').insert(p).select('id, client_id, amount, currency, method, status, paid_on, package_name, package_weeks, note, created_at').single();
+        if (error || !data) return false;
+        saved = { ...(data as Payment), amount: Number(data.amount) };
+      }
+      const next = sortPays([saved, ...payments]);
+      setPayments(next);
+      if (demoStore.current) demoStore.current.payments = next;
+      const who = client(p.client_id);
+      if (renew && p.package_weeks && who) await savePackage(p.client_id, { name: p.package_name || who.package_name || 'Coaching', weeks: p.package_weeks, start: renewStart(who, p.paid_on) });
+      return true;
+    };
+
+    const setPaymentStatus = async (id: string, st: Payment['status'], renew?: boolean) => {
+      const pay = payments.find((x) => x.id === id);
+      if (!demo) {
+        const { error } = await supabase.from('payments').update({ status: st }).eq('id', id);
+        if (error) return false;
+      }
+      const next = payments.map((x) => (x.id === id ? { ...x, status: st } : x));
+      setPayments(next);
+      if (demoStore.current) demoStore.current.payments = next;
+      const who = pay ? client(pay.client_id) : undefined;
+      if (renew && st === 'paid' && pay?.package_weeks && who) await savePackage(who.id, { name: pay.package_name || who.package_name || 'Coaching', weeks: pay.package_weeks, start: renewStart(who, pay.paid_on) });
+      return true;
+    };
+
+    const deletePayment = async (id: string) => {
+      if (!demo) {
+        const { error } = await supabase.from('payments').delete().eq('id', id);
+        if (error) return false;
+      }
+      const next = payments.filter((x) => x.id !== id);
+      setPayments(next);
+      if (demoStore.current) demoStore.current.payments = next;
+      return true;
+    };
+
     const seen = (clientId: string) => {
       if (client(clientId)?.unread) patch(clientId, { unread: 0 });
     };
     const touched = (clientId: string, m: ChatMsg) => patch(clientId, { last_message: m.body, last_message_at: m.created_at, last_from_client: m.sender_id === clientId });
 
-    return { isCoach, demo, rows, loaded, refresh, client, loadClient, review, savePackage, saveNotes, saveWorkout, saveMeals, seen, touched };
-  }, [rows, loaded, demo, isCoach, refresh, patch]);
+    return { isCoach, demo, rows, payments, weights, loaded, refresh, client, loadClient, review, savePackage, saveNotes, saveWorkout, saveMeals, addPayment, setPaymentStatus, deletePayment, seen, touched };
+  }, [rows, payments, weights, loaded, demo, isCoach, refresh, patch]);
 
   return <CoachContext.Provider value={value}>{children}</CoachContext.Provider>;
 }
