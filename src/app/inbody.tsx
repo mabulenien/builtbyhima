@@ -1,6 +1,4 @@
 import * as DocumentPicker from 'expo-document-picker';
-import { File } from 'expo-file-system';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -56,7 +54,11 @@ const W = {
   sample: ['Sample: your own scans will show here', 'مثال: ستظهر فحوصك هنا'],
   healthy: ['Healthy {x}', 'الطبيعي {x}'],
   vOk: ['10 or less is healthy', '10 أو أقل طبيعي'],
-  noKey: ['Reading sheets is not switched on yet. Type the numbers instead.', 'قراءة النتائج غير مفعّلة بعد. اكتب الأرقام بدلاً من ذلك.'],
+  noReader: ['Reading the sheet works in the BBH app on your phone. Type the numbers for now.', 'قراءة النتيجة تعمل في تطبيق BBH على هاتفك. اكتب الأرقام الآن.'],
+  scanned: ['This PDF is a picture of the page. Take a photo of it instead, or type the numbers.', 'ملف PDF هذا صورة للصفحة. صوّره بالكاميرا بدلاً من ذلك أو اكتب الأرقام.'],
+  foundN: ['We found {x} of 9 numbers', 'وجدنا {x} من 9 أرقام'],
+  foundD: ['Read on your phone. Check each one against your sheet and fill any empty box.', 'قُرئت على هاتفك. طابق كل رقم مع ورقتك واملأ أي خانة فارغة.'],
+  private: ['Read on your phone. The file is never uploaded.', 'تُقرأ على هاتفك ولا يُرفع الملف أبداً.'],
   notInbody: ['That does not look like an InBody sheet. Try again or type the numbers.', 'لا يبدو هذا نتيجة InBody. حاول مجدداً أو اكتب الأرقام.'],
   failed: ['Could not read it. Try a clearer photo, or type the numbers.', 'تعذّرت القراءة. جرّب صورة أوضح أو اكتب الأرقام.'],
   signIn: ['Sign in to save your scans.', 'سجّل الدخول لحفظ فحوصك.'],
@@ -87,49 +89,44 @@ export default function InBody() {
   const fmtDate = (s: string) =>
     new Date(`${s}T12:00:00`).toLocaleDateString(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
-  // --- getting the sheet ---
-  async function send(base64: string, type: string, src: InbodyScan['source']) {
-    setSource(src);
+  // --- getting the sheet: read on the phone, free, nothing uploaded ---
+  const [found, setFound] = useState<number | null>(null);
+  async function read(kind: 'pdf' | 'photo', uri: string) {
+    setSource(kind);
     setStep('reading');
-    const r = await readSheet(base64, type);
+    const [r] = await Promise.all([readSheet(kind, uri), new Promise((ok) => setTimeout(ok, 900))]);
     if (r.scan) {
       setDraft(r.scan);
+      setFound(r.found ?? null);
       setTyped(false);
       setStep('review');
       success();
       return;
     }
-    showToast(L(r.error === 'not_set_up' ? 'noKey' : r.error === 'not_inbody' ? 'notInbody' : r.error === 'not_signed_in' ? 'signIn' : 'failed'));
+    const msg: Record<string, keyof typeof W> = { unavailable: 'noReader', scanned: 'scanned', not_inbody: 'notInbody' };
+    showToast(L(msg[r.error ?? ''] ?? 'failed'));
     setDraft(emptyScan());
+    setFound(null);
     setTyped(true);
     setStep('review');
-  }
-  async function shrink(uri: string) {
-    const img = await ImageManipulator.manipulate(uri).resize({ width: 1600 }).renderAsync();
-    const out = await img.saveAsync({ compress: 0.8, format: SaveFormat.JPEG, base64: true });
-    return out.base64 ?? '';
   }
   async function fromCamera() {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     const res = perm.granted
-      ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.9 })
-      : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9 });
+      ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 })
+      : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
     if (res.canceled || !res.assets?.[0]) return;
-    send(await shrink(res.assets[0].uri), 'image/jpeg', 'photo');
+    read('photo', res.assets[0].uri);
   }
   async function fromLibrary() {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9 });
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
     if (res.canceled || !res.assets?.[0]) return;
-    send(await shrink(res.assets[0].uri), 'image/jpeg', 'photo');
+    read('photo', res.assets[0].uri);
   }
   async function fromPdf() {
-    const res = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true, base64: Platform.OS === 'web' });
+    const res = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true });
     if (res.canceled || !res.assets?.[0]) return;
-    const a = res.assets[0];
-    let b64 = '';
-    if (Platform.OS === 'web') b64 = (a.base64 ?? a.uri.split(',')[1] ?? '').replace(/^data:.*?;base64,/, '');
-    else b64 = await new File(a.uri).base64();
-    send(b64, 'application/pdf', 'pdf');
+    read('pdf', res.assets[0].uri);
   }
 
   async function save() {
@@ -145,7 +142,7 @@ export default function InBody() {
   }
 
   if (step === 'reading') return <Reading />;
-  if (step === 'review') return <Review draft={draft} setDraft={setDraft} typed={typed} onSave={save} onCancel={() => setStep('home')} />;
+  if (step === 'review') return <Review draft={draft} setDraft={setDraft} typed={typed} found={found} onSave={save} onCancel={() => setStep('home')} />;
 
   return (
     <Screen
@@ -199,6 +196,14 @@ export default function InBody() {
                 {L('manual')}
               </Txt>
             </Press>
+          </Rise>
+          <Rise i={6}>
+            <Row gap={6} style={{ justifyContent: 'center' }}>
+              <Icon name="lock" size={sc(12)} color={c.muted} />
+              <Txt size={10.5} muted>
+                {L('private')}
+              </Txt>
+            </Row>
           </Rise>
         </>
       ) : latest ? (
@@ -531,7 +536,7 @@ function Reading() {
 }
 
 /** Check (or type) the numbers before saving. */
-function Review({ draft, setDraft, typed, onSave, onCancel }: { draft: ScanFields; setDraft: (s: ScanFields) => void; typed: boolean; onSave: () => void; onCancel: () => void }) {
+function Review({ draft, setDraft, typed, found, onSave, onCancel }: { draft: ScanFields; setDraft: (s: ScanFields) => void; typed: boolean; found: number | null; onSave: () => void; onCancel: () => void }) {
   const { c, lang } = useApp();
   const d = useDir();
   const L = useL(W);
@@ -554,7 +559,7 @@ function Review({ draft, setDraft, typed, onSave, onCancel }: { draft: ScanField
       placeholder="–"
       placeholderTextColor={c.muted}
       accessibilityLabel={label}
-      style={{ fontFamily: 'Oswald_600SemiBold', fontSize: sc(18), color: c.fg, width: sc(86), textAlign: 'center', paddingVertical: sc(6), borderRadius: sc(10), borderWidth: 1, borderColor: c.line, backgroundColor: c.panel2 }}
+      style={{ fontFamily: 'Oswald_600SemiBold', fontSize: sc(18), color: c.fg, width: sc(86), textAlign: 'center', paddingVertical: sc(6), borderRadius: sc(10), borderWidth: 1, borderColor: found != null && value == null ? c.orange : c.line, backgroundColor: c.panel2 }}
     />
   );
   return (
@@ -579,6 +584,25 @@ function Review({ draft, setDraft, typed, onSave, onCancel }: { draft: ScanField
           </View>
         </Row>
       </Rise>
+      {found != null ? (
+        <Rise i={1}>
+          <Card highlight>
+            <Row gap={12}>
+              <View style={{ width: sc(40), height: sc(40), borderRadius: sc(20), backgroundColor: c.lime, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="check" size={sc(20)} color={c.onLime} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Txt w={800} size={14}>
+                  {L('foundN', { x: String(found) })}
+                </Txt>
+                <Txt size={11} muted>
+                  {L('foundD')}
+                </Txt>
+              </View>
+            </Row>
+          </Card>
+        </Rise>
+      ) : null}
       <Rise i={1}>
         <Card>
           <View style={{ flexDirection: d.row, alignItems: 'center', justifyContent: 'space-between', paddingVertical: sc(6) }}>

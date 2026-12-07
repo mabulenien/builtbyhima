@@ -1,0 +1,24 @@
+Body Composition Analysis
+Total Body Water
+Dry Lean Mass
+Body Fat Mass
+Weight
+(lbs)
+(lbs)
+(lbs)
+(lbs)
+60.0
+21.6
+48.7
+130.3
+Jane Doe 51 05.04.2015 09 : 46
+[InBody270]
+1168 kcal
+Basal Metabolic Rate
+Left Arm 3.99 lbs 90.2 %
+Right Arm 4.17 lbs 94.1 %
+Left Leg 10.16 lbs 72.8 %
+Right Leg 10.36 lbs 74.3 %
+Trunk 36.9 lbs 92.2 %
+Lean Mass
+Segment

@@ -264,6 +264,12 @@ const en = {
   'ci.photoSoon': 'Camera and private photo storage come in the next part',
   'ci.chat': 'Sent my check-in: {w} kg, body fat {bf}%.',
   'ci.note': 'Body fat is an estimate from the US Navy method. It is not medical advice.',
+  'ci.noteScan': 'Body fat is from your InBody scan this week. Tap Navy to use the tape-measure estimate instead.',
+  'ci.navyShort': 'Navy',
+  'ci.bfScan': 'Body fat (InBody)',
+  'ci.useScan': 'Use my InBody scan',
+  'ci.useNavy': 'Use the Navy estimate',
+  'ci.addScan': 'Scan my InBody sheet',
 
   // 08 progress
   'pr.title': 'Progress',
@@ -669,6 +675,12 @@ const ar: Record<StringKey, string> = {
   'ci.photoSoon': 'الكاميرا وحفظ الصور بأمان قادمة في التحديث القادم',
   'ci.chat': 'أرسلت متابعة الأسبوع: {w} كجم، ونسبة الدهون {bf}%.',
   'ci.note': 'نسبة الدهون تقدير من قياساتك، ولا تُغني عن استشارة الطبيب.',
+  'ci.noteScan': 'نسبة الدهون من فحص InBody هذا الأسبوع. اضغط «القياسات» لاستخدام التقدير من شريط القياس بدلاً منه.',
+  'ci.navyShort': 'القياسات',
+  'ci.bfScan': 'نسبة الدهون (InBody)',
+  'ci.useScan': 'استخدم فحص InBody',
+  'ci.useNavy': 'استخدم تقدير القياسات',
+  'ci.addScan': 'امسح نتيجة InBody',
 
   'pr.title': 'تقدّمي',
   'pr.weeks': '8 أسابيع',

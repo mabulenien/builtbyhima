@@ -1,4 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
+import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { ActivityIndicator, Image, View } from 'react-native';
 
@@ -9,6 +10,7 @@ import { Screen } from '../components/Screen';
 import { Label, Txt } from '../components/Txt';
 import { Btn, Card, Divider, IconBtn, Pill, Press, Rise, Row, success } from '../components/ui';
 import { navyBodyFat } from '../data/bodyfat';
+import { useInbody } from '../data/inbody';
 import { goBack } from '../data/nav';
 import { StringKey } from '../i18n/strings';
 import { useApp } from '../state/app';
@@ -30,7 +32,16 @@ export default function CheckIn() {
   const [scores, setScores] = useState({ energy: 3, sleep: 3, hunger: 3, stress: 3 });
   const [busy, setBusy] = useState(false);
 
-  const bf = navyBodyFat({ sex, height, waist, neck, hips });
+  const navyBf = navyBodyFat({ sex, height, waist, neck, hips });
+  // a real InBody scan from the last 7 days is the other way to get body fat
+  const ib = useInbody(data.session?.user.id ?? null);
+  const lastScan = ib.sample ? undefined : ib.scans[ib.scans.length - 1];
+  const [now] = useState(() => Date.now());
+  const scanAge = lastScan ? (now - Date.parse(`${lastScan.scan_date}T12:00:00`)) / 86400000 : Infinity;
+  const inbodyBf = lastScan?.pbf != null && scanAge <= 7 ? Number(lastScan.pbf) : null;
+  const [useScan, setUseScan] = useState(true);
+  const fromScan = inbodyBf != null && useScan;
+  const bf = fromScan ? inbodyBf! : navyBf;
   const prevBf = prev?.body_fat_pct ?? null;
   const dw = weight - prevWeight;
   const arrow = (v: number) => (v <= 0 ? '▼' : '▲');
@@ -188,7 +199,7 @@ export default function CheckIn() {
             </Txt>
           </Card>
           <Card pad={10} style={{ flex: 1 }}>
-            <Label>{t('ci.bf')}</Label>
+            <Label>{t(fromScan ? 'ci.bfScan' : 'ci.bf')}</Label>
             <Txt v="num" size={22} style={{ marginTop: sc(2) }}>
               {n(bf.toFixed(1))}
               <Txt size={11} muted>
@@ -201,6 +212,27 @@ export default function CheckIn() {
                 {arrow(bf - prevBf)} {n(Math.abs(bf - prevBf).toFixed(1))}
               </Txt>
             ) : null}
+            <Row gap={4} style={{ marginTop: sc(6) }}>
+              <Press
+                onPress={() => setUseScan(false)}
+                accessibilityLabel={t('ci.useNavy')}
+                style={{ paddingHorizontal: sc(8), paddingVertical: sc(3), borderRadius: sc(99), backgroundColor: !fromScan ? c.fg : c.panel2 }}
+              >
+                <Txt size={9.5} w={800} color={!fromScan ? c.bg : c.muted}>
+                  {t('ci.navyShort')}
+                </Txt>
+              </Press>
+              <Press
+                onPress={() => (inbodyBf != null ? setUseScan(true) : router.push('/inbody?start=1' as never))}
+                accessibilityLabel={t(inbodyBf != null ? 'ci.useScan' : 'ci.addScan')}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: sc(3), paddingHorizontal: sc(8), paddingVertical: sc(3), borderRadius: sc(99), backgroundColor: fromScan ? c.lime : c.panel2 }}
+              >
+                <Icon name="scan" size={sc(11)} color={fromScan ? c.onLime : c.muted} />
+                <Txt size={9.5} w={800} color={fromScan ? c.onLime : c.muted}>
+                  InBody
+                </Txt>
+              </Press>
+            </Row>
           </Card>
         </Row>
       </Rise>
@@ -220,7 +252,7 @@ export default function CheckIn() {
       </Rise>
 
       <Txt size={10} muted>
-        {t('ci.note')}
+        {t(fromScan ? 'ci.noteScan' : 'ci.note')}
       </Txt>
 
       <Rise i={2} style={{ gap: sc(8) }}>

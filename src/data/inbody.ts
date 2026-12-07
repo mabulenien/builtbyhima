@@ -1,7 +1,9 @@
 // InBody scans: the numbers read off the client's InBody sheet (PDF or photo).
 import { useCallback, useEffect, useState } from 'react';
 
-import { callFunction, supabase } from '../lib/supabase';
+import { parseInbody } from '../lib/inbodyParse';
+import { textFromPdf, textFromPhoto } from '../lib/ocr';
+import { supabase } from '../lib/supabase';
 
 export type Segmental = { right_arm: number | null; left_arm: number | null; trunk: number | null; right_leg: number | null; left_leg: number | null };
 
@@ -142,17 +144,26 @@ export async function deleteScan(id: string) {
   return error ? 'failed' : null;
 }
 
-/** Sends the PDF or photo to our server, which reads the numbers. */
-export async function readSheet(base64: string, mediaType: string): Promise<{ scan?: ScanFields; error?: string }> {
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
-  if (!token) return { error: 'not_signed_in' };
-  const r = await callFunction('inbody-read', { data: base64, media_type: mediaType }, token);
-  if (!r.ok) return { error: r.error ?? 'failed' };
-  const raw = (r.data?.scan ?? {}) as Record<string, unknown>;
-  const c = clean({ ...raw, id: 'new', scan_date: raw.scan_date ?? new Date().toISOString().slice(0, 10) });
-  const { id: _id, source: _src, ...fields } = c;
-  return { scan: fields };
+/**
+ * Reads the sheet on the phone itself (free, nothing uploaded) and finds the numbers.
+ * Errors: unavailable (Expo Go / web), scanned (a PDF that is only a picture), not_inbody, failed.
+ */
+export async function readSheet(kind: 'pdf' | 'photo', uri: string): Promise<{ scan?: ScanFields; found?: number; error?: string }> {
+  let text: string | null;
+  try {
+    text = kind === 'pdf' ? await textFromPdf(uri) : await textFromPhoto(uri);
+  } catch {
+    return { error: 'failed' };
+  }
+  if (text == null) return { error: 'unavailable' };
+  if (text.trim().length < 20) return { error: kind === 'pdf' ? 'scanned' : 'failed' };
+  const r = parseInbody(text);
+  if (!r.looksLikeInbody || r.found === 0) return { error: 'not_inbody' };
+  const p = r.scan;
+  return {
+    found: r.found,
+    scan: { ...p, scan_date: p.scan_date ?? new Date().toISOString().slice(0, 10) },
+  };
 }
 
 export const emptyScan = (): ScanFields => ({

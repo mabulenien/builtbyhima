@@ -1,0 +1,28 @@
+InBody 570
+ID 0501234567 Height 178cm Age 31 Gender Male Test Date / Time 2026.11.28 09:42
+Body Composition Analysis
+Total Body Water (L) 47.3 (43.6 ~ 53.2)
+Protein (kg) 12.8 (11.7 ~ 14.3)
+Minerals (kg) 4.41 (4.03 ~ 4.93)
+Body Fat Mass (kg) 19.6 (9.6 ~ 19.3)
+Weight (kg) 84.1 (63.3 ~ 85.6)
+Muscle-Fat Analysis
+Weight (kg) 55 70 85 100 115 130 145 160 175 190 205 84.1
+SMM Skeletal Muscle Mass (kg) 70 80 90 100 110 120 130 140 150 160 170 37.9
+Body Fat Mass (kg) 40 60 80 100 160 220 280 340 400 460 520 19.6
+Obesity Analysis
+BMI Body Mass Index (kg/m²) 10.0 15.0 18.5 22.0 25.0 30.0 35.0 40.0 45.0 50.0 55.0 26.5
+PBF Percent Body Fat (%) 0.0 5.0 10.0 15.0 20.0 25.0 30.0 35.0 40.0 45.0 50.0 23.3
+Segmental Lean Analysis
+Right Arm 3.98 kg 108.2 %
+Left Arm 3.91 kg 106.4 %
+Trunk 29.1 kg 103.0 %
+Right Leg 10.21 kg 99.1 %
+Left Leg 10.14 kg 98.5 %
+Segmental Fat Analysis
+Right Arm (1.1 kg) 120.5 % Left Arm (1.1 kg) 121.0 %
+InBody Score 78 /100 Points
+Visceral Fat Level Low 10 High Level 8
+Basal Metabolic Rate 1788 kcal
+Body Composition History Weight 86.2 85.4 84.1 SMM 37.2 37.5 37.9 PBF 25.0 24.1 23.3
+11.10.26 25.10.26 2026.11.28
