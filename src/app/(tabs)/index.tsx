@@ -22,7 +22,7 @@ import { sc } from '../../theme/scale';
 
 // 03 · Home dashboard (12 · the same screen in Arabic)
 export default function Home() {
-  const { c, t, n, lang, name, mealsDone, waterMl, waterGoal, workoutDone, showToast, checkinDay, lastCheckin, coached, goalWeight, isCoach, set } = useApp();
+  const { c, t, n, lang, sex, name, mealsDone, waterMl, waterGoal, workoutDone, showToast, checkinDay, lastCheckin, coached, goalWeight, isCoach, set } = useApp();
   const k = useK();
   const dir = useDir();
   const { meals: mealPlan, todayWorkout, weights, streak } = useData();
@@ -30,8 +30,8 @@ export default function Home() {
   // get today's 3D exercises ready in the background, so each one opens instantly
   const todayIds = dayList(todayWorkout).map((e) => e.id).join(',');
   useEffect(() => {
-    prefetch3d(todayIds.split(',').map((id) => live3d[id]).filter((m): m is string => !!m));
-  }, [todayIds]);
+    prefetch3d(todayIds.split(',').map((id) => live3d[id]).filter((m): m is string => !!m), sex);
+  }, [todayIds, sex]);
 
   const mealsCount = mealPlan.meals.filter((m) => mealsDone[m.id]).length;
   const mealsTotal = mealPlan.meals.length;

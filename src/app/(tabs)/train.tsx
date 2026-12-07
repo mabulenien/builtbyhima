@@ -22,7 +22,7 @@ const days = nextDays(7); // the plan is a 7-day cycle that starts today
 
 // 04 · Train: the week, muscle recovery map and today's workout
 export default function Train() {
-  const { c, t, n, lang, coached } = useApp();
+  const { c, t, n, lang, coached, sex } = useApp();
   const d = useDir();
   const { week, program } = useData();
   const [sel, setSel] = useState(0);
@@ -31,8 +31,8 @@ export default function Train() {
   // the day you look at gets its 3D exercises ready, so they open instantly
   const dayIds = dayList(day).map((e) => e.id).join(',');
   useEffect(() => {
-    prefetch3d(dayIds.split(',').map((id) => live3d[id]).filter((m): m is string => !!m));
-  }, [dayIds]);
+    prefetch3d(dayIds.split(',').map((id) => live3d[id]).filter((m): m is string => !!m), sex);
+  }, [dayIds, sex]);
   const isRest = !!day.rest;
 
   return (
