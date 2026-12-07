@@ -13,7 +13,8 @@
       "bundleIdentifier": "com.builtbyhima.app",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
-      }
+      },
+      "appleTeamId": "L5HAR7YT93"
     },
     "android": {
       "package": "com.builtbyhima.app",
@@ -109,7 +110,9 @@
             "targetSdkVersion": 35
           }
         }
-      ]
+      ],
+      "./plugins/withWatchVersion",
+      "@bacons/apple-targets"
     ],
     "experiments": {
       "typedRoutes": false

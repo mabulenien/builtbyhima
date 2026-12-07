@@ -15,6 +15,7 @@ import { Toast } from '../components/Screen';
 import { AppProvider, useApp } from '../state/app';
 import { CoachProvider } from '../state/coach';
 import { DataProvider, useData } from '../state/data';
+import { WatchSync } from '../components/WatchSync';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -59,6 +60,7 @@ function Root() {
       </Stack>
       <Lock />
       <Toast />
+      <WatchSync />
     </View>
   );
 }
