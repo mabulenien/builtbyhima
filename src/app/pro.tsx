@@ -8,6 +8,8 @@ import { Screen } from '../components/Screen';
 import { Txt } from '../components/Txt';
 import { Btn, Card, IconBtn, Press, Rise, Row } from '../components/ui';
 import { goBack } from '../data/nav';
+import { startTrial } from '../lib/device';
+import { useData } from '../state/data';
 import { useApp, useDir } from '../state/app';
 import { sc } from '../theme/scale';
 
@@ -48,6 +50,10 @@ const TEXT = {
   fineSelf: ['Cancel anytime in Settings.', 'يمكنك الإلغاء في أي وقت من الإعدادات.'],
   soon: ['Payment is not open yet. It is coming soon.', 'الدفع غير متاح بعد. سيتوفر قريباً.'],
   restore: ['Restore purchases', 'استعادة الاشتراك'],
+  trialOn: ['Your free week has started. It ends on {x}.', 'بدأ أسبوعك المجاني. ينتهي في {x}.'],
+  trialUsed: ['This phone or this email already had a free week. You can still subscribe.', 'حصل هذا الهاتف أو هذا البريد على أسبوع مجاني من قبل. يمكنك الاشتراك مباشرة.'],
+  trialSignIn: ['Make your account first, then start your free week.', 'أنشئ حسابك أولاً، ثم ابدأ أسبوعك المجاني.'],
+  trialNote: ['One free week per person and per phone.', 'أسبوع مجاني واحد لكل شخص ولكل هاتف.'],
   terms: ['Terms · Privacy', 'الشروط · الخصوصية'],
 } as const;
 
@@ -57,6 +63,16 @@ export default function Pro() {
   const L = (k: keyof typeof TEXT, x?: string) => TEXT[k][lang === 'ar' ? 1 : 0].replace('{x}', x ?? '');
   const [pack, setPack] = useState<'hima' | 'self'>(coached ? 'hima' : 'self');
   const [plan, setPlan] = useState<'yearly' | 'monthly'>('yearly');
+  const { session } = useData();
+  // The free week: one per person and per phone (checked on our server, and Apple / Google
+  // also give an introductory offer only once per store account).
+  const trial = async () => {
+    if (!session) return showToast(L('trialSignIn'));
+    const r = await startTrial();
+    if (r.ok && r.endsAt) showToast(L('trialOn', new Date(r.endsAt).toLocaleDateString(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'long' })));
+    else if (r.error === 'used') showToast(L('trialUsed'));
+    else showToast(L('soon'));
+  };
   // Egypt pays in pounds, everyone else in dollars
   const egypt = getLocales()[0]?.regionCode === 'EG';
   const egp = (v: string) => (lang === 'ar' ? `${v} ج.م` : `EGP ${v}`);
@@ -123,9 +139,9 @@ export default function Pro() {
       gap={12}
       footer={
         <View style={{ gap: sc(10) }}>
-          <Btn title={hima ? L('joinHima') : L(plan === 'yearly' ? 'trial' : 'subMonthly')} onPress={() => showToast(L('soon'))} />
+          <Btn title={hima ? L('joinHima') : L(plan === 'yearly' ? 'trial' : 'subMonthly')} onPress={hima || plan !== 'yearly' ? () => showToast(L('soon')) : trial} />
           <Txt size={9.5} muted align="center" style={{ lineHeight: sc(14) }}>
-            {hima ? L('fineHima') : L('fineSelf')}
+            {hima ? L('fineHima') : `${L('fineSelf')} ${L('trialNote')}`}
           </Txt>
           <Press onPress={() => showToast(L('soon'))}>
             <Txt size={10.5} w={600} muted align="center" style={{ textDecorationLine: 'underline' }}>

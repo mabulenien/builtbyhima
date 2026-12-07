@@ -46,6 +46,16 @@ Deno.serve(async (req) => {
     if (notes.length < 1000) break;
   }
 
+  // before/after pictures shared on the community wall: community-photos/<uid>/<file>
+  const wall = admin.storage.from('community-photos');
+  for (;;) {
+    const { data: pics } = await wall.list(uid, { limit: 1000 });
+    if (!pics?.length) break;
+    const { error } = await wall.remove(pics.map((f) => `${uid}/${f.name}`));
+    if (error) return json({ error: 'community' }, 500);
+    if (pics.length < 1000) break;
+  }
+
   const { error } = await admin.auth.admin.deleteUser(uid);
   if (error) return json({ error: 'failed' }, 500);
   return json({ ok: true });

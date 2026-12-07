@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Image, PanResponder, Share, View } from 'react-native';
+import { Animated, Image, PanResponder, View } from 'react-native';
 import Svg, { Circle, G, Line, Path, Polyline, Text as SvgText } from 'react-native-svg';
 
 import { Icon } from '../../components/Icon';
@@ -10,11 +10,12 @@ import { Label, Txt } from '../../components/Txt';
 import { Btn, Card, IconBtn, Pill, Rise, Row } from '../../components/ui';
 import { useApp } from '../../state/app';
 import { useData } from '../../state/data';
+import { InbodyCard } from '../../components/InbodyCard';
 import { sc } from '../../theme/scale';
 
 // 08 · Progress: weight curve, distance to goal, before/after slider, share card
 export default function Progress() {
-  const { c, t, n, lang, goalWeight, showToast } = useApp();
+  const { c, t, n, lang, goalWeight } = useApp();
   const { weights, checkins, program } = useData();
   const current = weights[weights.length - 1];
   const lost = weights[0] - current;
@@ -45,13 +46,6 @@ export default function Progress() {
   const font = lang === 'ar' ? 'Cairo_600SemiBold' : 'Inter_500Medium';
   const mid = (top + bottom) / 2;
 
-  const share = async () => {
-    try {
-      await Share.share({ message: t('pr.shareText', { n: lost.toFixed(1) }) });
-    } catch {
-      showToast(t('common.soon'));
-    }
-  };
 
   return (
     <Screen tabs>
@@ -153,7 +147,34 @@ export default function Progress() {
       </Rise>
 
       <Rise i={4}>
-        <Btn glow icon="share" title={t('pr.share')} onPress={share} />
+        <InbodyCard />
+      </Rise>
+
+      <Rise i={5}>
+        <Row gap={8} align="stretch">
+          <Card pad={12} style={{ flex: 1 }} onPress={() => router.push('/community' as never)}>
+            <Icon name="trophy" size={sc(19)} color={c.limeText} />
+            <Txt w={800} size={13} style={{ marginTop: sc(6) }}>
+              {lang === 'ar' ? 'المجتمع' : 'Community'}
+            </Txt>
+            <Txt size={10.5} muted>
+              {lang === 'ar' ? 'الترتيب وقبل/بعد' : 'Leaderboards, before/after'}
+            </Txt>
+          </Card>
+          <Card pad={12} style={{ flex: 1 }} onPress={() => router.push('/supplements' as never)}>
+            <Icon name="pill" size={sc(19)} color={c.limeText} />
+            <Txt w={800} size={13} style={{ marginTop: sc(6) }}>
+              {lang === 'ar' ? 'المكمّلات' : 'Supplements'}
+            </Txt>
+            <Txt size={10.5} muted>
+              {lang === 'ar' ? 'تذكير يومي' : 'Daily reminders'}
+            </Txt>
+          </Card>
+        </Row>
+      </Rise>
+
+      <Rise i={6}>
+        <Btn glow icon="share" title={lang === 'ar' ? 'شارك قصتك' : 'Share my story'} onPress={() => router.push('/story' as never)} />
       </Rise>
     </Screen>
   );

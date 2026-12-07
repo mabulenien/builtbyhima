@@ -412,6 +412,7 @@ const en = {
   'qa.plans': 'My programs',
   'qa.waterToast': 'Water added',
   'misc.bell': 'Notifications come with reminders in a later part',
+  'misc.otherDevice': 'Your account was opened on another phone, so you were signed out here. One account works on one phone.',
 };
 
 export type StringKey = keyof typeof en;
@@ -808,6 +809,7 @@ const ar: Record<StringKey, string> = {
   'qa.plans': 'برامجي',
   'qa.waterToast': 'تم التسجيل',
   'misc.bell': 'الإشعارات قادمة مع التذكيرات في تحديث قريب',
+  'misc.otherDevice': 'فُتح حسابك على هاتف آخر، لذا سُجّل خروجك من هذا الهاتف. يعمل الحساب الواحد على هاتف واحد.',
 };
 export const strings = { en, ar };
 export type Lang = 'en' | 'ar';

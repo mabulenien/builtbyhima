@@ -44,7 +44,16 @@ export type IconName =
   | 'logout'
   | 'trash'
   | 'search'
-  | 'scan';
+  | 'scan'
+  | 'pill'
+  | 'users'
+  | 'file'
+  | 'flag'
+  | 'medal'
+  | 'spark'
+  | 'clock'
+  | 'ban'
+  | 'image';
 
 type Props = { name: IconName; size?: number; color: string; strokeWidth?: number };
 
@@ -319,6 +328,79 @@ export function Icon({ name, size = 22, color, strokeWidth = 1.8 }: Props) {
       body = (
         <>
           <Path {...s} d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14" />
+        </>
+      );
+      break;
+    case 'pill':
+      body = (
+        <>
+          <Path {...s} d="M10.5 20.5a5 5 0 0 1-7-7l6-6a5 5 0 0 1 7 7z" />
+          <Path {...s} d="M7.5 10.5l6 6" />
+        </>
+      );
+      break;
+    case 'users':
+      body = (
+        <>
+          <Circle {...s} cx="9" cy="8" r="3.5" />
+          <Path {...s} d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5" />
+          <Path {...s} d="M16 4.7a3.5 3.5 0 0 1 0 6.6M18 14.8c2 .7 3.2 2.4 3.5 5.2" />
+        </>
+      );
+      break;
+    case 'file':
+      body = (
+        <>
+          <Path {...s} d="M14 3H6v18h12V7z" />
+          <Path {...s} d="M14 3v4h4M9 12h6M9 16h6" />
+        </>
+      );
+      break;
+    case 'flag':
+      body = (
+        <>
+          <Path {...s} d="M5 21V4M5 4h11l-2 4 2 4H5" />
+        </>
+      );
+      break;
+    case 'medal':
+      body = (
+        <>
+          <Circle {...s} cx="12" cy="15" r="5" />
+          <Path {...s} d="M8.5 11.5L6 3h4l2 5 2-5h4l-2.5 8.5" />
+        </>
+      );
+      break;
+    case 'spark':
+      body = (
+        <>
+          <Path {...s} d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
+          <Path {...s} d="M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z" />
+        </>
+      );
+      break;
+    case 'clock':
+      body = (
+        <>
+          <Circle {...s} cx="12" cy="12" r="9" />
+          <Path {...s} d="M12 7v5l3 2" />
+        </>
+      );
+      break;
+    case 'image':
+      body = (
+        <>
+          <Rect {...s} x="3" y="4" width="18" height="16" rx="3" />
+          <Circle {...s} cx="9" cy="10" r="2" />
+          <Path {...s} d="M21 16l-5-5-9 9" />
+        </>
+      );
+      break;
+    case 'ban':
+      body = (
+        <>
+          <Circle {...s} cx="12" cy="12" r="9" />
+          <Path {...s} d="M5.6 5.6l12.8 12.8" />
         </>
       );
       break;

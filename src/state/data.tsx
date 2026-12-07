@@ -4,8 +4,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Session } from '@supabase/supabase-js';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { AppState } from 'react-native';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
+import { claimThisDevice, checkThisDevice } from '../lib/device';
 import { callFunction, supabase } from '../lib/supabase';
 import { week as builtInWeek, type Exercise, type PlanDay } from '../data/plan';
 import { mealPlan as builtInMeals, mealsFor, type Meal } from '../data/sample';
@@ -84,6 +86,10 @@ type Ctx = {
   streak: number;
   /** week of the program, total weeks and days left */
   program: { week: number; total: number; daysLeft: number };
+  /** day N of the journey (day 1 = the day the package or account started) */
+  dayNumber: number;
+  /** training days logged (last 120 days) */
+  workoutsDone: number;
   findDay: (exerciseId: string, dayId?: string) => PlanDay | undefined;
   /** null = account made and logged in; 'code' = a 6-digit code was emailed, call verifyEmail next; anything else is an error */
   signUp: (email: string, password: string) => Promise<string | null>;
@@ -301,6 +307,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       if (!r.ok) return r.error ?? 'failed';
       if (r.data?.code_sent) return 'code';
       const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (!error) await claimThisDevice();
       return error ? 'failed' : null;
     },
     [app.name, app.lang],
@@ -313,6 +320,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       // so logging in with the same password is the right ending. A wrong password still fails.
       if (!r.ok && r.error !== 'email_taken') return r.error ?? 'failed';
       const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (!error) await claimThisDevice();
       return error ? (r.ok ? 'failed' : 'email_taken') : null;
     },
     [app.name, app.lang],
@@ -329,12 +337,16 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const r = await callFunction('reset-password', { email, code, password });
     if (!r.ok) return r.error ?? 'failed';
     const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (!error) await claimThisDevice();
     return error ? 'failed' : null;
   }, []);
 
   const signIn = useCallback(async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
-    if (!error) return null;
+    if (!error) {
+      await claimThisDevice();
+      return null;
+    }
     return /invalid/i.test(error.message) ? 'wrong_login' : /fetch|network/i.test(error.message) ? 'offline' : 'failed';
   }, []);
 
@@ -343,6 +355,35 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     await supabase.auth.signOut().catch(() => {});
     setSession(null);
   }, [uid]);
+
+  // One phone per account: if this account was opened on another phone, sign out here.
+  // The coach is free to use the phone and the MacBook together.
+  const role = data.profile?.role;
+  const showToast = app.showToast;
+  const tRef = useRef(app.t);
+  tRef.current = app.t;
+  useEffect(() => {
+    if (!uid || role !== 'client') return;
+    let live = true;
+    const check = async () => {
+      if ((await checkThisDevice()) === 'other' && live) {
+        await AsyncStorage.removeItem(`${CACHE}:${uid}`).catch(() => {});
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+        setSession(null);
+        showToast(tRef.current('misc.otherDevice'));
+      }
+    };
+    check();
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') check();
+    });
+    const timer = setInterval(check, 60_000);
+    return () => {
+      live = false;
+      sub.remove();
+      clearInterval(timer);
+    };
+  }, [uid, role, showToast]);
 
   const deleteAccount = useCallback(async () => {
     const { data: d } = await supabase.auth.getSession();
@@ -526,6 +567,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       checkins: data.checkins,
       weights: ws,
       program,
+      dayNumber: passed + 1,
+      workoutsDone: data.trained.length,
       findDay,
       signUp,
       verifyEmail,

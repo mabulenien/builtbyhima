@@ -18,15 +18,17 @@ type Props = {
   height?: number;
   /** force the off-white version (for screens that are always dark) */
   onDark?: boolean;
+  /** force the ink version (for light pictures, e.g. a shared story) */
+  ink?: boolean;
 };
 
-export function Logo({ kind = 'mark', height = 24, onDark }: Props) {
+export function Logo({ kind = 'mark', height = 24, onDark, ink }: Props) {
   const { isDark } = useApp();
   const f = files[kind];
   const h = sc(height);
   return (
     <Image
-      source={onDark || isDark ? f.light : f.ink}
+      source={ink ? f.ink : onDark || isDark ? f.light : f.ink}
       accessibilityLabel="BuiltByHima"
       resizeMode="contain"
       style={{ height: h, width: h * f.ratio }}

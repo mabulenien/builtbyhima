@@ -10,7 +10,10 @@
     "backgroundColor": "#0B0C0E",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.builtbyhima.app"
+      "bundleIdentifier": "com.builtbyhima.app",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.builtbyhima.app",
@@ -19,7 +22,11 @@
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.health.READ_STEPS",
+        "android.permission.health.READ_ACTIVE_CALORIES_BURNED"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -48,14 +55,14 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "BuiltByHima uses the camera to take your weekly progress photos and to scan food barcodes.",
+          "cameraPermission": "BuiltByHima uses the camera to take your weekly progress photos, scan food barcodes and photograph your InBody result sheet.",
           "recordAudioAndroid": false
         }
       ],
       [
         "expo-image-picker",
         {
-          "cameraPermission": "BuiltByHima uses the camera to take your weekly progress photos and to scan food barcodes.",
+          "cameraPermission": "BuiltByHima uses the camera to take your weekly progress photos, scan food barcodes and photograph your InBody result sheet.",
           "photosPermission": "BuiltByHima lets you choose progress photos you already took."
         }
       ],
@@ -63,6 +70,28 @@
         "expo-audio",
         {
           "microphonePermission": "BuiltByHima uses the microphone to record voice notes you send to your coach."
+        }
+      ],
+      "expo-secure-store",
+      "expo-sharing",
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "BuiltByHima reads your steps and active calories from Apple Health (including Apple Watch) to show your daily activity, and only puts them on the community leaderboard if you choose to.",
+          "NSHealthUpdateUsageDescription": false,
+          "background": false
+        }
+      ],
+      "react-native-health-connect",
+      "expo-health-connect",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26,
+            "compileSdkVersion": 35,
+            "targetSdkVersion": 35
+          }
         }
       ]
     ],

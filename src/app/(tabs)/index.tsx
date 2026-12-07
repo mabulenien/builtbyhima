@@ -3,6 +3,7 @@ import React, { useEffect } from 'react';
 import { View } from 'react-native';
 import Svg, { Circle, Polyline } from 'react-native-svg';
 
+import { ActivityCard } from '../../components/Activity';
 import { Icon } from '../../components/Icon';
 import { live3d } from '../../components/Live3D';
 import { limeShades, Mannequin } from '../../components/Mannequin';
@@ -220,7 +221,42 @@ export default function Home() {
         </Row>
       </Rise>
 
-      {/* Apple Watch / Apple Health numbers come with the health-sync part */}
+      <Rise i={6}>
+        <ActivityCard />
+      </Rise>
+
+      <Rise i={6}>
+        <Row gap={8} align="stretch">
+          <Card pad={12} style={{ flex: 1 }} onPress={() => router.push('/supplements' as never)}>
+            <Row between>
+              <Icon name="pill" size={sc(18)} color={c.limeText} />
+              <View style={{ transform: dir.mirror }}>
+                <Icon name="chev" size={sc(12)} color={c.muted} />
+              </View>
+            </Row>
+            <Txt w={800} size={13} style={{ marginTop: sc(6) }}>
+              {lang === 'ar' ? 'المكمّلات' : 'Supplements'}
+            </Txt>
+            <Txt size={10.5} muted>
+              {lang === 'ar' ? 'فيتاميناتك في وقتها' : 'Vitamins on time'}
+            </Txt>
+          </Card>
+          <Card pad={12} style={{ flex: 1 }} onPress={() => router.push('/community' as never)}>
+            <Row between>
+              <Icon name="trophy" size={sc(18)} color={c.limeText} />
+              <View style={{ transform: dir.mirror }}>
+                <Icon name="chev" size={sc(12)} color={c.muted} />
+              </View>
+            </Row>
+            <Txt w={800} size={13} style={{ marginTop: sc(6) }}>
+              {lang === 'ar' ? 'المجتمع' : 'Community'}
+            </Txt>
+            <Txt size={10.5} muted>
+              {lang === 'ar' ? 'نافس هذا الأسبوع' : "This week's ranking"}
+            </Txt>
+          </Card>
+        </Row>
+      </Rise>
     </Screen>
   );
 }

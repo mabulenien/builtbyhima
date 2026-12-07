@@ -1,0 +1,198 @@
+// The community: weekly leaderboards and a before/after wall. Joining is a choice, each
+// person decides what is shown, and any post can be reported; people can block others.
+import { useCallback, useEffect, useState } from 'react';
+
+import { supabase } from '../lib/supabase';
+
+export type Metric = 'workouts' | 'progress' | 'steps' | 'calories';
+export type Member = { user_id: string; display_name: string; share_progress: boolean; share_health: boolean };
+export type RankRow = { user_id: string; display_name: string; value: number; rank: number; me: boolean };
+export type Post = {
+  id: string;
+  user_id: string;
+  name: string;
+  kind: 'before_after' | 'milestone';
+  caption: string | null;
+  before?: string | null;
+  after?: string | null;
+  stats: { days?: number; kg?: number; muscle?: number };
+  created_at: string;
+  cheers: number;
+  cheered: boolean;
+  mine: boolean;
+};
+export type ReportReason = 'spam' | 'nudity' | 'abuse' | 'fake' | 'other';
+
+// words that are never allowed in a caption (Apple asks for a filter on what people post)
+const BLOCKED = /\b(fuck|shit|bitch|cunt|nigg|whore|slut|porn|sex)\w*|كس|زب|شرموط|عاهر|منيك|خول/i;
+export const cleanCaption = (s: string) => !BLOCKED.test(s);
+
+const SAMPLE_NAMES = ['Omar K.', 'Sara M.', 'Youssef A.', 'Nour H.', 'Karim E.', 'Laila S.', 'Ahmed R.', 'Mariam T.', 'Hassan F.'];
+const SAMPLE: Record<Metric, number[]> = {
+  workouts: [7, 6, 6, 5, 5, 4, 4, 3, 2],
+  progress: [92, 81, 74, 66, 58, 47, 39, 30, 22],
+  steps: [14820, 12950, 11760, 10480, 9930, 8410, 7720, 6850, 5410],
+  calories: [820, 760, 690, 640, 590, 520, 470, 410, 360],
+};
+const SAMPLE_NAMES_AR = ['عمر ك.', 'سارة م.', 'يوسف أ.', 'نور ح.', 'كريم ع.', 'ليلى س.', 'أحمد ر.', 'مريم ط.', 'حسن ف.'];
+export function sampleBoard(metric: Metric, lang: 'en' | 'ar' = 'en'): RankRow[] {
+  const names = [...(lang === 'ar' ? SAMPLE_NAMES_AR : SAMPLE_NAMES)];
+  names.splice(3, 0, 'You');
+  const vals = [...SAMPLE[metric]];
+  vals.splice(3, 0, metric === 'workouts' ? SAMPLE[metric][3] : Math.round((SAMPLE[metric][2] + SAMPLE[metric][3]) / 2));
+  return names.map((n, i) => ({ user_id: `s${i}`, display_name: n, value: vals[i], rank: i + 1, me: n === 'You' }));
+}
+export const samplePosts = (lang: 'en' | 'ar' = 'en'): Post[] => [
+  { id: 'p1', user_id: 's0', name: lang === 'ar' ? 'عمر ك.' : 'Omar K.', kind: 'before_after', caption: lang === 'ar' ? '12 أسبوعاً. النادي نفسه، وأنا نفسي، بعادات جديدة.' : '12 weeks. Same gym, same me, new habits.', stats: { days: 84, kg: -7.4, muscle: 1.2 }, created_at: new Date(Date.now() - 2 * 3600e3).toISOString(), cheers: 48, cheered: false, mine: false },
+  { id: 'p2', user_id: 's1', name: lang === 'ar' ? 'سارة م.' : 'Sara M.', kind: 'milestone', caption: lang === 'ar' ? 'أول عقلة في حياتي اليوم!' : 'First pull-up ever today!', stats: { days: 41 }, created_at: new Date(Date.now() - 9 * 3600e3).toISOString(), cheers: 31, cheered: true, mine: false },
+  { id: 'p3', user_id: 's3', name: lang === 'ar' ? 'نور ح.' : 'Nour H.', kind: 'before_after', caption: null, stats: { days: 63, kg: -5.1 }, created_at: new Date(Date.now() - 30 * 3600e3).toISOString(), cheers: 22, cheered: false, mine: false },
+];
+
+async function signed(path?: string | null) {
+  if (!path) return null;
+  const { data } = await supabase.storage.from('community-photos').createSignedUrl(path, 3600);
+  return data?.signedUrl ?? null;
+}
+
+export function useCommunity(uid: string | null, lang: 'en' | 'ar' = 'en') {
+  const demo = !uid;
+  const [member, setMember] = useState<Member | null | undefined>(demo ? undefined : undefined);
+  const [posts, setPosts] = useState<Post[]>(demo ? samplePosts(lang) : []);
+
+  const loadMember = useCallback(async () => {
+    if (!uid) return;
+    const { data } = await supabase.from('community_members').select('*').eq('user_id', uid).maybeSingle();
+    setMember((data as Member) ?? null);
+  }, [uid]);
+
+  const loadPosts = useCallback(async () => {
+    if (!uid) return;
+    const { data } = await supabase.from('community_posts').select('*').order('created_at', { ascending: false }).limit(40);
+    const rows = (data ?? []) as Record<string, unknown>[];
+    const ids = rows.map((r) => r.id as string);
+    const people = [...new Set(rows.map((r) => r.user_id as string))];
+    const [{ data: names }, { data: cheers }] = await Promise.all([
+      people.length ? supabase.from('community_members').select('user_id, display_name').in('user_id', people) : Promise.resolve({ data: [] as { user_id: string; display_name: string }[] }),
+      ids.length ? supabase.from('community_cheers').select('post_id, user_id').in('post_id', ids) : Promise.resolve({ data: [] as { post_id: string; user_id: string }[] }),
+    ]);
+    const nameOf = new Map((names ?? []).map((n) => [n.user_id, n.display_name]));
+    const out: Post[] = [];
+    for (const r of rows) {
+      const cs = (cheers ?? []).filter((x) => x.post_id === r.id);
+      out.push({
+        id: r.id as string,
+        user_id: r.user_id as string,
+        name: nameOf.get(r.user_id as string) ?? '—',
+        kind: r.kind as Post['kind'],
+        caption: (r.caption as string) ?? null,
+        before: await signed(r.before_path as string),
+        after: await signed(r.after_path as string),
+        stats: (r.stats as Post['stats']) ?? {},
+        created_at: r.created_at as string,
+        cheers: cs.length,
+        cheered: cs.some((x) => x.user_id === uid),
+        mine: r.user_id === uid,
+      });
+    }
+    setPosts(out);
+  }, [uid]);
+
+  useEffect(() => {
+    loadMember();
+  }, [loadMember]);
+  useEffect(() => {
+    if (member) loadPosts();
+  }, [member, loadPosts]);
+
+  const board = useCallback(
+    async (metric: Metric): Promise<RankRow[]> => {
+      if (demo) return sampleBoard(metric, lang);
+      const { data } = await supabase.rpc('community_leaderboard', { p_metric: metric });
+      return ((data ?? []) as RankRow[]).map((r) => ({ ...r, value: Number(r.value), rank: Number(r.rank) }));
+    },
+    [demo, lang],
+  );
+
+  const join = useCallback(
+    async (m: Omit<Member, 'user_id'>) => {
+      if (!uid) return 'not_signed_in';
+      const { error } = await supabase.from('community_members').upsert({ user_id: uid, ...m });
+      if (error) return 'failed';
+      await loadMember();
+      return null;
+    },
+    [uid, loadMember],
+  );
+
+  const leave = useCallback(async () => {
+    if (!uid) return;
+    await supabase.from('community_members').delete().eq('user_id', uid);
+    setMember(null);
+  }, [uid]);
+
+  /** Copy two check-in photos to the wall's own folder and post them. */
+  const postBeforeAfter = useCallback(
+    async (caption: string, beforeUrl: string | null, afterUrl: string | null, stats: Post['stats']) => {
+      if (!uid) return 'not_signed_in';
+      if (caption && !cleanCaption(caption)) return 'words';
+      const id = `${Date.now()}`;
+      const copy = async (url: string | null, tag: string) => {
+        if (!url) return null;
+        const buf = await (await fetch(url)).arrayBuffer();
+        const path = `${uid}/${id}-${tag}.jpg`;
+        const { error } = await supabase.storage.from('community-photos').upload(path, new Uint8Array(buf), { contentType: 'image/jpeg' });
+        return error ? null : path;
+      };
+      try {
+        const [a, b] = await Promise.all([copy(beforeUrl, 'a'), copy(afterUrl, 'b')]);
+        const { error } = await supabase
+          .from('community_posts')
+          .insert({ user_id: uid, kind: a && b ? 'before_after' : 'milestone', caption: caption || null, before_path: a, after_path: b, stats });
+        if (error) return 'failed';
+      } catch {
+        return 'failed';
+      }
+      await loadPosts();
+      return null;
+    },
+    [uid, loadPosts],
+  );
+
+  const cheer = useCallback(
+    async (p: Post) => {
+      setPosts((ps) => ps.map((x) => (x.id === p.id ? { ...x, cheered: !x.cheered, cheers: x.cheers + (x.cheered ? -1 : 1) } : x)));
+      if (!uid) return;
+      if (p.cheered) await supabase.from('community_cheers').delete().eq('post_id', p.id).eq('user_id', uid);
+      else await supabase.from('community_cheers').insert({ post_id: p.id, user_id: uid });
+    },
+    [uid],
+  );
+
+  const report = useCallback(
+    async (p: Post, reason: ReportReason) => {
+      setPosts((ps) => ps.filter((x) => x.id !== p.id));
+      if (!uid) return;
+      await supabase.from('community_reports').insert({ post_id: p.id, reporter: uid, reason });
+    },
+    [uid],
+  );
+
+  const block = useCallback(
+    async (p: Post) => {
+      setPosts((ps) => ps.filter((x) => x.user_id !== p.user_id));
+      if (!uid) return;
+      await supabase.from('community_blocks').insert({ blocker: uid, blocked: p.user_id });
+    },
+    [uid],
+  );
+
+  const remove = useCallback(
+    async (p: Post) => {
+      setPosts((ps) => ps.filter((x) => x.id !== p.id));
+      await supabase.from('community_posts').delete().eq('id', p.id);
+    },
+    [],
+  );
+
+  return { demo, member: demo ? ({ user_id: 'you', display_name: 'You', share_progress: true, share_health: true } as Member) : member, posts, board, join, leave, postBeforeAfter, cheer, report, block, remove, reload: loadPosts };
+}
