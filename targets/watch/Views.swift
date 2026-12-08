@@ -669,8 +669,17 @@ struct DoneView: View {
 struct RecordView: View {
   @EnvironmentObject var store: Store
   let record: WRecord
-  private let bits: [(CGFloat, CGFloat, Double, Bool)] = (0..<18).map { i in
-    (CGFloat((i * 37) % 100) / 100, CGFloat((i * 53) % 28) / 100, Double((i * 41) % 90) - 45, i % 3 == 0)
+  private let bits: [(CGFloat, CGFloat, Double, Bool)] = RecordView.makeBits()
+
+  private static func makeBits() -> [(CGFloat, CGFloat, Double, Bool)] {
+    var out: [(CGFloat, CGFloat, Double, Bool)] = []
+    for i in 0..<18 {
+      let x: CGFloat = CGFloat((i * 37) % 100) / 100
+      let y: CGFloat = CGFloat((i * 53) % 28) / 100
+      let angle: Double = Double((i * 41) % 90) - 45
+      out.append((x, y, angle, i % 3 == 0))
+    }
+    return out
   }
 
   var body: some View {
@@ -679,10 +688,12 @@ struct RecordView: View {
         EdgeRing(progress: 1, color: .bbhOrange)
         ForEach(0..<bits.count, id: \.self) { i in
           let b = bits[i]
+          let px: CGFloat = g.size.width * (0.08 + b.0 * 0.84)
+          let py: CGFloat = g.size.height * (0.06 + b.1)
           Capsule().fill(b.3 ? Color.bbhLime : Color.bbhOrange)
             .frame(width: 3, height: 8)
             .rotationEffect(.degrees(b.2))
-            .position(x: g.size.width * (0.08 + b.0 * 0.84), y: g.size.height * (0.06 + b.1))
+            .position(x: px, y: py)
         }
         VStack(spacing: 2) {
           Spacer(minLength: 0)
