@@ -66,20 +66,21 @@ public class WatchBridgeModule: Module {
 public class WatchBridgeAppDelegate: ExpoAppDelegateSubscriber {
   public func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
     WatchLink.shared.activate()
-    WorkoutMirror.shared.listen()
+    if #available(iOS 17.0, *) { WorkoutMirror.shared.listen() }
     return true
   }
 }
 
 /// The workout started on the watch is mirrored to the phone (iOS 17+): live heart rate, calories
 /// and the shared state arrive here within a second, even while WatchConnectivity is slow.
+@available(iOS 17.0, *)
 final class WorkoutMirror: NSObject, HKWorkoutSessionDelegate {
   static let shared = WorkoutMirror()
   private let health = HKHealthStore()
   private var session: HKWorkoutSession?
 
   func listen() {
-    guard #available(iOS 17.0, *), HKHealthStore.isHealthDataAvailable() else { return }
+    guard HKHealthStore.isHealthDataAvailable() else { return }
     health.workoutSessionMirroringStartHandler = { [weak self] mirrored in
       DispatchQueue.main.async {
         self?.session = mirrored
@@ -90,7 +91,7 @@ final class WorkoutMirror: NSObject, HKWorkoutSessionDelegate {
 
   /// Phone -> watch through the mirrored session. false = no workout running on the watch.
   func send(_ json: String) -> Bool {
-    guard #available(iOS 17.0, *), let s = session, let data = json.data(using: .utf8) else { return false }
+    guard let s = session, let data = json.data(using: .utf8) else { return false }
     s.sendToRemoteWorkoutSession(data: data) { _, _ in }
     return true
   }
@@ -189,7 +190,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
   func sendLive(_ json: String) {
     UserDefaults.standard.set(json, forKey: liveKey)
     // fastest path while the watch runs a workout; WatchConnectivity below stays as the backup
-    _ = WorkoutMirror.shared.send(json)
+    if #available(iOS 17.0, *) { _ = WorkoutMirror.shared.send(json) }
     activate()
     guard WCSession.isSupported() else { return }
     let s = WCSession.default
