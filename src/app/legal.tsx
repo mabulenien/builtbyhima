@@ -104,8 +104,8 @@ const PRIVACY: Part[] = [
   {
     h: ['Delete everything', 'حذف كل شيء'],
     p: [
-      'In Profile (or on the plans page), tap “Delete my account” to remove your account, your data and all your photos and files for good. An Apple subscription is not cancelled by this: cancel it in Settings > Apple ID > Subscriptions.',
-      'في الملف الشخصي (أو في صفحة الباقات)، اضغط «حذف الحساب» لحذف حسابك وبياناتك وكل صورك وملفاتك نهائياً. لا يُلغي ذلك اشتراك Apple: ألغِه من الإعدادات ثم Apple ID ثم الاشتراكات.',
+      'In Profile (or on the plans page you see when you have no plan), tap “Delete my account” to remove your account, your data and all your photos and files for good. An Apple subscription is not cancelled by this: cancel it in Settings > Apple ID > Subscriptions.',
+      'في الملف الشخصي (أو في صفحة الباقات التي تظهر عندما لا تكون لديك باقة)، اضغط «حذف حسابي» لحذف حسابك وبياناتك وكل صورك وملفاتك نهائياً. لا يُلغي ذلك اشتراك Apple: ألغِه من الإعدادات ثم Apple ID ثم الاشتراكات.',
     ],
   },
   {

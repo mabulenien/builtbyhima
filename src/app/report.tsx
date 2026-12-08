@@ -86,7 +86,7 @@ export default function Report() {
       <Rise i={1} style={{ gap: sc(8) }}>
         <Row gap={8}>
           {lifted > 0 ? stat(lifted.toLocaleString('en-US'), t('report.lifted')) : null}
-          {stat(minutes ? String(minutes) : '–', t('report.minutes'))}
+          {stat(minutes ? String(minutes) : '–', minutes === 1 && lang !== 'ar' ? 'minute' : t('report.minutes'))}
         </Row>
         {sets > 0 ? (
           <Row gap={8}>

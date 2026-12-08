@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { router, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TextInput, View } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
@@ -104,6 +104,9 @@ const saveDrafts = () => {
 export default function ExerciseScreen() {
   const { id, day } = useLocalSearchParams<{ id: string; day?: string }>();
   const { c, t, n, lang, showToast } = useApp();
+  // only the screen in front runs its 3D viewer; screens behind it (earlier exercises) drop theirs
+  const [focused, setFocused] = useState(true);
+  useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
   const d = useDir();
   const { findDay, logSets, todaySets } = useData();
   // an exercise opens inside its plan day; one that is only in the demo library opens as that short list
@@ -294,6 +297,7 @@ export default function ExerciseScreen() {
       if (stacked) router.dismissAll();
       // nothing ticked: just leave, nothing was saved
       if (!any) {
+        showToast(lang === 'ar' ? 'لم تُسجَّل أي مجموعة، فلم يُحفظ التمرين' : 'Nothing logged, so the workout was not saved');
         if (!stacked) router.replace('/(tabs)/train' as never);
         return;
       }
@@ -377,14 +381,14 @@ export default function ExerciseScreen() {
           style={{ height: stageH, borderRadius: sc(20), borderWidth: 1, borderColor: c.line, overflow: 'hidden', backgroundColor: model ? (c.mode === 'light' ? '#9A9FA8' : '#030A0D') : demo ? '#030A0D' : c.stageOuter }}
         >
           {model ? (
-            <Live3D model={model} height={stageH} />
+            focused ? <Live3D model={model} height={stageH} /> : <View style={{ height: stageH }} />
           ) : demo ? (
             <>
               {/* the demo: start and end drawing of the character, gliding in a loop */}
               <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
                 {stageW > 0 ? <ExerciseDemo demo={demo} width={stageW} height={stageH} playing={playing} /> : null}
               </View>
-              <Press onPress={() => setPlaying((p) => !p)} style={{ position: 'absolute', left: sc(10), bottom: sc(10) }} accessibilityLabel={playing ? 'pause' : 'play'}>
+              <Press onPress={() => setPlaying((p) => !p)} style={{ position: 'absolute', left: sc(10), bottom: sc(10) }} accessibilityLabel={lang === 'ar' ? (playing ? 'إيقاف' : 'تشغيل') : playing ? 'pause' : 'play'}>
                 <View style={{ width: sc(36), height: sc(36), borderRadius: sc(18), backgroundColor: '#D4FF3F', alignItems: 'center', justifyContent: 'center' }}>
                   {playing ? (
                     <View style={{ flexDirection: 'row', gap: sc(4) }}>
@@ -520,7 +524,7 @@ export default function ExerciseScreen() {
                     style={[cell, { borderRadius: 7, borderWidth: 1, borderColor: 'transparent' }]}
                   />
                 </View>
-                <Press onPress={() => toggle(i)} haptic={false} accessibilityLabel={`set ${i + 1}`} style={{ width: sc(34), alignItems: d.alignEnd }}>
+                <Press onPress={() => toggle(i)} haptic={false} accessibilityLabel={lang === 'ar' ? `المجموعة ${i + 1}` : `set ${i + 1}`} style={{ width: sc(34), alignItems: d.alignEnd }}>
                   <View
                     style={{
                       width: sc(30),
