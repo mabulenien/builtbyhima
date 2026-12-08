@@ -66,8 +66,10 @@ export type NewCheckin = {
 type SetDone = { set_no: number; kg: number; reps: number };
 /** Latest logged sets per exercise id. */
 type History = Record<string, { kg: number; reps: number }[]>;
+/** sets ticked today, per exercise, so a screen opened again shows them done */
+type TodaySets = { date: string; sets: Record<string, SetDone[]> };
 
-type Cached = { startDate: string; days: PlanDay[]; meals: MealPlan; checkins: Checkin[]; history: History; profile: Profile | null; trained: string[]; noWorkout?: boolean; noMeals?: boolean };
+type Cached = { startDate: string; days: PlanDay[]; meals: MealPlan; checkins: Checkin[]; history: History; profile: Profile | null; trained: string[]; noWorkout?: boolean; noMeals?: boolean; today?: TodaySets };
 
 type Ctx = {
   /** the saved login has been checked */
@@ -93,6 +95,8 @@ type Ctx = {
   dayNumber: number;
   /** training days logged (last 120 days) */
   workoutsDone: number;
+  /** sets of this exercise already ticked today (saved or waiting to send) */
+  todaySets: (exerciseId: string) => SetDone[];
   /** index in planDays of today's workout */
   todaySlot: number;
   /** pick another workout of the plan for today; the order carries on from it */
@@ -286,7 +290,16 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     if (p.error && w.error) return; // offline: keep what we have
     const history: History = {};
     const latestDay: Record<string, string> = {};
-    for (const r of s.data ?? []) {
+    const todayStr = ymd(new Date());
+    const today: TodaySets = { date: todayStr, sets: {} };
+    // sets waiting in the outbox (no signal) count too
+    for (const r of [...(s.data ?? []), ...(await readOutbox()).filter((o) => o.client_id === uid)] as { exercise_id: string; performed_on: string; set_no: number; kg: unknown; reps: number }[]) {
+      if (r.performed_on === todayStr) {
+        const list = (today.sets[r.exercise_id] ??= []);
+        if (!list.some((x) => x.set_no === r.set_no)) list.push({ set_no: r.set_no, kg: Number(r.kg), reps: r.reps });
+        continue;
+      }
+      // "last time" = the latest day before today
       latestDay[r.exercise_id] ??= r.performed_on;
       if (latestDay[r.exercise_id] !== r.performed_on) continue;
       (history[r.exercise_id] ??= []).push({ kg: Number(r.kg), reps: r.reps });
@@ -300,6 +313,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         : builtInMealPlan,
       checkins: ((c.data ?? []) as Checkin[]).map((x) => ({ ...x, weight_kg: Number(x.weight_kg), body_fat_pct: x.body_fat_pct == null ? null : Number(x.body_fat_pct) })),
       history,
+      today,
       trained: [...new Set((s.data ?? []).map((r) => r.performed_on as string))],
       // no plan yet, or still the starter plan every new account gets: the coach has not sent one
       noWorkout: !w.error && (!w.data || w.data.title === STARTER_WORKOUT),
@@ -533,7 +547,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       setData((d) => {
         const next = {
           ...d,
-          history: { ...d.history, [exerciseId]: sets.map((s) => ({ kg: s.kg, reps: s.reps })) },
+          today: {
+            date: performed_on,
+            sets: { ...(d.today?.date === performed_on ? d.today.sets : {}), [exerciseId]: sets },
+          },
           trained: d.trained.includes(performed_on) ? d.trained : [performed_on, ...d.trained],
         };
         if (uid) AsyncStorage.setItem(`${CACHE}:${uid}`, JSON.stringify(next)).catch(() => {});
@@ -662,6 +679,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       workoutsDone: data.trained.length,
       findDay,
       todaySlot: shift,
+      todaySets: (exerciseId: string) => (data.today?.date === ymd(new Date()) ? (data.today.sets[exerciseId] ?? []) : []),
       setTodayWorkout,
       signUp,
       verifyEmail,

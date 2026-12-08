@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { TextInput, View } from 'react-native';
@@ -42,13 +43,29 @@ type SetRow = { kg: string; reps: string; done: boolean };
 // what was typed and ticked today, per exercise, so Back / Next / a refresh never lose it
 const drafts = new Map<string, SetRow[]>();
 const today = () => new Date().toDateString();
+const DRAFTS = 'bbh:set-drafts';
+// kept on the phone too, so typed weights survive closing the app (only today's are kept)
+AsyncStorage.getItem(DRAFTS)
+  .then((raw) => {
+    const saved: Record<string, SetRow[]> = raw ? JSON.parse(raw) : {};
+    for (const [k, v] of Object.entries(saved)) if (k.startsWith(today()) && !drafts.has(k)) drafts.set(k, v);
+  })
+  .catch(() => {});
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+const saveDrafts = () => {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const keep = Object.fromEntries([...drafts].filter(([k]) => k.startsWith(today())));
+    AsyncStorage.setItem(DRAFTS, JSON.stringify(keep)).catch(() => {});
+  }, 400);
+};
 
 // 05 · Exercise logging: demo stage, sets table, auto rest timer, new-best alert
 export default function ExerciseScreen() {
   const { id, day } = useLocalSearchParams<{ id: string; day?: string }>();
   const { c, t, n, lang, set, showToast } = useApp();
   const d = useDir();
-  const { findDay, logSets } = useData();
+  const { findDay, logSets, todaySets } = useData();
   // an exercise opens inside its plan day; one that is only in the demo library opens as that short list
   const planDay = findDay(id, day);
   const list = planDay ? dayList(planDay) : library;
@@ -57,13 +74,17 @@ export default function ExerciseScreen() {
   const ex = list[index];
   const restSeconds = ex.rest ?? DEFAULT_REST;
 
-  const draftKey = `${today()}|${planDay?.id ?? ''}|${ex.id}`;
+  const draftKey = `${today()}|${ex.id}`;
+  const doneToday = todaySets(ex.id);
   // top of the rep range ("5–6" -> 6): only add weight when last time reached it
   const topReps = Math.max(...(ex.reps.match(/\d+/g) ?? ['0']).map(Number));
   const initial = useMemo<SetRow[]>(
     () =>
       drafts.get(draftKey) ??
-      Array.from({ length: ex.sets }, (_, i) => {
+      Array.from({ length: Math.max(ex.sets, ...doneToday.map((x) => x.set_no)) }, (_, i) => {
+        // already ticked today (even if the app was closed since): show it done, as it was saved
+        const saved = doneToday.find((x) => x.set_no === i + 1);
+        if (saved) return { kg: ex.bodyweight ? '0' : String(saved.kg), reps: String(saved.reps), done: true };
         const last = ex.last[i] ?? ex.last[ex.last.length - 1];
         // first time: empty weight box; after that, last time's weight (+2.5 kg only if every rep was done)
         if (!last) return { kg: ex.bodyweight ? '0' : '', reps: String(parseInt(ex.reps, 10) || ''), done: false };
@@ -71,11 +92,12 @@ export default function ExerciseScreen() {
         return { kg: ex.bodyweight ? '0' : String(last.kg > 0 ? last.kg + up : 0), reps: String(last.reps), done: false };
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [draftKey],
+    [draftKey, drafts.has(draftKey) ? '' : doneToday.map((x) => `${x.set_no}:${x.kg}:${x.reps}`).join(',')],
   );
   const [rows, setRowsRaw] = useState<SetRow[]>(initial);
   const setRows = (r: SetRow[]) => {
     drafts.set(draftKey, r);
+    saveDrafts();
     setRowsRaw(r);
   };
   const [rest, setRestRaw] = useState(0);
@@ -95,9 +117,13 @@ export default function ExerciseScreen() {
 
   useEffect(() => {
     setRowsRaw(initial);
+  }, [initial]);
+  // a new exercise starts with no rest running
+  useEffect(() => {
     setRest(0);
     setBest(null);
-  }, [initial]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftKey]);
 
   useEffect(() => {
     if (rest <= 0) {
