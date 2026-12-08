@@ -40,7 +40,7 @@ const daysAgo = (s: string) => {
 
 // 04 · Train: the week, muscle recovery map and today's workout
 export default function Train() {
-  const { c, t, n, lang, coached, sex } = useApp();
+  const { c, t, n, lang, coached, sex, workoutDone } = useApp();
   const d = useDir();
   const { week, program, workoutWaiting, planDays, todaySlot, setTodayWorkout, lastDone } = useData();
   // the plan is a 7-day cycle that starts today (worked out again when the day changes)
@@ -241,7 +241,10 @@ export default function Train() {
             {keepRanges(t(coached ? 'train.rules' : 'train.rulesSelf'))}
           </Txt>
           {/* Start runs the whole workout: exercise 1, then Next goes straight to the next one */}
-          {day.exercises[0] ? (
+          {day.exercises[0] && sel === 0 && workoutDone ? (
+            // today's workout is done: no second start, offer the Win Shot instead
+            <Btn ghost title={t('train.doneToday')} style={{ marginTop: sc(6) }} onPress={() => router.push('/story' as never)} />
+          ) : day.exercises[0] ? (
             <Btn
               glow
               title={`${t('train.start')} ${lang === 'ar' ? '←' : '→'}`}

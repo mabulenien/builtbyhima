@@ -168,17 +168,21 @@ export default function Home() {
                 {'\n'}
                 {t(todayWorkout.abs.length ? 'train.extras' : 'train.extrasNoAbs', { m: n(todayWorkout.cardio.minutes) })}
               </Txt>
-              <Btn
-                small
-                glow
-                title={`${t('home.start')} ${lang === 'ar' ? '←' : '→'}`}
-                style={{ marginTop: sc(8) }}
-                onPress={() =>
-                  todayWorkout.exercises[0]
-                    ? router.push(`/exercise/${todayWorkout.exercises[0].id}?day=${todayWorkout.id}` as never)
-                    : router.navigate('/(tabs)/train')
-                }
-              />
+              {workoutDone ? (
+                <Btn small ghost title={t('home.doneToday')} style={{ marginTop: sc(8) }} onPress={() => router.push('/story' as never)} />
+              ) : (
+                <Btn
+                  small
+                  glow
+                  title={`${t('home.start')} ${lang === 'ar' ? '←' : '→'}`}
+                  style={{ marginTop: sc(8) }}
+                  onPress={() =>
+                    todayWorkout.exercises[0]
+                      ? router.push(`/exercise/${todayWorkout.exercises[0].id}?day=${todayWorkout.id}` as never)
+                      : router.navigate('/(tabs)/train')
+                  }
+                />
+              )}
             </View>
             <Mannequin height={sc(108)} colors={Object.fromEntries(dayMuscles(todayWorkout).slice(0, 3).map((m, i) => [m, [c.lime, limeShades.b, limeShades.c][i]]))} />
           </Row>

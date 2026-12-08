@@ -34,6 +34,8 @@ export type Profile = {
   package_weeks: number | null;
   package_start: string | null;
   onboarded: boolean;
+  // settings kept on the server; plan_pos = today's place in the plan, so it survives sign-out and a new phone
+  health_sync?: { plan_pos?: { i: number; d: string; start: string } } & Record<string, unknown>;
   created_at: string;
 };
 
@@ -68,7 +70,7 @@ type SetDone = { set_no: number; kg: number; reps: number };
 /** Latest logged sets per exercise id. */
 type History = Record<string, { kg: number; reps: number }[]>;
 /** sets ticked today, per exercise, so a screen opened again shows them done */
-type TodaySets = { date: string; sets: Record<string, SetDone[]> };
+type TodaySets = { date: string; sets: Record<string, SetDone[]>; dayId?: string };
 
 type Sub = { kind: 'self' | 'hima'; expires_at: string | null; revoked_at: string | null };
 
@@ -360,7 +362,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       supabase.from('workout_plans').select('title, start_date, days').eq('client_id', uid).eq('is_active', true).maybeSingle(),
       supabase.from('nutrition_plans').select('title, kcal, protein_g, carbs_g, fat_g, water_ml, meals').eq('client_id', uid).eq('is_active', true).maybeSingle(),
       supabase.from('checkins').select('id, checkin_date, weight_kg, waist_cm, neck_cm, hips_cm, body_fat_pct, photo_front, photo_side, photo_back, coach_reply').eq('client_id', uid).order('checkin_date').order('created_at'),
-      supabase.from('set_logs').select('exercise_id, performed_on, set_no, kg, reps').eq('client_id', uid).gte('performed_on', ymd(new Date(Date.now() - 120 * DAY))).order('performed_on', { ascending: false }).order('set_no'),
+      supabase.from('set_logs').select('exercise_id, performed_on, set_no, kg, reps, day_id').eq('client_id', uid).gte('performed_on', ymd(new Date(Date.now() - 120 * DAY))).order('performed_on', { ascending: false }).order('set_no'),
       supabase.from('subscriptions').select('kind, expires_at, revoked_at').eq('user_id', uid),
     ]);
     if (p.error && w.error) return; // offline: keep what we have
@@ -372,9 +374,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const unticked = new Set((await readDeletes()).filter((o) => o.client_id === uid).map(outKey));
     const rows = ([...(s.data ?? []).map((r) => ({ ...r, client_id: uid })), ...(await readOutbox()).filter((o) => o.client_id === uid)] as OutRow[]).filter(
       (r) => !unticked.has(outKey(r)),
-    ) as unknown as { exercise_id: string; performed_on: string; set_no: number; kg: unknown; reps: number }[];
+    ) as unknown as { exercise_id: string; performed_on: string; set_no: number; kg: unknown; reps: number; day_id?: string | null }[];
     for (const r of rows) {
       if (r.performed_on === todayStr) {
+        if (r.day_id && !today.dayId) today.dayId = r.day_id;
         const list = (today.sets[r.exercise_id] ??= []);
         if (!list.some((x) => x.set_no === r.set_no)) list.push({ set_no: r.set_no, kg: Number(r.kg), reps: r.reps });
         continue;
@@ -429,6 +432,12 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const n = data.days.length;
     if (!n || !app.hydrated || !planReady) return;
     const today = ymd(new Date());
+    const saved = data.profile?.health_sync?.plan_pos;
+    if (saved && saved.start === data.startDate && saved.i < n && (!pos || pos.start !== data.startDate || pos.i >= n || saved.d > pos.d)) {
+      // signed in again or a new phone: carry on where the plan was
+      appSet({ planPos: saved });
+      return;
+    }
     if (!pos || pos.start !== data.startDate || pos.i >= n) {
       // first time (or a new plan): start where the old calendar had it, so nothing jumps
       const i = pos && pos.start === data.startDate ? 0 : (((daysSince(data.startDate) % n) + n) % n);
@@ -441,6 +450,23 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     appSet({ planPos: { i: walkPlan(data.days, new Set(data.trained), pos.i, pos.d, weekAgo), d: weekAgo, start: data.startDate } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planReady, app.hydrated, data.days, data.startDate, data.trained, pos?.i, pos?.d, pos?.start, dayKey]);
+
+  // keep the anchor on the server too, so signing out or a new phone doesn't lose a swap
+  useEffect(() => {
+    const prof = data.profile;
+    if (!uid || !pos || !prof || prof.role === 'coach') return;
+    const saved = prof.health_sync?.plan_pos;
+    if (saved && saved.i === pos.i && saved.d === pos.d && saved.start === pos.start) return;
+    const health_sync = { ...(prof.health_sync ?? {}), plan_pos: pos };
+    supabase
+      .from('profiles')
+      .update({ health_sync })
+      .eq('id', uid)
+      .then(({ error }) => {
+        if (!error) setData((d) => (d.profile ? { ...d, profile: { ...d.profile, health_sync } } : d));
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid, pos?.i, pos?.d, pos?.start, data.profile?.id]);
 
   // "done today" = at least one set logged today (on the phone, the watch, or waiting to send)
   const trainedToday = data.trained.includes(ymd(new Date()));
@@ -659,7 +685,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         const others = d.trained.filter((x) => x !== performed_on);
         const next = {
           ...d,
-          today: daySets ? { date: performed_on, sets: daySets } : d.today,
+          today: daySets ? { date: performed_on, sets: daySets, dayId: d.today?.date === performed_on ? (d.today.dayId ?? dayId) : dayId } : d.today,
           // a day counts as trained while at least one set of it is logged
           trained: any ? (d.trained.includes(performed_on) ? d.trained : [performed_on, ...d.trained].sort().reverse()) : daySets ? others : d.trained,
         };
@@ -756,7 +782,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const n = data.days.length || 1;
     const trained = new Set(data.trained);
     const todayStr = ymd(new Date());
-    const shift = pos && pos.start === data.startDate && pos.i < n ? walkPlan(data.days, trained, pos.i, pos.d, todayStr) : ((((daysSince(data.startDate) % n) + n) % n) as number);
+    const doneIdx = data.today?.date === todayStr && data.today.dayId ? data.days.findIndex((d) => d.id === data.today!.dayId) : -1;
+    const shift =
+      doneIdx >= 0
+        ? doneIdx // today's sets were logged on this workout, so that is today's workout
+        : pos && pos.start === data.startDate && pos.i < n
+          ? walkPlan(data.days, trained, pos.i, pos.d, todayStr)
+          : ((((daysSince(data.startDate) % n) + n) % n) as number);
     const withLast = (e: Exercise): Exercise => ({ ...e, last: data.history[e.id] ?? [] });
     const days = data.days.map((d) => ({ ...d, exercises: d.exercises.map(withLast), abs: d.abs.map(withLast) }));
     const week = [...days.slice(shift), ...days.slice(0, shift)];
