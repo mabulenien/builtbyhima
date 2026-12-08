@@ -435,8 +435,10 @@ export function IconBtn({ name, onPress, mirror, label }: { name: IconName; onPr
 const faces = { m: require('../../assets/brand/face-m.png'), f: require('../../assets/brand/face-f.png') };
 
 /** Circle avatar: the head of the app's character, a man or a woman to match the person. */
-export function Avatar({ size = 34, onPress }: { name?: string; size?: number; onPress?: () => void }) {
-  const { c, sex, lang } = useApp();
+// `of` draws someone else (the coach); without it the avatar is the user's own character
+export function Avatar({ size = 34, onPress, of }: { name?: string; size?: number; onPress?: () => void; of?: 'male' | 'female' }) {
+  const { c, sex: mine, lang } = useApp();
+  const sex = of ?? mine;
   const s = sc(size);
   const inner = (
     <View

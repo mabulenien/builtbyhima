@@ -52,7 +52,7 @@ function Coach() {
           haptic={false}
         >
           <Row>
-            <Avatar name="H" size={38} />
+            <Avatar name="H" size={38} of="male" />
             <View style={{ flex: 1 }}>
               <Txt w={700} size={13}>
                 {t("coach.name")}
