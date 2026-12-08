@@ -3,7 +3,7 @@ import React, { useEffect } from 'react';
 import { View } from 'react-native';
 import Svg, { Circle, Polyline } from 'react-native-svg';
 
-import { ActivityCard } from '../../components/Activity';
+import { ActivityCard, TodayBodyCard } from '../../components/Activity';
 import { Icon } from '../../components/Icon';
 import { live3d } from '../../components/Live3D';
 import { limeShades, Mannequin } from '../../components/Mannequin';
@@ -245,6 +245,7 @@ export default function Home() {
       </Rise>
 
       <Rise i={6}>
+        <TodayBodyCard />
         <ActivityCard />
       </Rise>
 

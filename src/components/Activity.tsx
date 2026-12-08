@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { AppState, Platform, View } from 'react-native';
 
 import { useL } from '../i18n/local';
-import { connectHealth, DayActivity, readActivity, sampleWeek, syncActivity } from '../lib/health';
+import { connectHealth, DayActivity, readActivity, readiness, readTodayBody, sampleWeek, syncActivity, TodayBody } from '../lib/health';
 import { useApp, useDir } from '../state/app';
 import { useData } from '../state/data';
 import { sc } from '../theme/scale';
@@ -24,6 +24,18 @@ const W = {
   needBuild: ['Reading health data works in the App Store version of the app.', 'قراءة البيانات الصحية تعمل في نسخة المتجر من التطبيق.'],
   denied: ['Allow steps and calories in your phone settings to see them here.', 'اسمح بالخطوات والسعرات من إعدادات هاتفك لتظهر هنا.'],
   watch: ['Apple Watch', 'Apple Watch'],
+  body: ["Today's body", 'جسمك اليوم'],
+  sleep: ['sleep', 'نوم'],
+  rhr: ['resting heart', 'نبض الراحة'],
+  hrv: ['HRV', 'تقلب النبض'],
+  exMin: ['exercise min', 'دقائق تمرين'],
+  push: ['Well recovered. A good day to push your weights.', 'تعافيت جيدًا. يوم مناسب لزيادة الأوزان.'],
+  normal: ['Normal day. Train as planned.', 'يوم عادي. تمرّن كما هو مخطط.'],
+  easy: ['Your body is tired. Keep today’s weights, no new records.', 'جسمك متعب. حافظ على أوزانك اليوم دون محاولة أرقام جديدة.'],
+  vsAvg: ['vs 7-day avg {x}', 'مقابل متوسط 7 أيام {x}'],
+  from: ['From Apple Health: Apple Watch, Whoop, Garmin, Oura and more', 'من Apple Health: Apple Watch وWhoop وGarmin وOura وغيرها'],
+  fromAndroid: ['From Health Connect: Samsung, Fitbit, Garmin, Whoop and more', 'من Health Connect: Samsung وFitbit وGarmin وWhoop وغيرها'],
+  allow: ['Allow sleep and heart data', 'اسمح ببيانات النوم والقلب'],
 } as const;
 
 const KEY = 'bbh:health-on';
@@ -150,6 +162,72 @@ export function ActivityCard() {
           }}
         />
       )}
+    </Card>
+  );
+}
+
+/** Sleep, resting heart rate and HRV from any watch or ring, with one plain line on how hard to train. */
+export function TodayBodyCard() {
+  const { c, n } = useApp();
+  const L = useL(W);
+  const { real, connect } = useActivity();
+  const [b, setB] = useState<TodayBody | null>(null);
+
+  const load = useCallback(() => {
+    readTodayBody().then(setB);
+  }, []);
+  useEffect(() => {
+    if (!real) return;
+    load();
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') load();
+    });
+    return () => sub.remove();
+  }, [real, load]);
+
+  if (!real || !b) return null;
+  const r = readiness(b);
+  const h = Math.floor(b.sleepMin / 60);
+  const m = String(b.sleepMin % 60).padStart(2, '0');
+  const cell = (value: string, label: string, sub?: string) => (
+    <View style={{ flex: 1 }}>
+      <Txt v="num" latin size={20}>
+        {value}
+      </Txt>
+      <Txt size={10.5} muted>
+        {label}
+      </Txt>
+      {sub ? (
+        <Txt size={9.5} muted style={{ opacity: 0.8 }}>
+          {sub}
+        </Txt>
+      ) : null}
+    </View>
+  );
+  return (
+    <Card>
+      <Row gap={6}>
+        <Icon name="heart" size={sc(15)} color={c.limeText} />
+        <Label>{L('body')}</Label>
+      </Row>
+      {r === 'unknown' ? (
+        <Btn small stretch ghost icon="heart" title={L('allow')} style={{ marginTop: sc(10) }} onPress={() => connect().then(load)} />
+      ) : (
+        <>
+          <Txt w={700} size={14} style={{ marginTop: sc(8) }} color={r === 'easy' ? c.orange : c.fg}>
+            {L(r)}
+          </Txt>
+          <Row gap={10} style={{ marginTop: sc(10) }} align="flex-start">
+            {cell(b.sleepMin ? `${h}:${m}` : '–', L('sleep'))}
+            {cell(b.restingHr ? String(b.restingHr) : '–', L('rhr'), b.restingHrAvg ? L('vsAvg', { x: n(b.restingHrAvg) }) : undefined)}
+            {cell(b.hrv ? String(b.hrv) : '–', L('hrv'), b.hrvAvg ? L('vsAvg', { x: n(b.hrvAvg) }) : undefined)}
+            {cell(String(b.exerciseMin), L('exMin'))}
+          </Row>
+        </>
+      )}
+      <Txt size={10} muted style={{ marginTop: sc(10) }}>
+        {L(Platform.OS === 'android' ? 'fromAndroid' : 'from')}
+      </Txt>
     </Card>
   );
 }

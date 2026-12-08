@@ -56,7 +56,17 @@ export async function connectHealth(): Promise<HealthState> {
     const k = hk();
     if (k) {
       if (!(await k.isHealthDataAvailable())) return 'unavailable';
-      await k.requestAuthorization({ toRead: ['HKQuantityTypeIdentifierStepCount', 'HKQuantityTypeIdentifierActiveEnergyBurned'] });
+      await k.requestAuthorization({
+        toRead: [
+          'HKQuantityTypeIdentifierStepCount',
+          'HKQuantityTypeIdentifierActiveEnergyBurned',
+          // "Today's body": sleep, resting heart rate, heart rate variability, exercise minutes
+          'HKCategoryTypeIdentifierSleepAnalysis',
+          'HKQuantityTypeIdentifierRestingHeartRate',
+          'HKQuantityTypeIdentifierHeartRateVariabilitySDNN',
+          'HKQuantityTypeIdentifierAppleExerciseTime',
+        ],
+      });
       // Apple never says if reading was refused; an empty result is the only sign.
       return 'ready';
     }
@@ -66,6 +76,9 @@ export async function connectHealth(): Promise<HealthState> {
       const got = await c.requestPermission([
         { accessType: 'read', recordType: 'Steps' },
         { accessType: 'read', recordType: 'ActiveCaloriesBurned' },
+        { accessType: 'read', recordType: 'SleepSession' },
+        { accessType: 'read', recordType: 'RestingHeartRate' },
+        { accessType: 'read', recordType: 'HeartRateVariabilityRmssd' },
       ]);
       return got.length ? 'ready' : 'denied';
     }
@@ -130,4 +143,94 @@ export function sampleWeek(): DayActivity[] {
   const steps = [7420, 9810, 6230, 11240, 8890, 10460, 6120];
   const kcal = [410, 560, 330, 640, 495, 600, 350];
   return steps.map((s, i) => ({ day: ymd(midnight(6 - i)), steps: s, kcal: kcal[i] }));
+}
+
+/** Last night and this morning, from every watch or ring that writes to the phone's health store. */
+export type TodayBody = {
+  /** minutes asleep last night (0 = unknown) */
+  sleepMin: number;
+  /** resting heart rate today (0 = unknown) and the 7-day average */
+  restingHr: number;
+  restingHrAvg: number;
+  /** heart rate variability (ms) today and the 7-day average (0 = unknown) */
+  hrv: number;
+  hrvAvg: number;
+  exerciseMin: number;
+};
+
+const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+
+export async function readTodayBody(): Promise<TodayBody | null> {
+  try {
+    /* eslint-disable @typescript-eslint/no-explicit-any */
+    const k = hk() as any;
+    const c = hc() as any;
+    if (!k && !c) return null;
+    const now = new Date();
+    const today = midnight(0);
+    const week = midnight(7);
+    // last night: from 6 PM yesterday until now
+    const night = new Date(today.getTime() - 6 * 3600000);
+    const out: TodayBody = { sleepMin: 0, restingHr: 0, restingHrAvg: 0, hrv: 0, hrvAvg: 0, exerciseMin: 0 };
+    if (k) {
+      const sleep = await k.queryCategorySamples('HKCategoryTypeIdentifierSleepAnalysis', { limit: 0, filter: { date: { startDate: night, endDate: now } } });
+      // 1 asleep, 3 core, 4 deep, 5 REM (0 in bed and 2 awake don't count); several sources overlap, so merge the times
+      const spans = (sleep as any[])
+        .filter((x) => [1, 3, 4, 5].includes(Number(x.value)))
+        .map((x) => [new Date(x.startDate).getTime(), new Date(x.endDate).getTime()] as [number, number])
+        .sort((a, b) => a[0] - b[0]);
+      let total = 0;
+      let cur: [number, number] | null = null;
+      for (const sp of spans) {
+        if (cur && sp[0] <= cur[1]) cur[1] = Math.max(cur[1], sp[1]);
+        else {
+          if (cur) total += cur[1] - cur[0];
+          cur = [sp[0], sp[1]];
+        }
+      }
+      if (cur) total += cur[1] - cur[0];
+      out.sleepMin = Math.round(total / 60000);
+      const rhr = await k.queryQuantitySamples('HKQuantityTypeIdentifierRestingHeartRate', { limit: 0, unit: 'count/min', filter: { date: { startDate: week, endDate: now } } });
+      const rv = (rhr as any[]).map((x) => ({ t: new Date(x.startDate).getTime(), v: Number(x.quantity) }));
+      const rToday = rv.filter((x) => x.t >= today.getTime());
+      out.restingHr = Math.round(avg(rToday.map((x) => x.v)));
+      out.restingHrAvg = Math.round(avg(rv.filter((x) => x.t < today.getTime()).map((x) => x.v)));
+      const hrv = await k.queryQuantitySamples('HKQuantityTypeIdentifierHeartRateVariabilitySDNN', { limit: 0, unit: 'ms', filter: { date: { startDate: week, endDate: now } } });
+      const hv = (hrv as any[]).map((x) => ({ t: new Date(x.startDate).getTime(), v: Number(x.quantity) }));
+      out.hrv = Math.round(avg(hv.filter((x) => x.t >= night.getTime()).map((x) => x.v)));
+      out.hrvAvg = Math.round(avg(hv.filter((x) => x.t < night.getTime()).map((x) => x.v)));
+      const ex = await k.queryStatisticsForQuantity('HKQuantityTypeIdentifierAppleExerciseTime', ['cumulativeSum'], { filter: { date: { startDate: today, endDate: now } }, unit: 'min' });
+      out.exerciseMin = Math.round(ex?.sumQuantity?.quantity ?? 0);
+    } else if (c) {
+      if (!(await c.initialize())) return null;
+      const range = (a: Date, b: Date) => ({ operator: 'between', startTime: a.toISOString(), endTime: b.toISOString() });
+      const sl = await c.readRecords('SleepSession', { timeRangeFilter: range(night, now) });
+      out.sleepMin = Math.round(
+        (sl?.records ?? []).reduce((a: number, r: any) => a + (Date.parse(r.endTime) - Date.parse(r.startTime)), 0) / 60000,
+      );
+      const rh = await c.readRecords('RestingHeartRate', { timeRangeFilter: range(week, now) });
+      const rv = (rh?.records ?? []).map((r: any) => ({ t: Date.parse(r.time), v: Number(r.beatsPerMinute) }));
+      out.restingHr = Math.round(avg(rv.filter((x: any) => x.t >= today.getTime()).map((x: any) => x.v)));
+      out.restingHrAvg = Math.round(avg(rv.filter((x: any) => x.t < today.getTime()).map((x: any) => x.v)));
+      const hr = await c.readRecords('HeartRateVariabilityRmssd', { timeRangeFilter: range(week, now) });
+      const hv = (hr?.records ?? []).map((r: any) => ({ t: Date.parse(r.time), v: Number(r.heartRateVariabilityMillis) }));
+      out.hrv = Math.round(avg(hv.filter((x: any) => x.t >= night.getTime()).map((x: any) => x.v)));
+      out.hrvAvg = Math.round(avg(hv.filter((x: any) => x.t < night.getTime()).map((x: any) => x.v)));
+    }
+    /* eslint-enable @typescript-eslint/no-explicit-any */
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+/** One plain line from the numbers: train hard, train normally, or go easier. */
+export function readiness(b: TodayBody): 'push' | 'normal' | 'easy' | 'unknown' {
+  const hasAny = b.sleepMin > 0 || b.hrv > 0 || b.restingHr > 0;
+  if (!hasAny) return 'unknown';
+  let score = 0;
+  if (b.sleepMin > 0) score += b.sleepMin >= 450 ? 1 : b.sleepMin < 360 ? -2 : 0;
+  if (b.hrv > 0 && b.hrvAvg > 0) score += b.hrv >= b.hrvAvg * 1.05 ? 1 : b.hrv < b.hrvAvg * 0.85 ? -2 : 0;
+  if (b.restingHr > 0 && b.restingHrAvg > 0) score += b.restingHr <= b.restingHrAvg - 2 ? 1 : b.restingHr >= b.restingHrAvg + 5 ? -2 : 0;
+  return score >= 2 ? 'push' : score <= -2 ? 'easy' : 'normal';
 }
