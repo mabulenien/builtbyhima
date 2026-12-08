@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Linking, View } from 'react-native';
+import { Image, Linking, ScrollView, View } from 'react-native';
 
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
@@ -84,7 +84,22 @@ const TEXT = {
   trialSignIn: ['Make your account first, then start your free week.', 'أنشئ حسابك أولاً، ثم ابدأ أسبوعك المجاني.'],
   trialNote: ['One free week per person and per phone.', 'أسبوع مجاني واحد لكل شخص ولكل هاتف.'],
   terms: ['Terms · Privacy', 'الشروط · الخصوصية'],
+  results: ['Real results', 'نتائج حقيقية'],
+  resultsNote: ['Real Hima clients, shared with their permission. Results vary with effort, food and sleep.', 'عملاء حقيقيون لهيما، تُعرض صورهم بإذنهم. تختلف النتائج حسب الالتزام والأكل والنوم.'],
+  before: ['Before', 'قبل'],
+  after: ['After', 'بعد'],
 } as const;
+
+// Before / after photos of real clients (owner sent them 2026-12-08). Before is always on the left.
+const RESULTS = [
+  require('../../assets/results/r5.jpg'),
+  require('../../assets/results/r1.jpg'),
+  require('../../assets/results/r3.jpg'),
+  require('../../assets/results/r2.jpg'),
+  require('../../assets/results/r7.jpg'),
+  require('../../assets/results/r4.jpg'),
+  require('../../assets/results/r6.jpg'),
+];
 
 export default function Pro() {
   const { c, n, showToast, lang, coached } = useApp();
@@ -304,6 +319,34 @@ export default function Pro() {
           </Row>
         ))}
       </Rise>
+
+      {hima ? (
+        <View style={{ gap: sc(8), marginTop: sc(4) }}>
+          <Txt w={800} size={14}>
+            {L('results')}
+          </Txt>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -sc(18) }} contentContainerStyle={{ paddingHorizontal: sc(18), gap: sc(10) }}>
+            {RESULTS.map((src, i) => (
+              <View key={i} style={{ width: sc(230), height: sc(230), borderRadius: sc(16), overflow: 'hidden', backgroundColor: c.panel2 }}>
+                <Image source={src} style={{ width: '100%', height: '100%' }} resizeMode="cover" accessibilityLabel={`${L('before')} / ${L('after')}`} />
+                <View style={{ position: 'absolute', top: sc(8), left: sc(8), paddingHorizontal: sc(8), paddingVertical: sc(3), borderRadius: 999, backgroundColor: 'rgba(3,10,13,0.72)' }}>
+                  <Txt size={10} w={700} color="#F4F1EA">
+                    {L('before')}
+                  </Txt>
+                </View>
+                <View style={{ position: 'absolute', top: sc(8), right: sc(8), paddingHorizontal: sc(8), paddingVertical: sc(3), borderRadius: 999, backgroundColor: '#FC931F' }}>
+                  <Txt size={10} w={800} color="#030A0D">
+                    {L('after')}
+                  </Txt>
+                </View>
+              </View>
+            ))}
+          </ScrollView>
+          <Txt size={10.5} muted style={{ lineHeight: sc(15) }}>
+            {L('resultsNote')}
+          </Txt>
+        </View>
+      ) : null}
 
       <View style={{ gap: sc(12), marginTop: sc(6) }}>
         {mine ? (
