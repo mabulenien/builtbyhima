@@ -327,7 +327,7 @@ export default function ExerciseScreen() {
         <Card padV={8} padH={12}>
           <Row gap={0} style={{ paddingBottom: sc(6) }}>
             {(['ex.set', 'ex.last', 'ex.kg', 'ex.reps'] as StringKey[]).map((k, i) => (
-              <Txt key={k} w={700} size={11} muted align={i > 1 ? 'center' : 'start'} style={i === 0 ? { width: sc(34) } : i === 1 ? { flex: 1 } : { width: sc(i === 2 ? 58 : 48) }}>
+              <Txt key={k} w={700} size={11} muted align={i > 1 ? 'center' : 'start'} style={i === 0 ? { width: sc(lang === 'ar' ? 58 : 34) } : i === 1 ? { flex: 1 } : { width: sc(i === 2 ? 58 : 48) }}>
                 {t(k)}
               </Txt>
             ))}
@@ -338,7 +338,7 @@ export default function ExerciseScreen() {
             const isActive = i === active;
             return (
               <Row key={i} gap={0} style={{ paddingVertical: sc(6), borderTopWidth: 1, borderTopColor: c.line }}>
-                <Txt v="num" size={13} style={{ width: sc(34) }}>
+                <Txt v="num" size={13} style={{ width: sc(lang === 'ar' ? 58 : 34) }}>
                   {n(i + 1)}
                 </Txt>
                 <Txt size={11} muted style={{ flex: 1 }}>

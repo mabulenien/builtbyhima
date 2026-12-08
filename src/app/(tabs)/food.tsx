@@ -473,14 +473,14 @@ function MealCard({
           </View>
         </Row>
 
-        <Row gap={6}>
+        <Row gap={6} style={{ flexWrap: "wrap" }}>
           <MacroChip
             letter={ar ? "بروتين" : "P"}
             value={dish.protein}
             color={c.limeText}
           />
           <MacroChip
-            letter={ar ? "كربوهيدرات" : "C"}
+            letter={ar ? "نشويات" : "C"}
             value={dish.carbs}
             color={c.orange}
           />
@@ -707,7 +707,7 @@ function SwapSheet({
                         </Txt>
                         <Txt size={11} w={700} latin={!ar} color={c.limeText}>
                           {ar
-                            ? `${a.kcal} سعرة · بروتين ${a.protein} جم · كربوهيدرات ${a.carbs} جم · دهون ${a.fat} جم`
+                            ? `${a.kcal} سعرة · بروتين ${a.protein} جم · نشويات ${a.carbs} جم · دهون ${a.fat} جم`
                             : `${a.kcal} kcal · P ${a.protein}g · C ${a.carbs}g · F ${a.fat}g`}
                         </Txt>
                       </View>
