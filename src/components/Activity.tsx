@@ -36,9 +36,12 @@ const W = {
   from: ['From Apple Health: Apple Watch, Whoop, Garmin, Oura and more', 'من Apple Health: Apple Watch وWhoop وGarmin وOura وغيرها'],
   fromAndroid: ['From Health Connect: Samsung, Fitbit, Garmin, Whoop and more', 'من Health Connect: Samsung وFitbit وGarmin وWhoop وغيرها'],
   allow: ['Allow sleep and heart data', 'اسمح ببيانات النوم والقلب'],
+  bodyD: ['Sleep, resting heart rate and HRV from your watch or ring, and how hard to train today.', 'النوم ونبض الراحة وتقلب النبض من ساعتك أو خاتمك، ومدى قوة تمرينك اليوم.'],
 } as const;
 
 const KEY = 'bbh:health-on';
+const KEY_BODY = 'bbh:health-body-asked';
+const EMPTY: TodayBody = { sleepMin: 0, restingHr: 0, restingHrAvg: 0, hrv: 0, hrvAvg: 0, exerciseMin: 0 };
 
 /** Steps + active calories: real numbers once connected, a labelled sample before that. */
 export function useActivity() {
@@ -201,18 +204,40 @@ export function TodayBodyCard() {
   const [b, setB] = useState<TodayBody | null>(null);
 
   const load = useCallback(() => {
-    readTodayBody().then(setB);
+    // a failed read still shows the card, with the Allow button
+    readTodayBody().then((x) => setB(x ?? EMPTY));
   }, []);
   useEffect(() => {
     if (!real) return;
-    load();
+    // people who connected before sleep and heart were added get asked once for the new types
+    AsyncStorage.getItem(KEY_BODY).then(async (v) => {
+      if (v !== '1') {
+        await AsyncStorage.setItem(KEY_BODY, '1');
+        await connectHealth();
+      }
+      load();
+    });
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'active') load();
     });
     return () => sub.remove();
   }, [real, load]);
 
-  if (!real || !b) return null;
+  if (!real || !b) {
+    // not connected yet: say what this card gives and offer to connect
+    return (
+      <Card>
+        <Row gap={6}>
+          <Icon name="heart" size={sc(15)} color={c.limeText} />
+          <Label>{L('body')}</Label>
+        </Row>
+        <Txt size={12.5} muted style={{ marginTop: sc(6) }}>
+          {L('bodyD')}
+        </Txt>
+        <Btn small stretch ghost icon="heart" title={L(Platform.OS === 'android' ? 'connectAndroid' : 'connectIos')} style={{ marginTop: sc(10) }} onPress={() => connect().then(load)} />
+      </Card>
+    );
+  }
   const r = readiness(b);
   const h = Math.floor(b.sleepMin / 60);
   const m = String(b.sleepMin % 60).padStart(2, '0');
