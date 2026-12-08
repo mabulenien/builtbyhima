@@ -93,7 +93,7 @@ const W = {
   leave: ["Leave the community", "غادر المجتمع"],
   save: ["Save", "حفظ"],
   shareBA: ["Post my before / after", "انشر صوري قبل وبعد"],
-  willShow: ["Everyone will see: your first and latest front photos, day {d}, {k} kg.", "سيرى الجميع: صورتك الأمامية الأولى والأحدث، اليوم {d}، و{k} كجم."],
+  willShow: ["Everyone will see: your first and latest front photos, day {d}, {k} kg.", "سيرى الجميع: صورتك الأمامية الأولى والأحدث، واليوم {d}، و{k} كجم."],
   shareBAD: [
     "Your first and latest check-in photos, side by side",
     "صور أول وآخر متابعة جنباً إلى جنب",
@@ -103,11 +103,11 @@ const W = {
   cancel: ["Cancel", "إلغاء"],
   posted: ["Posted", "نُشر"],
   needPhotos: [
-    "You need photos in 2 check-ins first. Your milestone was posted instead.",
-    "تحتاج صوراً في متابعتين أولاً. نُشر إنجازك بدلاً من ذلك.",
+    "You need photos in 2 check-ins first. Nothing was posted.",
+    "تحتاج إلى صور في متابعتين أولاً. لم يُنشر شيء.",
   ],
   words: ["Please keep it clean.", "رجاءً التزم بلغة لائقة."],
-  day: ["Day {x}", "اليوم {x}"],
+  day: ["Day {x}", "يوم {x}"],
   before: ["Before", "قبل"],
   after: ["Now", "الآن"],
   respect: ["Respect", "احترام"],
@@ -132,8 +132,8 @@ const W = {
   h: ["{x}h", "{x} س"],
   dd: ["{x}d", "{x} ي"],
   m: ["{x}m", "{x} د"],
-  kgDown: ["{x} kg", "{x} كغ"],
-  muscle: ["+{x} kg muscle", "+{x} كغ عضل"],
+  kgDown: ["{x} kg", "{x} كجم"],
+  muscle: ["{x} kg muscle", "{x} كجم عضل"],
 } as const;
 
 type Key = keyof typeof W;
@@ -498,7 +498,7 @@ function Board({ cm }: { cm: CM }) {
 }
 
 function Wall({ cm }: { cm: CM }) {
-  const { c, showToast } = useApp();
+  const { c, showToast, goal } = useApp();
   const d = useDir();
   const L = useL(W);
   const { checkins, photoUrl, weights, dayNumber } = useData();
@@ -524,6 +524,7 @@ function Wall({ cm }: { cm: CM }) {
     const err = await cm.postBeforeAfter(caption.trim(), ua, ub, {
       days: dayNumber,
       kg,
+      goal,
     });
     setBusy(false);
     if (err === "words") return showToast(L("words"));
@@ -694,7 +695,9 @@ function PostCard({ p, cm }: { p: Post; cm: CM }) {
               ghost
               icon="trash"
               title={L("delete")}
-              onPress={() => cm.remove(p)}
+              onPress={async () => {
+                if (await cm.remove(p)) showToast(L("failed"));
+              }}
             />
           ) : menu === "menu" ? (
             <Row gap={8}>
@@ -728,8 +731,9 @@ function PostCard({ p, cm }: { p: Post; cm: CM }) {
                   <Pill
                     key={r}
                     big
-                    onPress={() => {
-                      cm.report(p, r);
+                    onPress={async () => {
+                      // "hidden" only once the report is really saved
+                      if (await cm.report(p, r)) return showToast(L("failed"));
                       showToast(L("reported"));
                     }}
                   >
@@ -831,16 +835,20 @@ function PostCard({ p, cm }: { p: Post; cm: CM }) {
       <Row between style={{ marginTop: sc(10) }}>
         <Row gap={6}>
           {p.stats.kg ? (
-            <Pill lime>
+            // lime when the weight went the way of the goal (gaining while cutting = orange)
+            <Pill
+              lime
+              warn={p.stats.goal === "muscle" ? p.stats.kg < 0 : p.stats.kg > 0}
+            >
               {L("kgDown", {
-                x: n(
-                  `${p.stats.kg > 0 ? "+" : "−"}${Math.abs(p.stats.kg).toFixed(1)}`,
-                ),
+                x: `\u2066${p.stats.kg > 0 ? "+" : "−"}${Math.abs(p.stats.kg).toFixed(1)}\u2069`,
               })}
             </Pill>
           ) : null}
           {p.stats.muscle ? (
-            <Pill lime>{L("muscle", { x: n(p.stats.muscle.toFixed(1)) })}</Pill>
+            <Pill lime warn={p.stats.muscle < 0}>
+              {L("muscle", { x: `\u2066${p.stats.muscle > 0 ? "+" : ""}${p.stats.muscle.toFixed(1)}\u2069` })}
+            </Pill>
           ) : null}
         </Row>
         <Press onPress={() => cm.cheer(p)} accessibilityLabel={L("respect")}>
@@ -980,7 +988,7 @@ function Join({
               ghost
               title={L("leave")}
               onPress={async () => {
-                await cm.leave();
+                if (await cm.leave()) return showToast(L("failed"));
                 onDone();
                 router.back();
               }}

@@ -4,25 +4,31 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { router } from 'expo-router';
 import { onWatchSets, sendWeekToWatch } from '../../modules/watch-bridge';
-import { openExercise, startLive, subscribeLive } from '../state/live';
+import { isTimed, openExercise, startLive, subscribeLive } from '../state/live';
 import { dayList } from '../data/plan';
 import { useApp } from '../state/app';
 import { live3d } from './Live3D';
 import { ateTotals } from './AteElse';
+import { alternatives } from '../data/sample';
 import { useData } from '../state/data';
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export function WatchSync() {
-  const { lang, mealsDone, waterMl, waterGoal, goalWeight, sex, mealAte = {}, myFoods } = useApp();
+  const { lang, mealsDone, waterMl, waterGoal, goalWeight, sex, mealAte = {}, mealSwap = {}, myFoods } = useApp();
   const sx = sex === 'female' ? 'f' : 'm';
-  const { week, logSets, streak, trainedDates, weights, meals } = useData();
+  const { week, logSets, streak, trainedDates, weights, meals, todaySlot, planMeals } = useData();
   // the watch's first screen is a progress dashboard: send the numbers it shows
   const today = ymd(new Date());
   const weekAgo = ymd(new Date(Date.now() - 6 * 86400000));
   const eaten = meals.meals
     .filter((m) => mealsDone[m.id])
-    .reduce((a, m) => a + (mealAte[m.id]?.length ? ateTotals(mealAte[m.id], myFoods).kcal : Number(m.kcal) || 0), 0);
+    .reduce((a, m) => {
+      if (mealAte[m.id]?.length) return a + ateTotals(mealAte[m.id], myFoods).kcal;
+      const alts = alternatives(planMeals.meals.find((r) => r.id === m.id));
+      const pick = mealSwap[m.id];
+      return a + (pick != null && alts[pick] ? alts[pick].kcal : Number(m.kcal) || 0);
+    }, 0);
   const stats = {
     streak,
     trainedWeek: trainedDates.filter((d) => d >= weekAgo && d <= today).length,
@@ -37,14 +43,17 @@ export function WatchSync() {
     waterGoal: Math.round(waterGoal),
   };
   const statSig = JSON.stringify(stats);
-  // the whole coming week, each day with its date, so the watch has the plan even when the phone app isn't opened
-  const sig = (week ?? []).map((d) => `${d.id}:${d.rest ? 1 : 0}:${d.exercises.length}`).join('|');
+  // the whole coming week, each day with its date, so the watch has the plan even when the phone app isn't opened.
+  // week[0] is today's slot from the plan position (the plan goes in order), the next days the slots after it;
+  // sent again whenever the position moves (a missed day, a workout changed by hand, a late set from the watch)
+  const sig = `${todaySlot}#${(week ?? []).map((d) => `${d.id}:${d.rest ? 1 : 0}:${d.exercises.length}`).join('|')}`;
   useEffect(() => {
     if (!week?.length) return;
     const ar = lang === 'ar';
     const int = (v: unknown, dflt: number) => Math.round(Number(v)) || dflt;
     const now = new Date();
-    const days = week.slice(0, 7).map((day, i) => {
+    // 7 days from today's slot, the next slots in order (a plan shorter than 7 days goes round again)
+    const days = Array.from({ length: 7 }, (_, i) => week[i % week.length]).map((day, i) => {
       const date = new Date(now);
       date.setDate(now.getDate() + i);
       return {
@@ -65,6 +74,8 @@ export function WatchSync() {
               rest: int(e.rest, 90),
               note: e.note ? String(ar ? e.note.ar : e.note.en) : null,
               bodyweight: !!e.bodyweight,
+              // held for time: the watch shows seconds, not reps
+              timed: isTimed(e),
               clip: live3d[String(e.id)] ?? null,
               last: (e.last ?? []).map((l) => ({ kg: Number(l.kg) || 0, reps: int(l.reps, 0) })),
             })),
@@ -91,8 +102,13 @@ export function WatchSync() {
   useEffect(
     () =>
       onWatchSets((s) => {
-        if (s.date !== ymd(new Date()) || !s.exerciseId || !s.sets?.length) return;
-        logSets(s.dayId || undefined, s.exerciseId, s.sets);
+        // a set from yesterday (a workout past midnight, or sent late) counts for its own day
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(s.date ?? '') || s.date > ymd(new Date()) || !s.exerciseId) return;
+        const sets = Array.isArray(s.sets) ? s.sets : [];
+        const removed = Array.isArray(s.removed) ? s.removed.map(Number).filter((x) => x > 0) : [];
+        // an untick sends fewer sets: the unticked one comes in removed (an empty list is fine then)
+        if (!sets.length && !removed.length) return;
+        logSets(s.dayId || undefined, s.exerciseId, sets, { date: s.date, removed });
       }),
     [logSets],
   );

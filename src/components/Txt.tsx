@@ -83,7 +83,8 @@ export function Txt({
 
   return (
     <Text
-      maxFontSizeMultiplier={1.3}
+      // follow the phone's larger text setting, up to 1.6x (layouts are checked at that size)
+      maxFontSizeMultiplier={1.6}
       {...rest}
       style={[
         {

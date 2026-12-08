@@ -1,7 +1,9 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Platform, View } from 'react-native';
+
+import { useActivity } from '../components/Activity';
 
 import { Icon, IconName } from '../components/Icon';
 import { askFace, canLock } from '../components/Lock';
@@ -10,9 +12,18 @@ import { Label, Txt } from '../components/Txt';
 import { Avatar, Bar, Card, Divider, IconBtn, Pill, Press, Rise, Row, Seg, Toggle } from '../components/ui';
 import { goBack } from '../data/nav';
 import { useK } from '../i18n/coach';
+import { useL } from '../i18n/local';
 import { useApp, useDir } from '../state/app';
 import { useData } from '../state/data';
 import { sc } from '../theme/scale';
+
+const W = {
+  healthAndroid: ['Health Connect', 'Health Connect'],
+  healthOn: ['Connected', 'متصل'],
+  healthConnect: ['Connect', 'اربط'],
+  needBuild: ['Reading health data works in the App Store version of the app.', 'قراءة البيانات الصحية تعمل في نسخة المتجر من التطبيق.'],
+  denied: ['Allow steps and calories in your phone settings to see them here.', 'اسمح بالخطوات والسعرات من إعدادات هاتفك لتظهر هنا.'],
+} as const;
 
 // 11 · Me: package, reminders, theme (Dark / Light / Auto), language, health sync
 export default function Profile() {
@@ -22,6 +33,11 @@ export default function Profile() {
   const d = useDir();
   const data = useData();
   const p = data.program;
+  const L = useL(W);
+  // the same health link as Home's Activity card (Apple Health on iPhone, Health Connect on Android)
+  const health = useActivity();
+  // the testing section is for the developer build and for the coach only
+  const showTesting = __DEV__ || app.isCoach || data.profile?.role === 'coach';
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -195,11 +211,21 @@ export default function Profile() {
             />
           </ItemRow>
           <Divider />
-          <ItemRow icon="watch" title={t('me.health')}>
-            <Txt size={11} muted>
-              {t('me.healthSoon')}
-            </Txt>
-          </ItemRow>
+          <Press
+            disabled={health.real}
+            accessibilityLabel={Platform.OS === 'android' ? L('healthAndroid') : t('me.health')}
+            onPress={async () => {
+              const st = await health.connect();
+              if (st === 'unavailable') showToast(L('needBuild'));
+              else if (st === 'denied') showToast(L('denied'));
+            }}
+          >
+            <ItemRow icon="watch" title={Platform.OS === 'android' ? L('healthAndroid') : t('me.health')}>
+              <Txt size={11} w={700} color={health.real ? c.limeText : c.muted}>
+                {L(health.real ? 'healthOn' : 'healthConnect')}
+              </Txt>
+            </ItemRow>
+          </Press>
         </Card>
       </Rise>
 
@@ -259,6 +285,7 @@ export default function Profile() {
         </Card>
       </Rise>
 
+      {showTesting ? (
       <Rise i={6} style={{ gap: sc(8) }}>
         <Label>{t('me.preview')}</Label>
         <Card padV={4} padH={12}>
@@ -272,6 +299,7 @@ export default function Profile() {
           {t('me.version', { v: Constants.expoConfig?.version ?? '0.1.0' })}
         </Txt>
       </Rise>
+      ) : null}
     </Screen>
   );
 }

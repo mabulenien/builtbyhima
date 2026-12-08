@@ -26,7 +26,7 @@ import { Icon } from "./Icon";
 import { TAB_SPACE } from "./Screen";
 import { Txt } from "./Txt";
 import { Press, thud } from "./ui";
-import { RecordBar, VoiceBubble } from "./Voice";
+import { previewOf, RecordBar, VoiceBubble } from "./Voice";
 
 /**
  * One live conversation: the messages, day by day, and the box to write in.
@@ -628,9 +628,25 @@ function PhotoBubble({
   );
 }
 
+/** One line for a chat list: a photo or a progress card reads as words, never "[photo]" or raw JSON. */
+export function chatPreview(body: string | null | undefined, voiceLabel: string, lang: "en" | "ar") {
+  const b = (body ?? "").trim();
+  if (b === "[photo]") return lang === "ar" ? "📷 صورة" : "📷 Photo";
+  if (b.startsWith("{")) {
+    try {
+      const p = JSON.parse(b);
+      if (p && typeof p === "object" && "weight" in p && "week" in p)
+        return lang === "ar" ? "📈 بطاقة التقدّم" : "📈 Progress card";
+    } catch {}
+  }
+  return previewOf(body, voiceLabel);
+}
+
 /** A progress card in the chat. */
 function CardBubble({ body, mine }: { body: string; mine: boolean }) {
   const { c, rtl } = useApp();
+  // useDir knows whether the phone already lays rows out right-to-left (no double flip that cuts the card)
+  const d = useDir();
   let p: ProgressCard | null = null;
   try {
     p = JSON.parse(body);
@@ -661,21 +677,22 @@ function CardBubble({ body, mine }: { body: string; mine: boolean }) {
     <View style={{ width: sc(220), gap: sc(8), paddingVertical: sc(2) }}>
       <View
         style={{
-          flexDirection: rtl ? "row-reverse" : "row",
+          flexDirection: d.row,
           alignItems: "center",
           justifyContent: "space-between",
+          gap: sc(6),
         }}
       >
-        <Txt w={800} size={10} color={sub}>
+        <Txt w={800} size={10} color={sub} style={{ flexShrink: 1 }} numberOfLines={1}>
           {rtl ? "بطاقة التقدّم" : "PROGRESS CARD"}
         </Txt>
-        <Txt w={800} size={10} color={sub} latin>
+        <Txt w={800} size={10} color={sub} latin={!rtl}>
           {rtl ? `الأسبوع ${p.week}` : `WEEK ${p.week}`}
         </Txt>
       </View>
       <View
         style={{
-          flexDirection: rtl ? "row-reverse" : "row",
+          flexDirection: d.row,
           alignItems: "flex-end",
           gap: sc(6),
         }}
@@ -687,16 +704,14 @@ function CardBubble({ body, mine }: { body: string; mine: boolean }) {
           w={700}
           size={12}
           color={sub}
-          style={{ paddingBottom: sc(5) }}
-          latin
+          style={{ paddingBottom: sc(5), flexShrink: 1 }}
         >
-          kg · {sign}
-          {Math.abs(p.change).toFixed(1)}
+          {rtl ? "كجم" : "kg"} · {`\u2066${sign}${Math.abs(p.change).toFixed(1)}\u2069`}
         </Txt>
       </View>
-      <View style={{ flexDirection: rtl ? "row-reverse" : "row", gap: sc(5) }}>
-        {stat(String(p.day), rtl ? "اليوم" : "day")}
-        {stat(String(p.streak), rtl ? "متتالية" : "streak")}
+      <View style={{ flexDirection: d.row, gap: sc(5) }}>
+        {stat(String(p.day), rtl ? "يوم" : "day")}
+        {stat(String(p.streak), rtl ? "أيام متتالية" : "streak")}
         {stat(String(p.workouts), rtl ? "تمارين" : "workouts")}
       </View>
     </View>

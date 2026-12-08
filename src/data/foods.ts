@@ -2,6 +2,7 @@
 // Numbers are averages per 100 g (or 100 ml), cooked where the name says so, or per piece.
 // The person sets the amount; the app does the maths. They can also add their own food.
 
+import { arCount } from '../i18n/arCount';
 import { index, search } from './search';
 
 export type FoodCat = 'protein' | 'carbs' | 'fats' | 'dairy' | 'fruit' | 'veg' | 'dishes' | 'snacks' | 'drinks' | 'mine';
@@ -74,14 +75,14 @@ export const foods: Food[] = [
     ['tuna-can', 'Tuna in water (drained)', 'تونة في الماء (مصفّاة)', 'g', 120, 116, 26, 0, 1, 'تونه tuna تونا علبة'],
     ['sardines', 'Sardines in oil (drained)', 'سردين في الزيت (مصفّى)', 'g', 100, 208, 25, 0, 11, 'سردين'],
     ['shrimp', 'Shrimp (cooked)', 'جمبري (مطهو)', 'g', 150, 99, 24, 0, 0.5, 'روبيان prawns جمبرى قريدس'],
-    ['egg', 'Whole egg', 'بيضة كاملة', 'egg', 3, 72, 6.3, 0.4, 5, 'بيض eggs مسلوق boiled omelette اومليت'],
+    ['egg', 'Whole egg', 'بيضة كاملة', 'egg', 3, 72, 6.3, 0.4, 5, '^بيض ^بيضه ^egg ^eggs مسلوق boiled omelette اومليت'],
     ['egg-white', 'Egg white', 'بياض بيضة', 'egg', 4, 17, 3.6, 0.2, 0, 'بياض البيض whites'],
     ['whey', 'Whey protein', 'واي بروتين', 'scoop', 1, 120, 24, 3, 1.5, 'بروتين protein powder shake مكمل'],
     ['lentils', 'Lentils (cooked)', 'عدس (مطهو)', 'g', 200, 116, 9, 20, 0.4, 'عدس شوربة lentil'],
     ['chickpeas', 'Chickpeas (cooked)', 'حمص حب (مطهو)', 'g', 150, 164, 9, 27, 2.6, 'حمص حمّص chickpea'],
-    ['foul', 'Foul medames (plain)', 'فول مدمس (سادة)', 'g', 200, 110, 8, 18, 0.5, 'فول fava beans'],
+    ['foul', 'Foul medames (plain)', 'فول مدمس (سادة)', 'g', 200, 110, 8, 18, 0.5, '^فول ^ful ^foul fava beans'],
     ['kidney-beans', 'Red kidney beans (cooked)', 'فاصوليا حمراء (مطهوة)', 'g', 150, 127, 9, 23, 0.5, 'فاصوليا لوبيا beans'],
-    ['tofu', 'Tofu', 'توفو', 'g', 150, 76, 8, 2, 4.8, ''],
+    ['tofu', 'Tofu', 'توفو', 'g', 150, 76, 8, 2, 4.8, 'tofu توفو صويا soy'],
     ['falafel', 'Falafel (fried)', 'فلافل (مقلية)', 'piece', 4, 57, 2.3, 5.4, 3, 'طعمية طعميه ta3meya'],
   ]),
   ...make('carbs', [
@@ -95,7 +96,7 @@ export const foods: Food[] = [
     ['fries', 'French fries', 'بطاطس مقلية', 'g', 120, 312, 3.4, 41, 15, 'بطاطس محمرة شيبس fries chips'],
     ['brown-toast', 'Brown toast', 'توست أسمر', 'slice', 2, 75, 3.5, 13, 1, 'خبز توست bread عيش سن'],
     ['white-toast', 'White toast', 'توست أبيض', 'slice', 2, 80, 2.7, 15, 1, 'خبز توست bread'],
-    ['baladi-bread', 'Baladi bread', 'خبز بلدي', 'loaf', 1, 270, 9, 55, 1.5, 'عيش بلدي bread'],
+    ['baladi-bread', 'Baladi bread', 'خبز بلدي', 'loaf', 1, 270, 9, 55, 1.5, '^عيش ^خبز عيش بلدي ^bread'],
     ['arabic-bread', 'Arabic bread (pita)', 'خبز عربي', 'loaf', 1, 165, 5.5, 33, 0.7, 'عيش شامي لبناني pita خبز صاج'],
     ['tortilla', 'Tortilla wrap', 'خبز تورتيلا', 'piece', 1, 150, 4, 25, 3.5, 'تورتيلا wrap راب صاج'],
     ['bulgur', 'Bulgur (cooked)', 'برغل (مطهو)', 'g', 150, 83, 3, 19, 0.2, 'برغل bulgar'],
@@ -114,9 +115,9 @@ export const foods: Food[] = [
     ['tahini', 'Tahini', 'طحينة', 'tbsp', 1, 89, 2.6, 3, 8, 'طحينه طحينة tahina'],
     ['peanut-butter', 'Peanut butter', 'زبدة الفول السوداني', 'tbsp', 1, 94, 4, 3, 8, 'زبده فول سوداني peanut'],
     ['almonds', 'Almonds', 'لوز', 'g', 20, 579, 21, 22, 50, 'مكسرات nuts'],
-    ['walnuts', 'Walnuts', 'عين جمل', 'g', 20, 654, 15, 14, 65, 'جوز مكسرات nuts'],
+    ['walnuts', 'Walnuts', 'جوز', 'g', 20, 654, 15, 14, 65, 'عين جمل جوز مكسرات nuts'],
     ['cashews', 'Cashews', 'كاجو', 'g', 20, 553, 18, 30, 44, 'مكسرات nuts'],
-    ['peanuts', 'Peanuts', 'فول سوداني', 'g', 20, 567, 26, 16, 49, 'سوداني مكسرات nuts'],
+    ['peanuts', 'Peanuts', 'فول سوداني', 'g', 20, 567, 26, 16, 49, 'سوداني فول_سوداني مكسرات nuts'],
     ['mixed-nuts', 'Mixed nuts', 'مكسرات مشكّلة', 'g', 20, 607, 20, 21, 54, 'مكسرات nuts'],
     ['avocado', 'Avocado', 'أفوكادو', 'g', 80, 160, 2, 9, 15, 'افوكادو'],
     ['olives', 'Olives', 'زيتون', 'g', 30, 145, 1, 4, 15, ''],
@@ -127,7 +128,7 @@ export const foods: Food[] = [
     ['greek-yogurt', 'Greek yogurt, low fat', 'زبادي يوناني قليل الدسم', 'g', 170, 73, 10, 4, 2, 'زبادى يوناني لبن yogurt yoghurt'],
     ['yogurt', 'Plain yogurt', 'زبادي', 'g', 170, 61, 3.5, 4.7, 3.3, 'زبادى روب لبن رائب yoghurt'],
     ['labneh', 'Labneh', 'لبنة', 'g', 50, 160, 6, 4, 13, 'لبنه'],
-    ['milk-full', 'Milk, full fat', 'حليب كامل الدسم', 'ml', 250, 62, 3.2, 4.8, 3.3, 'لبن حليب milk'],
+    ['milk-full', 'Milk, full fat', 'حليب كامل الدسم', 'ml', 250, 62, 3.2, 4.8, 3.3, 'لبن حليب ^milk'],
     ['milk-skim', 'Milk, skimmed', 'حليب خالي الدسم', 'ml', 250, 35, 3.4, 5, 0.1, 'لبن حليب خالى milk'],
     ['cottage', 'Cottage cheese', 'جبن قريش', 'g', 150, 98, 11, 3.4, 4.3, 'جبنة قريش cottage'],
     ['feta', 'Feta cheese', 'جبن فيتا', 'g', 40, 264, 14, 4, 21, 'جبنة بيضاء فيتا white cheese'],
@@ -151,6 +152,7 @@ export const foods: Food[] = [
     ['guava', 'Guava', 'جوافة', 'g', 150, 68, 2.6, 14, 1, 'جوافه'],
     ['raisins', 'Raisins', 'زبيب', 'g', 20, 299, 3, 79, 0.5, ''],
     ['orange-juice', 'Orange juice', 'عصير برتقال', 'ml', 250, 45, 0.7, 10, 0.2, 'عصير juice'],
+    ['khoshaf', 'Khoshaf (dried-fruit compote)', 'خشاف', 'g', 150, 120, 1.5, 28, 1.5, 'خشاف خوشاف ياميش مشمشية رمضان ramadan'],
   ]),
   ...make('veg', [
     ['salad', 'Green salad (no dressing)', 'سلطة خضراء (بدون صلصة)', 'g', 150, 20, 1, 4, 0.2, 'سلطه سلطة بلدي salad خضار'],
@@ -165,7 +167,7 @@ export const foods: Food[] = [
     ['molokhia', 'Molokhia (cooked)', 'ملوخية (مطهوة)', 'g', 200, 45, 3, 6, 1.2, 'ملوخيه'],
     ['carrot', 'Carrot', 'جزر', 'g', 100, 41, 0.9, 10, 0.2, ''],
     ['bell-pepper', 'Bell pepper', 'فلفل رومي', 'g', 100, 26, 1, 6, 0.3, 'فلفل الوان'],
-    ['mushroom', 'Mushrooms', 'فطر', 'g', 100, 22, 3.1, 3.3, 0.3, 'مشروم عيش الغراب'],
+    ['mushroom', 'Mushrooms', 'فطر', 'g', 100, 22, 3.1, 3.3, 0.3, 'مشروم عيش_الغراب mushroom'],
     ['eggplant', 'Eggplant (grilled)', 'باذنجان (مشوي)', 'g', 150, 35, 0.8, 8.7, 0.2, 'بتنجان بابا غنوج'],
   ]),
   ...make('dishes', [
@@ -181,6 +183,8 @@ export const foods: Food[] = [
     ['lentil-soup', 'Lentil soup', 'شوربة عدس', 'g', 300, 70, 4.5, 11, 1, 'شوربه'],
     ['fattoush', 'Fattoush salad', 'سلطة فتوش', 'g', 200, 90, 1.5, 10, 5, 'فتوش'],
     ['tabbouleh', 'Tabbouleh', 'تبولة', 'g', 150, 120, 2.5, 13, 7, 'تبوله'],
+    ['sambousek-cheese', 'Sambousek, cheese (fried)', 'سمبوسة بالجبن (مقلية)', 'piece', 3, 95, 3, 9, 5.5, 'سمبوسة سمبوسك سمبوسه sambousek samosa جبنة رمضان ramadan'],
+    ['sambousek-meat', 'Sambousek, meat (fried)', 'سمبوسة باللحم (مقلية)', 'piece', 3, 110, 4.5, 9, 6.5, 'سمبوسة سمبوسك سمبوسه sambousek samosa لحمة رمضان ramadan'],
   ]),
   ...make('snacks', [
     ['protein-bar', 'Protein bar', 'لوح بروتين', 'bar', 1, 200, 20, 20, 7, 'بروتين بار protein bar'],
@@ -188,10 +192,14 @@ export const foods: Food[] = [
     ['milk-chocolate', 'Milk chocolate', 'شوكولاتة بالحليب', 'g', 25, 535, 7.5, 59, 30, 'شوكولا شيكولاتة chocolate'],
     ['biscuit', 'Plain biscuits', 'بسكويت سادة', 'piece', 3, 40, 0.6, 6, 1.5, 'بسكوت biscuits cookies'],
     ['popcorn', 'Popcorn (plain)', 'فشار (سادة)', 'g', 30, 387, 13, 78, 4.5, 'فشار بوشار'],
-    ['chips', 'Potato chips', 'شيبسي', 'g', 30, 536, 7, 53, 35, 'شيبس chips crisps'],
+    ['chips', 'Potato chips', 'رقائق البطاطس', 'g', 30, 536, 7, 53, 35, 'شيبسي شيبس chips crisps'],
     ['ice-cream', 'Ice cream', 'آيس كريم', 'g', 100, 207, 3.5, 24, 11, 'ايس كريم جيلاتي'],
     ['kunafa', 'Kunafa', 'كنافة', 'g', 100, 400, 6, 50, 20, 'كنافه حلويات'],
     ['baklava', 'Baklava', 'بقلاوة', 'piece', 1, 170, 2.5, 20, 9, 'بقلاوه حلويات'],
+    // Ramadan (one piece as sold / made at home)
+    ['qatayef', 'Qatayef (nut-filled, fried, with syrup)', 'قطايف (محشوة بالمكسرات، مقلية بالقطر)', 'piece', 2, 190, 3.5, 26, 8, 'قطايف قطائف qatayef atayef رمضان ramadan حلويات'],
+    ['qatayef-cheese', 'Qatayef (cheese, baked)', 'قطايف بالجبن (في الفرن)', 'piece', 2, 140, 5, 18, 5.5, 'قطايف قطائف جبنة qatayef رمضان ramadan'],
+    ['luqaimat', 'Luqaimat', 'لقيمات', 'piece', 5, 45, 0.6, 6, 2, 'لقيمات لقمة القاضي زلابية عوامة awameh رمضان ramadan حلويات'],
   ]),
   ...make('drinks', [
     ['coffee-black', 'Black coffee', 'قهوة سادة', 'cup', 1, 2, 0.3, 0, 0, 'قهوه coffee اسبريسو espresso امريكانو'],
@@ -200,6 +208,9 @@ export const foods: Food[] = [
     ['cola', 'Cola', 'كولا', 'can', 1, 139, 0, 35, 0, 'بيبسي كوكاكولا pepsi coke مشروب غازي'],
     ['cola-zero', 'Cola zero', 'كولا زيرو', 'can', 1, 1, 0, 0, 0, 'بيبسي دايت diet zero'],
     ['karak', 'Karak tea', 'شاي كرك', 'cup', 1, 120, 3, 17, 4.5, 'كرك'],
+    ['qamar-eldin', 'Qamar al-Din (apricot drink)', 'قمر الدين', 'ml', 250, 60, 0.3, 15, 0.1, 'قمر الدين قمردين مشمش apricot رمضان ramadan عصير'],
+    ['tamarind', 'Tamarind drink', 'تمر هندي', 'ml', 250, 55, 0.2, 14, 0, 'تمر هندي tamarind رمضان ramadan عصير'],
+    ['sobia', 'Sobia (coconut-rice drink)', 'سوبيا', 'ml', 250, 75, 1, 14, 2, 'سوبيا sobia رمضان ramadan'],
   ]),
 ];
 
@@ -207,6 +218,37 @@ export const foodById = (id: string, mine: Food[] = []) => mine.find((f) => f.id
 
 /** What the amount is measured in, for showing next to the number. */
 export const unitLabel = (f: Food, lang: 'en' | 'ar') => (f.unit === 'g' ? (lang === 'ar' ? 'جم' : 'g') : f.unit === 'ml' ? (lang === 'ar' ? 'مل' : 'ml') : (f.piece ?? PIECES.piece)[lang]);
+
+/** Plural forms of each piece name (keyed by the English singular). */
+const PIECE_FORMS: Record<string, { en: string; two: string; few: string; many: string }> = {
+  egg: { en: 'eggs', two: 'بيضتان', few: 'بيضات', many: 'بيضة' },
+  slice: { en: 'slices', two: 'شريحتان', few: 'شرائح', many: 'شريحة' },
+  piece: { en: 'pieces', two: 'قطعتان', few: 'قطع', many: 'قطعة' },
+  loaf: { en: 'loaves', two: 'رغيفان', few: 'أرغفة', many: 'رغيفًا' },
+  tbsp: { en: 'tbsp', two: 'ملعقتان كبيرتان', few: 'ملاعق كبيرة', many: 'ملعقة كبيرة' },
+  tsp: { en: 'tsp', two: 'ملعقتان صغيرتان', few: 'ملاعق صغيرة', many: 'ملعقة صغيرة' },
+  scoop: { en: 'scoops', two: 'مكيالان', few: 'مكاييل', many: 'مكيالًا' },
+  cup: { en: 'cups', two: 'كوبان', few: 'أكواب', many: 'كوبًا' },
+  can: { en: 'cans', two: 'علبتان', few: 'علب', many: 'علبة' },
+  bar: { en: 'bars', two: 'لوحان', few: 'ألواح', many: 'لوحًا' },
+  date: { en: 'dates', two: 'تمرتان', few: 'تمرات', many: 'تمرة' },
+};
+
+/**
+ * An amount with its unit, counted the right way: "150 g", "3 eggs", "1 egg";
+ * Arabic: "150 جم", "بيضة واحدة", "شريحتان", "3 شرائح", "12 بيضة".
+ */
+export function amountText(f: Food, qty: number, lang: 'en' | 'ar', fmt: (v: number) => string = String): string {
+  if (f.unit !== 'pc') return `${fmt(qty)} ${unitLabel(f, lang)}`;
+  const piece = f.piece ?? PIECES.piece;
+  const forms = PIECE_FORMS[piece.en];
+  if (lang === 'en') return `${fmt(qty)} ${qty === 1 || !forms ? piece.en : forms.en}`;
+  if (!forms) return `${fmt(qty)} ${piece.ar}`;
+  const one = piece.ar.split(' ');
+  // "بيضة واحدة", "ملعقة كبيرة واحدة"
+  const single = `${piece.ar} ${one[0].endsWith('ة') ? 'واحدة' : 'واحد'}`;
+  return arCount(qty, { one: Number.isInteger(qty) ? single : `{n} ${piece.ar}`, two: forms.two, few: `{n} ${forms.few}`, many: `{n} ${forms.many}`, hundred: `{n} ${piece.ar}` }, fmt);
+}
 
 /** The + / − step for the amount. */
 export const stepFor = (f: Food) => (f.unit === 'pc' ? 1 : f.serving >= 100 ? 10 : 5);
@@ -230,9 +272,16 @@ const CAT_WORDS: Record<FoodCat, string> = {
   mine: 'mine my',
 };
 
+/** Built-in foods with meat, chicken or fish (everything else is vegetarian: eggs and dairy allowed). */
+const MEAT = new Set([
+  'chicken-breast', 'chicken-thigh', 'chicken-shawarma', 'turkey-breast', 'lean-beef', 'minced-beef', 'kofta', 'beef-burger', 'liver', 'lamb',
+  'white-fish', 'salmon', 'tuna-can', 'sardines', 'shrimp', 'kabsa', 'mandi', 'biryani', 'shawarma-wrap', 'grilled-chicken-meal', 'sambousek-meat',
+]);
+
 /** Ideas a food should be found by, worked out from its numbers: "protein", "low fat"… */
 function ideas(f: Food): string {
   const out = [CAT_WORDS[f.cat]];
+  if (f.cat !== 'mine' && !MEAT.has(f.id)) out.push('vegetarian veggie نباتي');
   const kcal = f.kcal || 1;
   if ((f.protein * 4) / kcal >= 0.3) out.push('protein بروتين high-protein');
   if ((f.carbs * 4) / kcal >= 0.6) out.push('carbs carb نشويات كارب');

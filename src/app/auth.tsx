@@ -45,7 +45,8 @@ export default function Auth() {
       coached: app.coached,
       checkin_day: app.checkinDay,
       height_cm: app.height,
-      start_weight_kg: app.weight,
+      // the starting weight is set once: an account that already has one keeps it
+      ...(data.profile?.start_weight_kg ? {} : { start_weight_kg: app.weight }),
       goal_weight_kg: app.goalWeight,
       lang: app.lang,
       onboarded: true,

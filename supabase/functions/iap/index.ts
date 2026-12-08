@@ -82,6 +82,22 @@ async function apply(tx: Tx, userHint: string | null, autoRenew: boolean | null)
       .update({ coached: true, package_name: p.en, package_weeks: p.weeks, package_start: (iso(tx.purchaseDate) ?? new Date().toISOString()).slice(0, 10) })
       .eq('id', user);
   }
+  if (p.kind === 'hima' && !active) {
+    // expired or refunded: end the package on its last day, unless another Hima package is still running
+    const { data: others } = await admin
+      .from('subscriptions')
+      .select('original_transaction_id, expires_at, revoked_at')
+      .eq('user_id', user)
+      .eq('kind', 'hima')
+      .is('revoked_at', null)
+      .gt('expires_at', new Date().toISOString());
+    const { data: prof } = await admin.from('profiles').select('package_name, package_start').eq('id', user).maybeSingle();
+    if (!others?.length && prof?.package_name === p.en && prof.package_start) {
+      const end = tx.revocationDate ?? tx.expiresDate ?? Date.now();
+      const weeks = Math.max(0, Math.ceil((end - new Date(prof.package_start).getTime()) / (7 * 86_400_000)));
+      await admin.from('profiles').update({ package_weeks: weeks }).eq('id', user);
+    }
+  }
   return { ok: true, active, kind: p.kind, product: tx.productId, expires_at: row.expires_at };
 }
 
@@ -108,7 +124,9 @@ Deno.serve(async (req) => {
         const n = await v.verifyAndDecodeNotification(body.signedPayload);
         const info = n.data?.signedTransactionInfo ? await v.verifyAndDecodeTransaction(n.data.signedTransactionInfo) : null;
         const renewal = n.data?.signedRenewalInfo ? await v.verifyAndDecodeRenewalInfo(n.data.signedRenewalInfo) : null;
-        if (info) await apply(info as Tx, null, renewal ? renewal.autoRenewStatus === 1 : null);
+        const r = info ? await apply(info as Tx, null, renewal ? renewal.autoRenewStatus === 1 : null) : { ok: true };
+        // a save that failed on our side answers 500 so Apple sends the notification again later
+        if (!r.ok && r.error === 'save') return json({ error: 'save' }, 500);
         return json({ ok: true });
       } catch {
         // try the other environment

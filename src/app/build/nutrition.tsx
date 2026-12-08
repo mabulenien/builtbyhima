@@ -11,8 +11,8 @@ import { Label, Txt } from '../../components/Txt';
 import { Bar, Btn, Card, Press, Row, success } from '../../components/ui';
 import { foodIdFor, lookup } from '../../data/barcode';
 import { macrosFor, needs, type Pace, type Target } from '../../data/calories';
-import { type Food, type FoodCat, foodById, foodFinder, macros, stepFor, unitLabel } from '../../data/foods';
-import type { Meal } from '../../data/sample';
+import { type Food, type FoodCat, amountText, foodById, foodFinder, macros, stepFor } from '../../data/foods';
+import { grouped, type Meal } from '../../data/sample';
 import { type BuildKey, useB } from '../../i18n/build';
 import { useApp, useDir } from '../../state/app';
 import { editTarget, useCoach } from '../../state/coach';
@@ -71,9 +71,10 @@ export default function BuildNutrition() {
   const onMeal = mealIx >= 0 && mealIx < count;
   const onReview = step === TOTAL;
 
-  const need = useMemo(() => needs({ sex, weightKg: weight, heightCm: height, age: age || 30, trainingDays: trainDays, target, pace }), [sex, weight, height, age, trainDays, target, pace]);
+  const goalKg = (forClient ? forClient.row.goal_weight_kg : app.goalWeight) || undefined;
+  const need = useMemo(() => needs({ sex, weightKg: weight, heightCm: height, age: age || 30, trainingDays: trainDays, target, pace, goalKg }), [sex, weight, height, age, trainDays, target, pace, goalKg]);
   const dayKcal = kcal ?? need.kcal;
-  const goalMacros = useMemo(() => macrosFor(dayKcal, weight, target), [dayKcal, weight, target]);
+  const goalMacros = useMemo(() => macrosFor(dayKcal, weight, target, goalKg), [dayKcal, weight, target, goalKg]);
 
   const food = (id: string) => foodById(id, myFoods);
   const name = (f: Food) => (ar ? f.ar : f.en);
@@ -119,19 +120,19 @@ export default function BuildNutrition() {
     [find, recentFoods],
   );
 
-  const amount = (f: Food, qty: number) => `${n(qty)} ${unitLabel(f, lang)}`;
+  const amount = (f: Food, qty: number) => amountText(f, qty, lang, (v) => n(v));
 
   // ---------- save ----------
   const buildPlan = () => {
     const list: Meal[] = Array.from({ length: count }, (_, i) => {
       const its = items(i).filter((it) => food(it.id));
       const t = sumItems(its);
-      const line = (l: 'en' | 'ar') => its.map((it) => `${it.qty} ${unitLabel(food(it.id)!, l)} ${l === 'ar' ? food(it.id)!.ar : food(it.id)!.en}`).join(' · ');
+      const line = (l: 'en' | 'ar') => its.map((it) => `${amountText(food(it.id)!, it.qty, l)} ${l === 'ar' ? food(it.id)!.ar : food(it.id)!.en}`).join(' · ');
       return {
         id: `m${i + 1}`,
         time: String(i + 1),
         en: i === 0 ? 'Breakfast' : `Meal ${i + 1}`,
-        ar: i === 0 ? 'الإفطار' : `الوجبة ${i + 1}`,
+        ar: i === 0 ? 'الفطور' : `الوجبة ${i + 1}`,
         kcal: round(t.kcal),
         protein: round(t.protein),
         carbs: round(t.carbs),
@@ -157,7 +158,7 @@ export default function BuildNutrition() {
     setSaving(false);
     if (err) return showToast(b('failed'));
     success();
-    if (!forClient) app.set({ mealsDone: {} });
+    if (!forClient) app.set({ mealsDone: {}, mealSwap: {}, mealAte: {} });
     showToast(b('saved'));
     goBack();
   };
@@ -171,23 +172,25 @@ export default function BuildNutrition() {
       <Row between>
         <Label lime>{b('mLeft')}</Label>
         <Txt size={11} muted>
-          {n(round(totals.kcal))} / {n(dayKcal)} {b('kcal')}
+          {n(grouped(totals.kcal))} / {n(grouped(dayKcal))} {b('kcal')}
         </Txt>
       </Row>
       <Txt v="display" size={26} color={left < -50 ? c.orange : c.fg} style={{ marginTop: sc(2) }}>
-        {left < -50 ? b('mOver', { n: n(round(-left)) }) : `${n(round(Math.max(0, left)))} ${b('kcal')}`}
+        {left < -50 ? b('mOver', { n: n(grouped(-left)) }) : `${n(grouped(Math.max(0, left)))} ${b('kcal')}`}
       </Txt>
       <View style={{ marginTop: sc(8) }}>
         <Bar value={Math.min(1, totals.kcal / Math.max(1, dayKcal))} color={left < -50 ? c.orange : undefined} delay={0} />
       </View>
       <Row gap={14} style={{ marginTop: sc(10) }}>
         {(['protein', 'carbs', 'fat'] as const).map((k) => (
-          <Txt key={k} size={11} muted>
+          <Txt key={k} size={11} muted numberOfLines={1}>
             {b(k)}{' '}
+            {/* one unbreakable, left-to-right run: "35/150 g" never wraps or reorders */}
             <Txt size={11} w={700}>
+              {'\u2066'}
               {n(round(totals[k]))}
             </Txt>
-            /{n(goalMacros[k])} {b('g')}
+            {`/${n(goalMacros[k])}\u00A0${b('g')}\u2069`}
           </Txt>
         ))}
       </Row>
@@ -307,13 +310,13 @@ export default function BuildNutrition() {
               <View style={{ alignItems: 'center', gap: sc(8) }}>
                 <NumField label={b('mKcalQ')} value={dayKcal} onChange={(v) => setKcal(v)} min={1000} max={6000} step={50} size={34} />
                 <Txt size={12} muted align="center">
-                  {b('mMaintain', { n: n(need.maintain) })}
+                  {b('mMaintain', { n: n(grouped(need.maintain)) })}
                 </Txt>
                 {kcal != null && kcal !== need.kcal ? (
-                  <Btn small ghost title={`${b('mReset')} (${n(need.kcal)})`} onPress={() => setKcal(null)} />
+                  <Btn small ghost title={`${b('mReset')} (${n(grouped(need.kcal))})`} onPress={() => setKcal(null)} />
                 ) : (
                   <Txt size={12} w={700} color={c.limeText} align="center">
-                    {b('mRecommended', { n: n(need.kcal) })}
+                    {b('mRecommended', { n: n(grouped(need.kcal)) })}
                   </Txt>
                 )}
               </View>
@@ -399,7 +402,7 @@ export default function BuildNutrition() {
           <>
             {leftBar}
             <Txt size={12.5} w={700} color={Math.abs(left) <= 100 ? c.limeText : c.muted} style={{ lineHeight: sc(19) }}>
-              {Math.abs(left) <= 100 ? b('mClose') : left > 0 ? b('mUnder', { n: n(round(left)) }) : b('mOverT', { n: n(round(-left)) })}
+              {Math.abs(left) <= 100 ? b('mClose') : left > 0 ? b('mUnder', { n: n(grouped(left)) }) : b('mOverT', { n: n(grouped(-left)) })}
             </Txt>
             <View style={{ gap: sc(8) }}>
               {Array.from({ length: count }, (_, i) => {
@@ -411,7 +414,7 @@ export default function BuildNutrition() {
                         {mealName(i)}
                       </Txt>
                       <Txt size={11} muted>
-                        {n(round(t.kcal))} {b('kcal')} · {b('protein')} {n(round(t.protein))} {b('g')}
+                        {n(grouped(t.kcal))} {b('kcal')} · {b('protein')} {n(round(t.protein))} {b('g')}
                       </Txt>
                     </Row>
                     <Txt size={11.5} muted style={{ marginTop: sc(6), lineHeight: sc(18) }}>

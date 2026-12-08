@@ -62,7 +62,9 @@ export default function CoachPayment() {
 
   const paidOn = day === 'today' ? ymd(new Date()) : day === 'yesterday' ? ymd(new Date(Date.now() - DAY_MS)) : other;
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(paidOn) && !isNaN(new Date(paidOn).getTime());
-  const value = Number(latinDigits(amount).replace(/[^\d.]/g, ''));
+  // money is typed like "2,500" or "٢٬٥٠٠": , and ٬ group thousands; only . or ٫ is a decimal point
+  // (latinDigits alone would read "2,500" as 2.5)
+  const value = Number(latinDigits(amount.replace(/[,٬\s]/g, '')).replace(/[^\d.]/g, ''));
   const ok = !!row && value > 0 && validDate;
 
   const save = async () => {
@@ -95,7 +97,7 @@ export default function CoachPayment() {
   const list = coach.rows.filter((r) => !q.trim() || r.full_name.toLowerCase().includes(q.trim().toLowerCase()));
 
   return (
-    <Screen gap={14} footer={<Btn title={busy ? '…' : ok ? k('savePayment') : row ? k('amount') : k('pickClient')} onPress={save} ghost={!ok} />}>
+    <Screen gap={14} footer={<Btn title={busy ? '…' : ok ? k('savePayment') : row ? k(value > 0 ? 'badDateShort' : 'enterAmount') : k('pickClient')} onPress={save} ghost={!ok} />}>
       <Rise i={0}>
         <Row gap={10}>
           <IconBtn name="back" mirror onPress={goBack} label="back" />

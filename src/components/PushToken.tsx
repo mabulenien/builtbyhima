@@ -40,3 +40,14 @@ export function PushToken() {
 
   return null;
 }
+
+/** Before signing out: stop chat notifications for this account reaching this phone. */
+export async function forgetPushToken() {
+  if (Platform.OS !== 'ios') return;
+  try {
+    const t = await Notifications.getDevicePushTokenAsync();
+    if (t?.data) await supabase.from('push_tokens').delete().eq('token', String(t.data));
+  } catch {
+    // no token on this phone, or offline: the server drops tokens Apple reports as gone
+  }
+}

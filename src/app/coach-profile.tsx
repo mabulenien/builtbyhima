@@ -168,8 +168,8 @@ export default function CoachProfile() {
               </Txt>
               <Txt size={12} muted>
                 {ar
-                  ? "3 أو 6 أشهر من التدريب مع هيما"
-                  : "3 or 6 months of coaching with Hima"}
+                  ? "شهر أو 3 أو 6 أشهر من التدريب مع هيما"
+                  : "1, 3 or 6 months of coaching with Hima"}
               </Txt>
             </View>
             <Icon name="chev" size={sc(16)} color={c.muted} />

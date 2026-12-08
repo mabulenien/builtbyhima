@@ -108,7 +108,7 @@ const text = {
   mReset: ['Back to recommended', 'العودة إلى المقترح'],
   // meals: build
   mMeal: ['Meal {n}', 'الوجبة {n}'],
-  mBreakfast: ['Breakfast', 'الإفطار'],
+  mBreakfast: ['Breakfast', 'الفطور'],
   mBuildQ: ['Build {meal}', 'كوّن {meal}'],
   mLeft: ['Left for the day', 'المتبقي لليوم'],
   mOver: ['Over by {n} kcal', 'زيادة بمقدار {n} سعرة'],

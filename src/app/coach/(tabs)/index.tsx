@@ -3,6 +3,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { FlagLine, Initials, shortDate } from '../../../components/CoachUI';
+import { chatPreview } from '../../../components/Chat';
 import { ActionBtn, BarChart, Cols, DashHeader, DashPage, Empty, Kpi, Panel, Tag, TileGrid, useWide } from '../../../components/Dash';
 import { Icon } from '../../../components/Icon';
 import { Txt } from '../../../components/Txt';
@@ -231,7 +232,7 @@ export default function CoachToday() {
     <DashPage>
       <DashHeader
         kicker={n(longDate(new Date(), lang))}
-        title={k('hello', { name: name.split(' ')[0] || k('coach') })}
+        title={name.split(' ')[0] ? k('hello', { name: name.split(' ')[0] }) : k('helloCoach')}
         right={
           wide ? (
             <>
@@ -340,7 +341,7 @@ function InboxPanel() {
                       </Txt>
                     </Row>
                     <Txt size={11.5} muted={!r.unread} w={r.unread ? 700 : 400} numberOfLines={1}>
-                      {r.last_message}
+                      {chatPreview(r.last_message, k('voiceNote'), lang)}
                     </Txt>
                   </View>
                   {r.unread ? <View style={{ width: sc(8), height: sc(8), borderRadius: sc(4), backgroundColor: c.limeText }} /> : null}

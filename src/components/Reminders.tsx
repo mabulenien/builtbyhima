@@ -4,9 +4,12 @@ import { onWatchAction } from "../../modules/watch-bridge";
 import { useEffect, useRef } from "react";
 import { Platform } from "react-native";
 
+import { ymd } from "../data/coach";
 import { messageText, motivKey, planMotivation } from "../data/motivationPick";
+import { ramadanNames } from "../data/sample";
+import { arCount } from "../i18n/arCount";
 import { askNotifications } from "../data/supplements";
-import { useApp } from "../state/app";
+import { foodDayStart, useApp } from "../state/app";
 import { useData } from "../state/data";
 
 // Local reminders, made on the phone (no server needed): workout, meals, water, rest day and
@@ -24,24 +27,14 @@ const at = (d: Date, h: number, m: number) => {
 /** Meal times by how many meals there are (normal days / Ramadan). */
 function mealTimes(count: number, ramadan: boolean): [number, number][] {
   if (ramadan) {
-    const r: Record<number, [number, number][]> = {
-      2: [
-        [17, 0],
-        [3, 30],
-      ],
-      3: [
-        [17, 0],
-        [21, 30],
-        [3, 30],
-      ],
-      4: [
-        [17, 0],
-        [21, 30],
-        [0, 30],
-        [3, 30],
-      ],
-    };
-    return r[Math.max(2, Math.min(4, count))];
+    // Iftar at 17:00, Suhoor at 03:30, the rest spread evenly between (one time per meal, whatever the count)
+    if (count <= 1) return [[17, 0]];
+    const first = 17 * 60;
+    const last = 27 * 60 + 30; // 03:30 the next morning
+    return Array.from({ length: count }, (_, i) => {
+      const t = Math.round((first + ((last - first) * i) / (count - 1)) / 15) * 15;
+      return [Math.floor(t / 60) % 24, t % 60] as [number, number];
+    });
   }
   const all: Record<number, [number, number][]> = {
     1: [[13, 0]],
@@ -79,6 +72,17 @@ function mealTimes(count: number, ramadan: boolean): [number, number][] {
   return all[Math.max(1, Math.min(6, count))];
 }
 
+/**
+ * Which meals get a reminder (by position), so a week of reminders fits iOS's limit:
+ * at most 3 a day — breakfast, the middle (lunch) and the last meal; in Ramadan Iftar and Suhoor.
+ */
+function mainMeals(count: number, ramadan: boolean): Set<number> {
+  if (count <= 0) return new Set();
+  if (ramadan) return new Set([0, count - 1]);
+  if (count <= 3) return new Set(Array.from({ length: count }, (_, i) => i));
+  return new Set([0, Math.round((count - 1) / 2), count - 1]);
+}
+
 export function Reminders() {
   const {
     reminders,
@@ -95,7 +99,9 @@ export function Reminders() {
     waterMl,
     waterLog,
   } = useApp();
-  const { week, meals, streak, workoutsDone } = useData();
+  const { week, meals, streak, workoutsDone, trainedDates } = useData();
+  // trained today = any set logged today (the workout does not have to be finished)
+  const trainedToday = workoutDone || trainedDates.includes(ymd(new Date()));
   const ar = lang === "ar";
   const missed = streak === 0 && workoutsDone > 0;
 
@@ -157,7 +163,7 @@ export function Reminders() {
       if (action === "w250" || action === "w500") {
         const ml = action === "w250" ? 250 : 500;
         const now = new Date();
-        st({ waterLog: [...wl, { id: `w${Date.now()}`, ml, at: `${now.getHours() % 12 || 12}:${String(now.getMinutes()).padStart(2, "0")}` }] });
+        st({ waterLog: [...wl, { id: `w${Date.now()}`, ml, at: `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}` }] });
         return;
       }
       if (action === "eaten" && typeof data.mealId === "string") {
@@ -220,10 +226,14 @@ export function Reminders() {
         cat: string;
         mealId?: string;
       }[] = [];
+      // meals and water follow the food day (noon to noon in Ramadan), so day 0 is the day being ticked now
+      const foodStart = foodDayStart(ramadan, now);
       // the next 7 days, one by one, so each reminder can name that day's workout
       for (let i = 0; i < 7; i++) {
         const day = new Date(now);
         day.setDate(now.getDate() + i);
+        const fday = new Date(foodStart);
+        fday.setDate(foodStart.getDate() + i);
         const plan = week[i];
         if (!plan) continue;
         const name = ar ? plan.ar : plan.en;
@@ -244,10 +254,12 @@ export function Reminders() {
           });
         }
         // streak saver: tonight only, when today's training isn't logged yet (made again when it is)
-        if (i === 0 && reminders.workout && !plan.rest && !workoutDone && streak >= 2) {
+        if (i === 0 && reminders.workout && !plan.rest && !trainedToday && streak >= 2) {
           jobs.push({
             id: `${PREFIX}streak`,
-            title: ar ? `${streak} ${streak <= 10 ? "أيام" : "يومًا"} متتالية 🔥` : `${streak} days in a row 🔥`,
+            title: ar
+              ? `${arCount(streak, { one: "يوم واحد", two: "يومان متتاليان", few: "{n} أيام متتالية", many: "{n} يومًا متتاليًا", hundred: "{n} يوم متتالٍ" })} 🔥`
+              : `${streak} days in a row 🔥`,
             body: ar
               ? "لا تُضِعها الليلة. عشرون دقيقة تكفي للحفاظ عليها."
               : "Don't hand it back tonight. Twenty minutes keeps it alive.",
@@ -255,15 +267,15 @@ export function Reminders() {
             url: "/(tabs)/train", cat: "streak",
           });
         }
-        // today's reminder is skipped once the workout is done
-        if (reminders.workout && !plan.rest && !(i === 0 && workoutDone)) {
+        // today's reminder is skipped once any set is logged today
+        if (reminders.workout && !plan.rest && !(i === 0 && trainedToday)) {
           const [h, m] = ramadan ? [16, 0] : [18, 0];
           const first = plan.exercises[0];
           jobs.push({
             id: `${PREFIX}workout:${i}`,
             title: ar ? `${name} · اليوم 💪` : `${name} · today 💪`,
             body: ar
-              ? `${plan.exercises.length} تمارين · حوالي ${plan.minutes} دقيقة. سخّن جيداً وابدأ بـ${first ? first.ar : "التمرين الأول"}.`
+              ? `${arCount(plan.exercises.length, { one: "تمرين واحد", two: "تمرينان", few: "{n} تمارين", many: "{n} تمرينًا" })} · حوالي ${arCount(plan.minutes, { one: "دقيقة واحدة", two: "دقيقتين", few: "{n} دقائق", many: "{n} دقيقة" })}. سخّن جيداً وابدأ بـ${first ? first.ar : "التمرين الأول"}.`
               : `${plan.exercises.length} exercises · about ${plan.minutes} min. Warm up, then start with ${first ? first.en : "your first move"}.`,
             date: at(day, h, m),
             url: "/(tabs)/train", cat: "workout",
@@ -281,29 +293,19 @@ export function Reminders() {
           });
         }
         if (reminders.meals) {
-          const times = mealTimes(meals.meals.length, ramadan);
-          const wd = (day.getDay() + 1) % 7; // 0 = Saturday
+          const count = meals.meals.length;
+          const times = mealTimes(count, ramadan);
+          const names = ramadan ? ramadanNames(count, ar) : null;
+          const main = mainMeals(count, ramadan);
+          const wd = (fday.getDay() + 1) % 7; // 0 = Saturday
           meals.meals.slice(0, times.length).forEach((meal, mi) => {
+            if (!main.has(mi)) return; // reminders for the main meals only (snacks don't need one)
             if (i === 0 && mealsDone[meal.id]) return; // already eaten today
             const dish = meal.options?.find((o) => o.days.includes(wd)) ?? meal;
             const [h, m] = times[mi];
-            const date = at(day, h, m);
+            const date = at(fday, h, m);
             if (ramadan && h < 12) date.setDate(date.getDate() + 1); // after midnight belongs to that night
-            const label = ramadan
-              ? mi === 0
-                ? ar
-                  ? "الإفطار"
-                  : "Iftar"
-                : mi === times.length - 1
-                  ? ar
-                    ? "السحور"
-                    : "Suhoor"
-                  : ar
-                    ? `الوجبة ${mi + 1}`
-                    : `Meal ${mi + 1}`
-              : ar
-                ? `الوجبة ${mi + 1}`
-                : `Meal ${mi + 1}`;
+            const label = names ? names[mi] : ar ? `الوجبة ${mi + 1}` : `Meal ${mi + 1}`;
             jobs.push({
               id: `${PREFIX}meal:${i}:${mi}`,
               title: ar ? `${label} · ${dish.ar} 🍽️` : `${label} · ${dish.en} 🍽️`,
@@ -316,22 +318,18 @@ export function Reminders() {
           });
         }
         if (reminders.water && !(i === 0 && waterMl >= waterGoal)) {
-          // three a day is enough; none left today once the goal is reached
-          const hours = ramadan ? [19, 22, 1] : [10, 14, 18];
+          // two a day is enough; none left today once the goal is reached
+          const hours = ramadan ? [20, 1] : [11, 17];
           const goal = (waterGoal / 1000).toFixed(1);
-          const lines = ar
-            ? [
-                `ابدأ يومك بكوب كامل. هدفك ${goal} لتر.`,
-                "منتصف اليوم. هل قطعت نصف الطريق إلى هدفك؟",
-                `المرحلة الأخيرة. أكمل ${goal} لتر.`,
-              ]
-            : [
-                `Start the day with a full glass. Goal today: ${goal} L.`,
-                "Halfway through the day. Halfway to your goal?",
-                `Last stretch. Finish your ${goal} L.`,
-              ];
+          const lines = ramadan
+            ? ar
+              ? [`بين الإفطار والسحور: اشرب كوبًا كل ساعة. هدفك ${goal} لتر.`, `قبل السحور: أكمل ${goal} لتر قبل الإمساك.`]
+              : [`Between Iftar and Suhoor: a glass every hour. Goal: ${goal} L.`, `Before Suhoor: finish your ${goal} L before the fast starts.`]
+            : ar
+              ? [`هل شربت ما يكفي حتى الآن؟ هدفك اليوم ${goal} لتر.`, `المرحلة الأخيرة. أكمل ${goal} لتر.`]
+              : [`Had enough water so far? Goal today: ${goal} L.`, `Last stretch. Finish your ${goal} L.`];
           hours.forEach((h, wi) => {
-            const date = at(day, h, 0);
+            const date = at(fday, h, 0);
             if (ramadan && h < 12) date.setDate(date.getDate() + 1);
             jobs.push({
               id: `${PREFIX}water:${i}:${wi}`,
@@ -352,7 +350,7 @@ export function Reminders() {
             id: `${PREFIX}checkin:${i}`,
             title: ar ? "يوم المتابعة 📸" : "Check-in day 📸",
             body: ar
-              ? "سجّل وزنك قبل الإفطار، ثم التقط 3 صور. هيما يراجع تقدّمك اليوم."
+              ? "سجّل وزنك قبل الفطور، ثم التقط 3 صور. هيما يراجع تقدّمك اليوم."
               : "Weigh in before breakfast, then 3 photos. Hima reviews your progress today.",
             date: at(day, 9, 0),
             url: "/checkin", cat: "checkin",
@@ -360,11 +358,11 @@ export function Reminders() {
         }
       }
 
-      // iOS keeps at most 64 scheduled reminders: the soonest first
-      const soon = jobs
+      // iOS keeps at most 64 scheduled reminders: the weekly check-in always, then the soonest first
+      const ahead = jobs
         .filter((j) => j.date.getTime() > Date.now() + 60_000)
-        .sort((a, b) => a.date.getTime() - b.date.getTime())
-        .slice(0, 56);
+        .sort((a, b) => a.date.getTime() - b.date.getTime());
+      const soon = [...ahead.filter((j) => j.cat === "checkin"), ...ahead.filter((j) => j.cat !== "checkin")].slice(0, 56);
       for (const j of soon) {
         if (cancelled) return;
         await Notifications.scheduleNotificationAsync({
@@ -395,7 +393,7 @@ export function Reminders() {
     reminders.checkin,
     reminders.motivation,
     motivSig,
-    workoutDone,
+    trainedToday,
     Object.keys(mealsDone).filter((k) => mealsDone[k]).join(","),
     waterMl >= waterGoal,
     streak,

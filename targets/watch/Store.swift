@@ -44,8 +44,10 @@ struct WExercise: Codable, Identifiable, Hashable {
   let bodyweight: Bool?
   /// the 3D clip's file id (nil = no clip)
   let clip: String?
+  /// held for time (a plank): reps are seconds
+  let timed: Bool?
 
-  enum CodingKeys: String, CodingKey { case id, name, sets, reps, rest, note, last, bodyweight, clip }
+  enum CodingKeys: String, CodingKey { case id, name, sets, reps, rest, note, last, bodyweight, clip, timed }
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     id = c.str(.id) ?? UUID().uuidString
@@ -57,9 +59,11 @@ struct WExercise: Codable, Identifiable, Hashable {
     last = (try? c.decodeIfPresent([WLast].self, forKey: .last)) ?? nil
     bodyweight = c.bool(.bodyweight)
     clip = c.str(.clip)
+    timed = c.bool(.timed)
   }
 
   var isBodyweight: Bool { bodyweight ?? false }
+  var isTimed: Bool { timed ?? false }
   /// low end of "8–10" (or the number itself)
   var targetReps: Int {
     let digits = reps.split(whereSeparator: { !$0.isNumber }).first.map(String.init) ?? ""
@@ -176,19 +180,42 @@ struct WLive: Decodable {
 }
 
 struct WLiveSet: Decodable {
+  let setNo: Int
   let kg: Double
   let reps: Int
-  enum CodingKeys: String, CodingKey { case kg, reps }
+  enum CodingKeys: String, CodingKey { case setNo = "set_no", kg, reps }
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
+    setNo = c.int(.setNo, 0)
     kg = c.num(.kg) ?? 0
     reps = c.int(.reps, 0)
   }
 }
 
+/// One set done. setNo is the set's number in the exercise (1, 2, 3...), the same number the phone
+/// uses, so set 3 ticked on the phone stays set 3 here even when set 2 is not done.
 struct WSet: Codable, Hashable {
+  let setNo: Int
   let kg: Double
   let reps: Int
+
+  enum CodingKeys: String, CodingKey { case setNo, kg, reps }
+  init(setNo: Int, kg: Double, reps: Int) {
+    self.setNo = setNo
+    self.kg = kg
+    self.reps = reps
+  }
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    setNo = c.int(.setNo, 0)
+    kg = c.num(.kg) ?? 0
+    reps = c.int(.reps, 0)
+  }
+}
+
+/// Sets saved by an older build have no number: number them by position. Sorted by number.
+func numbered(_ list: [WSet]) -> [WSet] {
+  list.enumerated().map { i, s in s.setNo > 0 ? s : WSet(setNo: i + 1, kg: s.kg, reps: s.reps) }.sorted { $0.setNo < $1.setNo }
 }
 
 /// What the watch shows after a workout ends.
@@ -247,7 +274,7 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
     pickToday()
     if d.string(forKey: logDateKey) == Store.today,
        let data = d.data(forKey: logKey), let v = try? JSONDecoder().decode([String: [WSet]].self, from: data) {
-      log = v
+      log = v.mapValues(numbered)
     }
     if WCSession.isSupported() {
       WCSession.default.delegate = self
@@ -317,8 +344,11 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   func tick(_ e: WExercise) {
     guard setsDone(e) < e.sets else { return }
     var sets = log[e.id] ?? []
-    sets.append(WSet(kg: e.isBodyweight ? 0 : kg(e), reps: e.targetReps))
-    log[e.id] = sets
+    // the first set number not done yet (the phone may have ticked a later one)
+    let taken = Set(sets.map(\.setNo))
+    let no = (1...max(e.sets, sets.count + 1)).first { !taken.contains($0) } ?? sets.count + 1
+    sets.append(WSet(setNo: no, kg: e.isBodyweight ? 0 : kg(e), reps: e.targetReps))
+    log[e.id] = numbered(sets)
     save()
     sendToPhone(e)
     WKInterfaceDevice.current().play(.success)
@@ -328,10 +358,11 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
 
   func untick(_ e: WExercise) {
     guard var sets = log[e.id], !sets.isEmpty else { return }
-    sets.removeLast()
+    // the highest set number goes (it is deleted on the phone too)
+    let gone = sets.removeLast()
     log[e.id] = sets
     save()
-    sendToPhone(e)
+    sendToPhone(e, removed: [gone.setNo])
     clearRest()
     publishLive(current: e.id)
   }
@@ -452,7 +483,7 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
     liveAt = now
     var sets: [String: Any] = [:]
     for (id, list) in log {
-      sets[id] = list.enumerated().map { i, s in ["set_no": i + 1, "kg": s.kg, "reps": s.reps] as [String: Any] }
+      sets[id] = list.map { s in ["set_no": s.setNo, "kg": s.kg, "reps": s.reps] as [String: Any] }
     }
     let body: [String: Any] = [
       "from": "watch", "at": now, "date": Store.today, "dayId": day.dayId ?? "",
@@ -479,7 +510,7 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
       self.phoneActive = v.active
       self.phoneCurrent = v.current
       for (id, list) in v.sets {
-        self.log[id] = list.map { WSet(kg: $0.kg, reps: $0.reps) }
+        self.log[id] = numbered(list.map { WSet(setNo: $0.setNo, kg: $0.kg, reps: $0.reps) })
       }
       self.save()
       let end = v.restEnd > 0 ? Date(timeIntervalSince1970: v.restEnd / 1000) : nil
@@ -505,10 +536,11 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   // MARK: phone link
 
   /// Sends the sets of one exercise to the iPhone, so they count in the app (last time, streak).
-  private func sendToPhone(_ e: WExercise) {
+  /// removed: set numbers just unticked, so the phone deletes them (the list alone can't say a set went).
+  private func sendToPhone(_ e: WExercise, removed: [Int] = []) {
     guard WCSession.isSupported(), WCSession.default.activationState == .activated, let day else { return }
-    let sets = (log[e.id] ?? []).enumerated().map { i, s in ["set_no": i + 1, "kg": s.kg, "reps": s.reps] as [String: Any] }
-    let body: [String: Any] = ["date": Store.today, "dayId": day.dayId ?? "", "exerciseId": e.id, "sets": sets]
+    let sets = (log[e.id] ?? []).map { s in ["set_no": s.setNo, "kg": s.kg, "reps": s.reps] as [String: Any] }
+    let body: [String: Any] = ["date": Store.today, "dayId": day.dayId ?? "", "exerciseId": e.id, "sets": sets, "removed": removed]
     guard let data = try? JSONSerialization.data(withJSONObject: body), let json = String(data: data, encoding: .utf8) else { return }
     WCSession.default.transferUserInfo(["sets": json])
   }

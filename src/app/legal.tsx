@@ -18,7 +18,7 @@ const PRIVACY: Part[] = [
   { h: ['Apple Health and payments', 'Apple Health والدفع'], p: ['Health data you allow (steps, energy, workout heart rate) is used only to show your progress to you and your coach, never for ads and never shared. Purchases go through Apple: we receive the subscription details, never your card.', 'بيانات الصحة التي تسمح بها (الخطوات والطاقة ونبض التمرين) تُستخدم فقط لعرض تقدّمك لك ولمدرّبك، ولا تُستخدم للإعلانات ولا تُشارك أبداً. يتم الدفع عبر Apple: نستلم تفاصيل الاشتراك فقط، ولا نرى بطاقتك أبداً.'] },
   { h: ['Where it is kept', 'أين تُحفظ'], p: ['On a secure cloud database (Supabase). Reminders are made on your phone.', 'في قاعدة بيانات سحابية آمنة (Supabase). أما التذكيرات فتُنشأ على هاتفك.'] },
   { h: ['Photos', 'الصور'], p: ['We keep your first check-in photos and your last two check-ins. Older photos are removed; your numbers are kept.', 'نحتفظ بصور متابعتك الأولى وآخر متابعتين. تُحذف الصور الأقدم، وتبقى أرقامك.'] },
-  { h: ['Delete everything', 'حذف كل شيء'], p: ['Profile › Delete account removes your account and all your data.', 'من الملف الشخصي › حذف الحساب يُحذف حسابك وكل بياناتك.'] },
+  { h: ['Delete everything', 'حذف كل شيء'], p: ['In Profile, tap “Delete my account” to remove your account and all your data.', 'في الملف الشخصي، اضغط «حذف الحساب» لحذف حسابك وكل بياناتك.'] },
 ];
 
 export const POLICY_URL = 'https://docs.google.com/document/d/1Xq1Ri5zQLXCSGZmzGyEHsHQpETPZu4Fy2UXcZ0Hj7N8/view';

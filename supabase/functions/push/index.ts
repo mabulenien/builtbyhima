@@ -48,6 +48,15 @@ Deno.serve(async (req) => {
   if (!m) return json({ error: 'not_found' }, 404);
   // only brand-new messages (the database calls this the moment one is saved)
   if (Date.now() - new Date(m.created_at).getTime() > 2 * 60_000) return json({ ok: true, sent: 0 });
+  // each message notifies once, and one sender can't set off more than 20 a minute
+  const { error: dup } = await db.from('push_log').insert({ message_id: m.id, sender_id: m.sender_id });
+  if (dup) return json({ ok: true, sent: 0 });
+  const { count } = await db
+    .from('push_log')
+    .select('message_id', { count: 'exact', head: true })
+    .eq('sender_id', m.sender_id)
+    .gte('created_at', new Date(Date.now() - 60_000).toISOString());
+  if ((count ?? 0) > 20) return json({ ok: true, sent: 0 });
   const { data: client } = await db.from('profiles').select('id, coach_id, full_name, lang').eq('id', m.client_id).maybeSingle();
   if (!client) return json({ ok: true, sent: 0 });
   // the client wrote -> their coach; anyone else (the coach) wrote -> the client

@@ -83,7 +83,8 @@ export async function startIap() {
     if (!jws) return;
     const v = await verify(jws);
     // done for the store only when our server saved it (else Apple replays it next launch)
-    if (v.ok) await m.finishTransaction({ purchase: p, isConsumable: false }).catch(() => {});
+    // also done when it belongs to another account: our server will never take it for this one
+    if (v.ok || v.error === 'other_account') await m.finishTransaction({ purchase: p, isConsumable: false }).catch(() => {});
     listeners.forEach((cb) => cb(v));
   });
   m.purchaseErrorListener((e) => {
@@ -116,6 +117,17 @@ export async function restore(): Promise<Verified[]> {
     return out;
   } catch {
     return [];
+  }
+}
+
+/** Can this Apple ID still get the 7 free days of Coach yourself? (Apple gives it once.) */
+export async function trialEligible(): Promise<boolean> {
+  const m = iap() as unknown as { isEligibleForIntroOfferIOS?: (group: string) => Promise<boolean> } | null;
+  if (!m?.isEligibleForIntroOfferIOS || !(await connect())) return true;
+  try {
+    return await m.isEligibleForIntroOfferIOS('22677393');
+  } catch {
+    return true;
   }
 }
 

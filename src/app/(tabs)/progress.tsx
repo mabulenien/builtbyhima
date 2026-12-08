@@ -25,7 +25,7 @@ import { sc } from "../../theme/scale";
 // 08 · Progress: weight curve, distance to goal, before/after slider, share card
 export default function Progress() {
   const { c, t, n, lang, goalWeight } = useApp();
-  const { weights, checkins, program } = useData();
+  const { weights, checkins, program, profile } = useData();
   const params = useLocalSearchParams<{ view?: string }>();
   const [view, setView] = useState<"me" | "community">(
     params.view === "community" ? "community" : "me",
@@ -38,6 +38,41 @@ export default function Progress() {
   const lost = weights[0] - current;
   const signed = (v: number, digits = 1) =>
     `${v > 0 ? "+" : v < 0 ? "-" : ""}${Math.abs(v).toFixed(digits)}`;
+  // a signed number with its unit, kept left-to-right and on one line (the "+" stays before the number in Arabic)
+  const sgn = (v: number, unit: string, digits = 1) =>
+    `\u2066${signed(v, digits)}\u2069\u00A0${unit}`;
+  // the weight change is good news when it goes the way of the goal (down when cutting, up when building)
+  const wantDown = weights[0] > goalWeight;
+  const change = current - weights[0];
+  const goodWay =
+    Math.abs(change) < 0.05 || (wantDown ? change < 0 : change > 0);
+  // the start and every check-in, each placed at the program week of its date (no made-up points)
+  const begin =
+    profile?.package_start ??
+    profile?.created_at?.slice(0, 10) ??
+    checkins[0]?.checkin_date;
+  const weekOfDate = (date?: string) =>
+    begin && date
+      ? Math.max(
+          1,
+          Math.floor(
+            (Date.parse(`${date}T12:00:00`) - Date.parse(`${begin}T12:00:00`)) /
+              604800000,
+          ) + 1,
+        )
+      : 1;
+  const series = [
+    { w: weights[0], week: 1 },
+    ...checkins.map((ci) => ({ w: ci.weight_kg, week: weekOfDate(ci.checkin_date) })),
+  ];
+  // check-in weeks done so far (one per week, never more than the weeks passed)
+  const loggedWeeks = Math.min(
+    program.week,
+    new Set(checkins.map((ci) => weekOfDate(ci.checkin_date))).size,
+  );
+  // past the goal (the way he is going) counts as reached
+  const reached =
+    checkins.length > 0 && (wantDown ? current <= goalWeight : current >= goalWeight);
   // change between the first and the latest check-in
   const firstCi = checkins[0];
   const lastCi = checkins[checkins.length - 1];
@@ -53,24 +88,26 @@ export default function Progress() {
   const bfD = delta("body_fat_pct");
   // x-axis: up to 4 labels spread over the points
   const ticks = useMemo(() => {
-    const last = weights.length - 1;
+    const last = series.length - 1;
     return [
       ...new Set([0, Math.round(last / 3), Math.round((2 * last) / 3), last]),
     ];
-  }, [weights.length]);
+  }, [series.length]);
   const toGoal = Math.abs(current - goalWeight);
 
   // chart geometry (same proportions as the mockup)
   const W = 290;
   const H = 112;
-  const top = Math.ceil(Math.max(...weights)) + 1;
-  const bottom = Math.floor(Math.min(goalWeight, ...weights)) - 1;
-  const x = (i: number) => 24 + (i * (W - 42)) / (weights.length - 1);
+  const sw = series.map((p) => p.w);
+  const top = Math.ceil(Math.max(goalWeight, ...sw)) + 1;
+  const bottom = Math.floor(Math.min(goalWeight, ...sw)) - 1;
+  const x = (i: number) =>
+    series.length > 1 ? 24 + (i * (W - 42)) / (series.length - 1) : 24;
   const y = (w: number) => 10 + ((top - w) / (top - bottom)) * 84;
-  const pts = weights
+  const pts = sw
     .map((w, i) => `${x(i).toFixed(1)},${y(w).toFixed(1)}`)
     .join(" ");
-  const area = `M${weights.map((w, i) => `${x(i).toFixed(1)} ${y(w).toFixed(1)}`).join(" L")} L${x(weights.length - 1)} 94 L${x(0)} 94 Z`;
+  const area = `M${sw.map((w, i) => `${x(i).toFixed(1)} ${y(w).toFixed(1)}`).join(" L")} L${x(series.length - 1)} 94 L${x(0)} 94 Z`;
   const font = lang === "ar" ? "Cairo_600SemiBold" : "Inter_500Medium";
   const mid = (top + bottom) / 2;
 
@@ -147,11 +184,17 @@ export default function Progress() {
                   </Txt>
                 </View>
                 <View>
-                  <Txt v="num" size={18} lime align="end">
-                    {checkins.length === 0 ? t("home.day1") : `${n(signed(-lost))} ${t("common.kg")}`}
+                  <Txt
+                    v="num"
+                    size={18}
+                    lime={checkins.length === 0 || goodWay}
+                    color={checkins.length > 0 && !goodWay ? c.orange : undefined}
+                    align="end"
+                  >
+                    {checkins.length === 0 ? t("home.day1") : sgn(-lost, t("common.kg"))}
                   </Txt>
                   <Txt size={11} muted align="end">
-                    {toGoal < 0.1 ? t("home.atGoal") : t("pr.toGoal", { n: toGoal.toFixed(1) })}
+                    {toGoal < 0.1 || reached ? t("home.atGoal") : t("pr.toGoal", { n: toGoal.toFixed(1) })}
                   </Txt>
                 </View>
               </Row>
@@ -201,6 +244,7 @@ export default function Progress() {
                   fill={c.lime}
                   opacity={c.mode === "dark" ? 0.1 : 0.25}
                 />
+                {series.length > 1 ? (
                 <Polyline
                   points={pts}
                   fill="none"
@@ -209,8 +253,9 @@ export default function Progress() {
                   strokeLinejoin="round"
                   strokeLinecap="round"
                 />
+                ) : null}
                 <Circle
-                  cx={x(weights.length - 1)}
+                  cx={x(series.length - 1)}
                   cy={y(current)}
                   r={4.5}
                   fill={c.limeText}
@@ -225,7 +270,7 @@ export default function Progress() {
                 >
                   {ticks.map((i) => (
                     <SvgText key={i} x={x(i)} y="108">
-                      {lang === "ar" ? `أ${n(i + 1)}` : `W${i + 1}`}
+                      {lang === "ar" ? `أ${n(series[i].week)}` : `W${series[i].week}`}
                     </SvgText>
                   ))}
                 </G>
@@ -255,7 +300,7 @@ export default function Progress() {
                   lime={waistD == null || waistD <= 0}
                   color={waistD != null && waistD > 0 ? c.orange : undefined}
                 >
-                  {waistD == null ? "–" : n(signed(waistD))} {t("common.cm")}
+                  {waistD == null ? "–" : sgn(waistD, t("common.cm"))}
                 </Txt>
               </Card>
               <Card pad={10} style={{ flex: 1 }}>
@@ -266,13 +311,13 @@ export default function Progress() {
                   lime={bfD == null || bfD <= 0}
                   color={bfD != null && bfD > 0 ? c.orange : undefined}
                 >
-                  {bfD == null ? "–" : n(signed(bfD))} %
+                  {bfD == null ? "–" : sgn(bfD, "%")}
                 </Txt>
               </Card>
               <Card pad={10} style={{ flex: 1 }}>
                 <Label>{t("pr.logged")}</Label>
                 <Txt v="num" size={18}>
-                  {n(`${checkins.length}/${program.week}`)}
+                  {`\u2066${loggedWeeks}/${program.week}\u2069`}
                 </Txt>
               </Card>
             </Row>
@@ -333,14 +378,14 @@ export default function Progress() {
 function BeforeAfter() {
   const { c, lang, n } = useApp();
   const { checkins, photoUrl } = useData();
-  // Before 90 days: the previous check-in vs the latest. From day 90: the very first vs the latest.
+  // Before week 4: the previous check-in vs the latest. From week 4: the very first vs the latest.
   const withPhoto = checkins.filter((x) => x.photo_front);
   const b = withPhoto.length > 1 ? withPhoto[withPhoto.length - 1] : undefined;
   const first = withPhoto[0];
   const longRun = !!(
     first &&
     b &&
-    Date.parse(b.checkin_date) - Date.parse(first.checkin_date) >= 90 * 86400000
+    Date.parse(b.checkin_date) - Date.parse(first.checkin_date) >= 21 * 86400000
   );
   const a = longRun ? first : withPhoto[withPhoto.length - 2];
   const [urls, setUrls] = useState<{ a?: string; b?: string }>({});

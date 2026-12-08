@@ -20,7 +20,7 @@ const QUICK: { ml: number; label: StringKey }[] = [
 // Water: today's total against the goal, one-tap amounts, a typed amount,
 // today's entries (each can be removed) and the daily goal.
 export default function Water() {
-  const { c, t, n, set, waterLog, waterMl, waterGoal, lang } = useApp();
+  const { c, t, n, set, waterLog, waterMl, waterGoal, lang, showToast } = useApp();
   const d = useDir();
   const [custom, setCustom] = useState('');
 
@@ -29,17 +29,22 @@ export default function Water() {
 
   const add = (ml: number) => {
     if (!ml || ml <= 0) return;
+    // one entry is at most 3 L: say so instead of quietly logging less than was typed
+    if (ml > 3000) return showToast(t('water.tooMuch'));
     const now = new Date();
-    const at = `${now.getHours() % 12 || 12}:${String(now.getMinutes()).padStart(2, '0')}`;
+    // 24-hour time (no AM/PM needed, same in both languages)
+    const at = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const wasBelow = waterMl < waterGoal;
-    set({ waterLog: [...waterLog, { id: `w${Date.now()}`, ml: Math.min(3000, Math.round(ml)), at }] });
-    if (wasBelow && waterMl + ml >= waterGoal) success();
+    const amount = Math.round(ml);
+    set({ waterLog: [...waterLog, { id: `w${Date.now()}`, ml: amount, at }] });
+    if (wasBelow && waterMl + amount >= waterGoal) success();
     else thud();
   };
   const remove = (id: string) => set({ waterLog: waterLog.filter((e) => e.id !== id) });
   const addCustom = () => {
-    add(parseInt(custom, 10) || 0);
-    setCustom('');
+    const ml = parseInt(custom, 10) || 0;
+    add(ml);
+    if (ml <= 3000) setCustom(''); // too much: keep the typed number so it can be fixed
   };
   const goal = (delta: number) => set({ waterGoal: Math.min(6000, Math.max(1000, waterGoal + delta)) });
 

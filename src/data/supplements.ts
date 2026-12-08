@@ -22,7 +22,7 @@ export type Supp = {
 export const PRESETS: { en: string; ar: string; dose: string; doseAr: string; time: string; withFood: boolean; color: string }[] = [
   { en: 'Vitamin D3', ar: 'فيتامين د3', dose: '1 capsule', doseAr: 'كبسولة واحدة', time: '09:00', withFood: true, color: '#F5C542' },
   { en: 'Omega-3', ar: 'أوميغا 3', dose: '2 softgels', doseAr: 'كبسولتان', time: '14:00', withFood: true, color: '#5AB8FF' },
-  { en: 'Creatine', ar: 'كرياتين', dose: '5 g', doseAr: '5 غ', time: '18:00', withFood: false, color: '#D4FF3F' },
+  { en: 'Creatine', ar: 'كرياتين', dose: '5 g', doseAr: '5 جم', time: '18:00', withFood: false, color: '#D4FF3F' },
   { en: 'Whey protein', ar: 'بروتين مصل اللبن', dose: '1 scoop', doseAr: 'مغرفة واحدة', time: '18:30', withFood: false, color: '#E9E4D8' },
   { en: 'Magnesium', ar: 'مغنيسيوم', dose: '1 tablet', doseAr: 'قرص واحد', time: '22:00', withFood: false, color: '#B79CFF' },
   { en: 'Multivitamin', ar: 'فيتامينات متعددة', dose: '1 tablet', doseAr: 'قرص واحد', time: '09:00', withFood: true, color: '#FF7A3D' },

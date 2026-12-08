@@ -8,10 +8,11 @@ import { AppState } from 'react-native';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { claimThisDevice, checkThisDevice } from '../lib/device';
+import { forgetPushToken } from '../components/PushToken';
 import { callFunction, supabase } from '../lib/supabase';
 import { week as builtInWeek, type Exercise, type PlanDay } from '../data/plan';
 import { mealPlan as builtInMeals, mealsFor, type Meal } from '../data/sample';
-import { Goal, Sex, useApp } from './app';
+import { foodDayStart, Goal, Sex, useApp } from './app';
 
 export type MealPlan = { kcal: number; protein: number; carbs: number; fat: number; water: number; meals: Meal[] };
 
@@ -69,7 +70,7 @@ type History = Record<string, { kg: number; reps: number }[]>;
 /** sets ticked today, per exercise, so a screen opened again shows them done */
 type TodaySets = { date: string; sets: Record<string, SetDone[]> };
 
-type Cached = { startDate: string; days: PlanDay[]; meals: MealPlan; checkins: Checkin[]; history: History; profile: Profile | null; trained: string[]; noWorkout?: boolean; noMeals?: boolean; today?: TodaySets };
+type Cached = { startDate: string; days: PlanDay[]; meals: MealPlan; checkins: Checkin[]; history: History; profile: Profile | null; trained: string[]; noWorkout?: boolean; noMeals?: boolean; today?: TodaySets; lastDay?: Record<string, string> };
 
 type Ctx = {
   /** the saved login has been checked */
@@ -97,8 +98,10 @@ type Ctx = {
   workoutsDone: number;
   /** days trained (yyyy-mm-dd) */
   trainedDates: string[];
-  /** sets of this exercise already ticked today (saved or waiting to send) */
-  todaySets: (exerciseId: string) => SetDone[];
+  /** sets of this exercise already ticked today, or on the given day (saved or waiting to send) */
+  todaySets: (exerciseId: string, date?: string) => SetDone[];
+  /** latest day (yyyy-mm-dd) each exercise was trained, last 120 days */
+  lastDone: Record<string, string>;
   /** index in planDays of today's workout */
   todaySlot: number;
   /** pick another workout of the plan for today; the order carries on from it */
@@ -117,7 +120,9 @@ type Ctx = {
   deleteAccount: () => Promise<string | null>;
   saveProfile: (patch: Partial<Profile>) => Promise<string | null>;
   addCheckin: (c: NewCheckin, photos: Partial<Record<PhotoPos, string>>) => Promise<string | null>;
-  logSets: (dayId: string | undefined, exerciseId: string, sets: SetDone[]) => Promise<void>;
+  /** saves the ticked sets of one exercise (all of them: they replace the earlier list for that day);
+   * removed = set numbers that were unticked (deleted). date = the day the workout started (default today) */
+  logSets: (dayId: string | undefined, exerciseId: string, sets: SetDone[], opts?: { date?: string; removed?: number[] }) => Promise<void>;
   photoUrl: (path: string) => Promise<string | null>;
   /** self-coached: save the week the person built (it starts today) */
   saveWorkout: (days: PlanDay[]) => Promise<string | null>;
@@ -145,13 +150,53 @@ async function readOutbox(): Promise<OutRow[]> {
     return [];
   }
 }
-async function addToOutbox(rows: OutRow[]) {
-  const map = new Map((await readOutbox()).map((r) => [outKey(r), r]));
-  for (const r of rows) map.set(outKey(r), r);
-  await AsyncStorage.setItem(OUTBOX, JSON.stringify([...map.values()])).catch(() => {});
+// sets unticked while offline: deleted on the server the next time it can be reached
+const OUTBOX_DEL = 'bbh:outbox-unsets';
+async function readDeletes(): Promise<OutRow[]> {
+  try {
+    return JSON.parse((await AsyncStorage.getItem(OUTBOX_DEL)) || '[]');
+  } catch {
+    return [];
+  }
 }
-/** send the sets that could not go up before; keep any that still fail */
+/** add (or with drop, take out) rows in one of the two outboxes */
+async function editBox(key: string, read: () => Promise<OutRow[]>, add: OutRow[], drop: OutRow[] = []) {
+  const map = new Map((await read()).map((r) => [outKey(r), r]));
+  for (const r of drop) map.delete(outKey(r));
+  for (const r of add) map.set(outKey(r), r);
+  await AsyncStorage.setItem(key, JSON.stringify([...map.values()])).catch(() => {});
+}
+/** a set to send; a later tick wins over an earlier untick of the same set */
+async function addToOutbox(rows: OutRow[]) {
+  await editBox(OUTBOX_DEL, readDeletes, [], rows);
+  await editBox(OUTBOX, readOutbox, rows);
+}
+/** a set to delete; it is also taken out of the sets still waiting to go up */
+async function addDeletes(rows: OutRow[]) {
+  await editBox(OUTBOX, readOutbox, [], rows);
+  await editBox(OUTBOX_DEL, readDeletes, rows);
+}
+async function deleteSets(rows: OutRow[]) {
+  const r = rows[0];
+  if (!r) return true;
+  return supabase
+    .from('set_logs')
+    .delete()
+    .eq('client_id', r.client_id)
+    .eq('performed_on', r.performed_on)
+    .eq('exercise_id', r.exercise_id)
+    .in('set_no', rows.map((x) => x.set_no))
+    .then(
+      (x) => !x.error,
+      () => false,
+    );
+}
+/** send the sets (and unticks) that could not go up before; keep any that still fail */
 async function flushOutbox() {
+  const dels = await readDeletes();
+  const done: OutRow[] = [];
+  for (const r of dels) if (await deleteSets([r])) done.push(r);
+  if (done.length) await editBox(OUTBOX_DEL, readDeletes, [], done);
   const rows = await readOutbox();
   if (!rows.length) return;
   const r = await supabase
@@ -161,7 +206,8 @@ async function flushOutbox() {
       (x) => !x.error,
       () => false,
     );
-  if (r) await AsyncStorage.removeItem(OUTBOX).catch(() => {});
+  // only the rows sent: a set ticked meanwhile stays waiting
+  if (r) await editBox(OUTBOX, readOutbox, [], rows);
 }
 const DAY = 86400000;
 
@@ -174,6 +220,18 @@ const daysSince = (s: string) => {
   const now = new Date();
   return Math.floor((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - localDate(s).getTime()) / DAY);
 };
+
+/** The plan slot on day `to`, when slot i was the workout of day `from`: each day moves on past
+ * a workout that was trained and past a rest day; a missed training day waits. */
+function walkPlan(days: PlanDay[], trained: Set<string>, i: number, from: string, to: string) {
+  const n = days.length;
+  let d = localDate(from);
+  for (let k = 0; k < 60 && ymd(d) < to; k++) {
+    if (days[i]?.rest || trained.has(ymd(d))) i = (i + 1) % n;
+    d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+  }
+  return i;
+}
 
 /** The signed-in user id, read fresh (right after sign-up the screen's copy can be a moment behind). */
 async function currentUid(): Promise<string | null> {
@@ -300,8 +358,12 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const latestDay: Record<string, string> = {};
     const todayStr = ymd(new Date());
     const today: TodaySets = { date: todayStr, sets: {} };
-    // sets waiting in the outbox (no signal) count too
-    for (const r of [...(s.data ?? []), ...(await readOutbox()).filter((o) => o.client_id === uid)] as { exercise_id: string; performed_on: string; set_no: number; kg: unknown; reps: number }[]) {
+    // sets waiting in the outbox (no signal) count too; sets unticked but not yet deleted on the server don't
+    const unticked = new Set((await readDeletes()).filter((o) => o.client_id === uid).map(outKey));
+    const rows = ([...(s.data ?? []).map((r) => ({ ...r, client_id: uid })), ...(await readOutbox()).filter((o) => o.client_id === uid)] as OutRow[]).filter(
+      (r) => !unticked.has(outKey(r)),
+    ) as unknown as { exercise_id: string; performed_on: string; set_no: number; kg: unknown; reps: number }[];
+    for (const r of rows) {
       if (r.performed_on === todayStr) {
         const list = (today.sets[r.exercise_id] ??= []);
         if (!list.some((x) => x.set_no === r.set_no)) list.push({ set_no: r.set_no, kg: Number(r.kg), reps: r.reps });
@@ -322,7 +384,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       checkins: ((c.data ?? []) as Checkin[]).map((x) => ({ ...x, weight_kg: Number(x.weight_kg), body_fat_pct: x.body_fat_pct == null ? null : Number(x.body_fat_pct) })),
       history,
       today,
-      trained: [...new Set((s.data ?? []).map((r) => r.performed_on as string))],
+      trained: [...new Set(rows.map((r) => r.performed_on))].sort().reverse(),
+      lastDay: latestDay,
       // no plan yet, or still the starter plan every new account gets: the coach has not sent one
       noWorkout: !w.error && (!w.data || w.data.title === STARTER_WORKOUT),
       noMeals: !m.error && (!m.data || m.data.title === STARTER_MEALS),
@@ -345,8 +408,12 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   // The plan goes in order, not by weekday: today's workout is the next one not done yet.
   // Each new day moves on past a workout that was trained and past a rest day;
   // a missed training day waits for you. "Change today's workout" sets it by hand.
+  // planPos is an anchor: slot i was the workout of day d. Today's slot is walked from it on every
+  // render (see walkPlan), so a training day that arrives late (the watch, the outbox, another
+  // phone) still moves the plan on. The anchor is only moved up once it is a week old, and a
+  // manual pick for today is an anchor on today, so it sticks.
   const pos = app.planPos;
-  const workoutDoneToday = app.workoutDone;
+  const dayKey = new Date().toDateString();
   useEffect(() => {
     const n = data.days.length;
     if (!n || !app.hydrated || !planReady) return;
@@ -357,18 +424,19 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       appSet({ planPos: { i, d: today, start: data.startDate } });
       return;
     }
-    if (pos.d === today) return;
-    const trained = new Set(data.trained);
-    let i = pos.i;
-    let d = localDate(pos.d);
-    for (let k = 0; k < 60 && ymd(d) < today; k++) {
-      const slot = data.days[i];
-      if (slot?.rest || trained.has(ymd(d)) || (k === 0 && workoutDoneToday)) i = (i + 1) % n;
-      d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
-    }
-    appSet({ planPos: { i, d: today, start: data.startDate } });
+    const now = new Date();
+    const weekAgo = ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7));
+    if (pos.d >= weekAgo) return;
+    appSet({ planPos: { i: walkPlan(data.days, new Set(data.trained), pos.i, pos.d, weekAgo), d: weekAgo, start: data.startDate } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [planReady, app.hydrated, data.days, data.startDate, data.trained, pos?.i, pos?.d, pos?.start, new Date().toDateString()]);
+  }, [planReady, app.hydrated, data.days, data.startDate, data.trained, pos?.i, pos?.d, pos?.start, dayKey]);
+
+  // "done today" = at least one set logged today (on the phone, the watch, or waiting to send)
+  const trainedToday = data.trained.includes(ymd(new Date()));
+  useEffect(() => {
+    if (!app.hydrated || (uid && !planReady)) return;
+    if (app.workoutDone !== trainedToday) appSet({ workoutDone: trainedToday });
+  }, [trainedToday, app.workoutDone, app.hydrated, uid, planReady, appSet]);
   const setTodayWorkout = useCallback(
     (slot: number) => appSet({ planPos: { i: slot, d: ymd(new Date()), start: data.startDate } }),
     [appSet, data.startDate],
@@ -403,10 +471,24 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   }, [profile, data.checkins, appSet]);
 
   // the coach's water target (the client can still change it on the water screen)
-  const coachWater = profile ? data.meals.water : null;
+  // Only from a real plan (not the built-in/starter one), and only when the coach's value changes:
+  // the last value applied is remembered, so the person's own goal is kept on every other open.
+  const coachWater = profile && !data.noMeals ? Number(data.meals.water) || null : null;
   useEffect(() => {
-    if (coachWater) appSet({ waterGoal: coachWater });
-  }, [coachWater, appSet]);
+    if (!coachWater || !uid) return;
+    const k = `bbh:coachWater:${uid}`;
+    let live = true;
+    AsyncStorage.getItem(k)
+      .then((prev) => {
+        if (!live || prev === String(coachWater)) return;
+        AsyncStorage.setItem(k, String(coachWater)).catch(() => {});
+        appSet({ waterGoal: coachWater });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [coachWater, uid, appSet]);
 
   const signUp = useCallback(
     async (email: string, password: string) => {
@@ -459,6 +541,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     if (uid) await AsyncStorage.removeItem(`${CACHE}:${uid}`).catch(() => {});
+    await forgetPushToken();
     await supabase.auth.signOut().catch(() => {});
     setSession(null);
   }, [uid]);
@@ -475,6 +558,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const check = async () => {
       if ((await checkThisDevice()) === 'other' && live) {
         await AsyncStorage.removeItem(`${CACHE}:${uid}`).catch(() => {});
+        await forgetPushToken();
         await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
         setSession(null);
         showToast(tRef.current('misc.otherDevice'));
@@ -550,23 +634,35 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   // Sets are kept on the phone first, then sent. Any that fail (no signal) wait in an outbox
   // and go up the next time the app opens or comes back online, so nothing ticked is lost.
   const logSets = useCallback(
-    async (dayId: string | undefined, exerciseId: string, sets: SetDone[]) => {
+    async (dayId: string | undefined, exerciseId: string, sets: SetDone[], opts?: { date?: string; removed?: number[] }) => {
       const id = await currentUid();
-      if (!sets.length) return;
-      const performed_on = ymd(new Date());
+      const removed = (opts?.removed ?? []).filter((no) => !sets.some((s) => s.set_no === no));
+      if (!sets.length && !removed.length) return;
+      const todayStr = ymd(new Date());
+      const performed_on = opts?.date && opts.date <= todayStr ? opts.date : todayStr;
       setData((d) => {
+        // the day's ticked sets are kept for today, or for the day a workout that ran past midnight started
+        const tracked = d.today?.date === performed_on || performed_on === todayStr;
+        const daySets = tracked ? { ...(d.today?.date === performed_on ? d.today.sets : {}), [exerciseId]: sets } : null;
+        const any = daySets ? Object.values(daySets).some((l) => l.length) : sets.length > 0;
+        const others = d.trained.filter((x) => x !== performed_on);
         const next = {
           ...d,
-          today: {
-            date: performed_on,
-            sets: { ...(d.today?.date === performed_on ? d.today.sets : {}), [exerciseId]: sets },
-          },
-          trained: d.trained.includes(performed_on) ? d.trained : [performed_on, ...d.trained],
+          today: daySets ? { date: performed_on, sets: daySets } : d.today,
+          // a day counts as trained while at least one set of it is logged
+          trained: any ? (d.trained.includes(performed_on) ? d.trained : [performed_on, ...d.trained].sort().reverse()) : daySets ? others : d.trained,
         };
         if (uid) AsyncStorage.setItem(`${CACHE}:${uid}`, JSON.stringify(next)).catch(() => {});
         return next;
       });
       if (!id) return;
+      if (removed.length) {
+        const gone = removed.map((set_no) => ({ client_id: id, performed_on, exercise_id: exerciseId, set_no }));
+        // a set unticked: deleted on the server, and never sent later from the outbox
+        await addDeletes(gone);
+        if (await deleteSets(gone)) await editBox(OUTBOX_DEL, readDeletes, [], gone);
+      }
+      if (!sets.length) return;
       const rows = sets.map((s) => ({ client_id: id, performed_on, day_id: dayId ?? null, exercise_id: exerciseId, ...s }));
       const ok = await supabase
         .from('set_logs')
@@ -575,16 +671,20 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
           (r) => !r.error,
           () => false,
         );
+      // ticked again after an untick that is still waiting: the waiting delete must not remove it later
       if (!ok) await addToOutbox(rows);
+      else await editBox(OUTBOX_DEL, readDeletes, [], rows);
     },
     [uid],
   );
 
   // Self-coached people write their own plans. The row from sign-up is updated in place
   // (the database keeps the old version in plan_changes). Without a login it stays on the phone.
+  // an edited plan keeps its start date, so today's workout and the order carry on where they were
+  const keepStart = data.startDate;
   const saveWorkout = useCallback(
     async (days: PlanDay[]) => {
-      const startDate = ymd(new Date());
+      const startDate = keepStart || ymd(new Date());
       const keep = () =>
         setData((d) => {
           const next = { ...d, days, startDate };
@@ -606,7 +706,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       keep();
       return null;
     },
-    [uid],
+    [uid, keepStart],
   );
 
   const saveMeals = useCallback(
@@ -643,7 +743,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<Ctx>(() => {
     // turn the 7-day cycle so that slot 0 is today
     const n = data.days.length || 1;
-    const shift = pos && pos.start === data.startDate && pos.i < n ? pos.i : ((((daysSince(data.startDate) % n) + n) % n) as number);
+    const trained = new Set(data.trained);
+    const todayStr = ymd(new Date());
+    const shift = pos && pos.start === data.startDate && pos.i < n ? walkPlan(data.days, trained, pos.i, pos.d, todayStr) : ((((daysSince(data.startDate) % n) + n) % n) as number);
     const withLast = (e: Exercise): Exercise => ({ ...e, last: data.history[e.id] ?? [] });
     const days = data.days.map((d) => ({ ...d, exercises: d.exercises.map(withLast), abs: d.abs.map(withLast) }));
     const week = [...days.slice(shift), ...days.slice(0, shift)];
@@ -661,16 +763,31 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const passed = Math.max(0, daysSince(begin));
     const program = { week: Math.min(total, Math.floor(passed / 7) + 1), total, daysLeft: Math.max(0, total * 7 - passed) };
 
-    // streak: walk back from today; a planned rest day is skipped, a missed training day ends it
-    const trained = new Set(data.trained);
+    // streak: training days in a row, walking back from today over calendar days, in plan order.
+    // A trained day counts. An untrained day whose plan slot was a rest day doesn't break it.
+    // Today not trained yet doesn't break it. One missed day per streak is a free pass; a second ends it.
+    // Going back a day: a trained day or a rest slot moved the plan on by one; a missed day did not.
     let streak = 0;
+    let slot = shift;
+    let freePass = 1;
+    const now = new Date();
     for (let k = 0; k < 120; k++) {
-      const dt = new Date(Date.now() - k * DAY);
-      const slot = data.days[(((daysSince(data.startDate) - k) % n) + n) % n];
-      if (trained.has(ymd(dt))) streak++;
-      else if (slot?.rest || k === 0) continue;
+      const dt = ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - k));
+      if (k === 0) {
+        if (trained.has(dt)) streak++;
+        continue;
+      }
+      const prev = (slot - 1 + n) % n;
+      if (trained.has(dt)) {
+        streak++;
+        slot = prev;
+      } else if (data.days[prev]?.rest) slot = prev;
+      else if (freePass > 0) freePass--;
       else break;
     }
+    // the latest day each exercise was trained (for muscle recovery)
+    const lastDone: Record<string, string> = { ...(data.lastDay ?? {}) };
+    if (data.today?.date) for (const [id, l] of Object.entries(data.today.sets)) if (l.length && !(lastDone[id] > data.today.date)) lastDone[id] = data.today.date;
 
     return {
       authReady,
@@ -679,7 +796,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       profile: p,
       week,
       todayWorkout: week[0],
-      meals: mealsFor(data.meals),
+      meals: mealsFor(data.meals, foodDayStart(!!app.ramadan)),
       workoutWaiting: !!p?.coached && p.role !== 'coach' && !!data.noWorkout,
       mealsWaiting: !!p?.coached && p.role !== 'coach' && !!data.noMeals,
       checkins: data.checkins,
@@ -690,7 +807,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       trainedDates: data.trained,
       findDay,
       todaySlot: shift,
-      todaySets: (exerciseId: string) => (data.today?.date === ymd(new Date()) ? (data.today.sets[exerciseId] ?? []) : []),
+      todaySets: (exerciseId: string, date?: string) => (data.today?.date === (date ?? todayStr) ? (data.today.sets[exerciseId] ?? []) : []),
+      lastDone,
       setTodayWorkout,
       signUp,
       verifyEmail,
@@ -709,7 +827,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       planMeals: data.meals,
       refresh,
     };
-  }, [data, pos, setTodayWorkout, authReady, session, app.weight, app.lastCheckin, signUp, verifyEmail, resetSend, resetConfirm, signIn, signOut, deleteAccount, saveProfile, addCheckin, logSets, photoUrl, saveWorkout, saveMeals, refresh]);
+    // dayKey: today's slot, the streak and todaySets are worked out again when the day changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, pos, dayKey, setTodayWorkout, authReady, session, app.weight, app.lastCheckin, signUp, verifyEmail, resetSend, resetConfirm, signIn, signOut, deleteAccount, saveProfile, addCheckin, logSets, photoUrl, saveWorkout, saveMeals, refresh]);
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }

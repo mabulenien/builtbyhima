@@ -62,7 +62,7 @@ export function InbodyCard() {
                 <Txt v="num" size={20}>
                   {v != null ? n(Number(v).toFixed(f.digits)) : '–'}
                   <Txt size={10} muted>
-                    {f.unit === 'kg' ? (lang === 'ar' ? ' كغ' : ' kg') : f.unit === '%' ? '%' : ''}
+                    {f.unit === 'kg' ? (lang === 'ar' ? ' كجم' : ' kg') : f.unit === '%' ? '%' : ''}
                   </Txt>
                 </Txt>
                 {diff != null ? (

@@ -8,6 +8,7 @@ import { Btn, Card, CheckDot, IconBtn, Press, Rise, Ring, Row, success, Toggle }
 import { goBack } from '../data/nav';
 import { askNotifications, PRESETS, Supp, useSupplements } from '../data/supplements';
 import { useL } from '../i18n/local';
+import { latinDigits } from '../lib/digits';
 import { useApp, useDir } from '../state/app';
 import { sc } from '../theme/scale';
 
@@ -26,6 +27,8 @@ const W = {
   remindersD: ['A notification at each time', 'إشعار في كل موعد'],
   mine: ['My supplements', 'مكمّلاتي'],
   add: ['Add a supplement', 'أضف مكمّلاً'],
+  editT: ['Edit supplement', 'تعديل المكمّل'],
+  needName: ['Write the supplement name first', 'اكتب اسم المكمّل أولاً'],
   pick: ['Pick one or type your own', 'اختر واحداً أو اكتب اسمه'],
   name: ['Name', 'الاسم'],
   dose: ['Dose', 'الجرعة'],
@@ -272,7 +275,7 @@ function Editor({ initial, onSave, onCancel, onRemove, mine }: { initial: Supp; 
             icon="check"
             title={L('save')}
             onPress={() => {
-              if (!it.name.trim()) return;
+              if (!it.name.trim()) return showToast(L('needName'));
               if (!it.times.every(okTime)) return showToast(L('badTime'));
               onSave({ ...it, name: it.name.trim(), dose: it.dose.trim() });
             }}
@@ -285,7 +288,7 @@ function Editor({ initial, onSave, onCancel, onRemove, mine }: { initial: Supp; 
         <Row gap={10}>
           <IconBtn name="back" mirror onPress={onCancel} />
           <Txt v="display" size={24}>
-            {L('add')}
+            {L(onRemove ? 'editT' : 'add')}
           </Txt>
         </Row>
       </Rise>
@@ -353,19 +356,24 @@ function Editor({ initial, onSave, onCancel, onRemove, mine }: { initial: Supp; 
               <View style={{ flexDirection: d.row, flexWrap: 'wrap', gap: sc(8), alignItems: 'center' }}>
                 {it.times.map((t, i) => (
                   <View key={i} style={{ flexDirection: d.row, alignItems: 'center', gap: sc(4) }}>
-                    {input(t, (v) => setIt({ ...it, times: it.times.map((x, j) => (j === i ? v.replace(/[^0-9:]/g, '').slice(0, 5) : x)) }), '08:00', 84)}
+                    {/* Arabic keyboards type ٠٨:٣٠ (and sometimes ٫ for the colon): turn them into 08:30 */}
+                    {input(t, (v) => setIt({ ...it, times: it.times.map((x, j) => (j === i ? latinDigits(v.replace(/[٫.]/g, ':')).replace(/[^0-9:]/g, '').slice(0, 5) : x)) }), '08:00', 84)}
                     {it.times.length > 1 ? (
                       <Press onPress={() => setIt({ ...it, times: it.times.filter((_, j) => j !== i) })} accessibilityLabel={L('remove')}>
-                        <Icon name="close" size={sc(15)} color={c.muted} />
+                        <View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                          <Icon name="close" size={sc(17)} color={c.muted} />
+                        </View>
                       </Press>
                     ) : null}
                   </View>
                 ))}
                 {it.times.length < 4 ? (
-                  <Press onPress={() => setIt({ ...it, times: [...it.times, '20:00'] })}>
-                    <Txt w={700} size={12} lime>
-                      + {L('addTime')}
-                    </Txt>
+                  <Press onPress={() => setIt({ ...it, times: [...it.times, '20:00'] })} accessibilityLabel={L('addTime')}>
+                    <View style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: sc(10), borderRadius: 999, backgroundColor: c.panel2 }}>
+                      <Txt w={700} size={13} lime>
+                        + {L('addTime')}
+                      </Txt>
+                    </View>
                   </Press>
                 ) : null}
               </View>

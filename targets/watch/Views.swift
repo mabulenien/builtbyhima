@@ -14,6 +14,18 @@ private func clock(_ s: Int) -> String {
   s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
 }
 
+/// "reps" or "sec" after the target; in Arabic the noun agrees with the number (MSA):
+/// 3–10 تكرارات / ثوانٍ, 11 and up تكرارًا / ثانيةً (a range like 12–15 goes by its top number).
+private func unitWord(_ e: WExercise) -> String {
+  let store = Store.shared
+  guard store.isArabic else { return e.isTimed ? "sec" : "reps" }
+  let top = e.reps.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }.max() ?? 0
+  let h = top % 100
+  if (3...10).contains(h) { return e.isTimed ? "ثوانٍ" : "تكرارات" }
+  if h >= 11 { return e.isTimed ? "ثانيةً" : "تكرارًا" }
+  return e.isTimed ? "ثانية" : "تكرار"
+}
+
 private func kgText(_ kg: Double) -> String {
   kg.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(kg)) : String(format: "%.1f", kg)
 }
@@ -412,10 +424,10 @@ struct ExerciseView: View {
       dots
       if exercise.isBodyweight {
         Text("\(exercise.reps)").font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit()).foregroundColor(.bbhCream)
-          + Text(store.t(" reps", " تكرار")).font(.system(.footnote, design: .rounded)).foregroundColor(.bbhMuted)
+          + Text(" " + unitWord(exercise)).font(.system(.footnote, design: .rounded)).foregroundColor(.bbhMuted)
       } else {
         weightPicker
-        Text(store.t("× \(exercise.reps) reps", "× \(exercise.reps) تكرار")).font(.system(.footnote, design: .rounded)).foregroundStyle(Color.bbhMuted)
+        Text("× \(exercise.reps) " + unitWord(exercise)).font(.system(.footnote, design: .rounded)).foregroundStyle(Color.bbhMuted)
       }
       if let l = store.lastTime(exercise), l.kg > 0 || l.reps > 0, !exercise.isBodyweight {
         Text(store.t("Last time \(kgText(l.kg)) kg × \(l.reps)", "آخر مرة \(kgText(l.kg)) كجم × \(l.reps)"))

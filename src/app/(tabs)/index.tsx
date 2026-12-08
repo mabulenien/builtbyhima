@@ -39,7 +39,10 @@ export default function Home() {
   const mealsTotal = mealPlan.meals.length;
   const waterL = waterMl / 1000;
   const goalL = waterGoal / 1000;
-  const today = (Number(workoutDone) + mealsCount / mealsTotal + Math.min(1, waterL / goalL)) / 3;
+  // no meals in the plan (or no water goal) must not turn the ring into NaN%
+  const mealsPart = mealsTotal > 0 ? mealsCount / mealsTotal : 0;
+  const waterPart = goalL > 0 ? Math.min(1, waterL / goalL) : 0;
+  const today = (Number(workoutDone) + mealsPart + waterPart) / 3;
   // coached clients hear from Hima; people on their own get a neutral tip
   const pool = coached ? quotes : selfTips;
   // today's "A word from Hima" (the same one the morning notification brings), never repeated
@@ -52,6 +55,8 @@ export default function Home() {
   const toGo = Math.abs(current - goalWeight);
   const trend = weights;
   const way = Math.sign(weights[0] - goalWeight) || 1;
+  // at or past the goal (in the direction he is going): "goal reached", never "X kg to go" the wrong way
+  const passed = (current - goalWeight) * way <= 0;
   const goalPct = Math.max(0, Math.min(1, (lost * way) / Math.max(0.1, Math.abs(weights[0] - goalWeight))));
   const dayOne = checkins.length === 0;
 
@@ -200,7 +205,7 @@ export default function Home() {
                 {dayOne ? t('home.day1') : t(lost >= 0 ? 'home.lost' : 'home.gained', { n: Math.abs(lost).toFixed(1) })}
               </Txt>
               <Txt size={11} muted>
-                {toGo < 0.1 ? t('home.atGoal') : dayOne ? t('home.day1D', { w: current.toFixed(1), g: goalWeight.toFixed(1) }) : t('home.toGo', { n: toGo.toFixed(1) })}
+                {toGo < 0.1 || (passed && !dayOne) ? t('home.atGoal') : dayOne ? t('home.day1D', { w: current.toFixed(1), g: goalWeight.toFixed(1) }) : t('home.toGo', { n: toGo.toFixed(1) })}
               </Txt>
             </View>
             <MiniChart data={trend} color={c.lime} />

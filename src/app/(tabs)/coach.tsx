@@ -41,7 +41,10 @@ function Coach() {
       lockedAction={
         !linked && !session
           ? { label: k("chatSignInBtn"), onPress: () => router.push("/auth?mode=signup" as never) }
-          : undefined
+          : !linked && profile?.role !== "coach"
+            ? // signed in but not linked to Hima yet: one tap to the Hima package (pro opens on it for coached people)
+              { label: k("chatGetCoached"), onPress: () => router.push("/pro?tab=hima" as never) }
+            : undefined
       }
       header={
         <Press

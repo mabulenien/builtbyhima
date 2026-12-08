@@ -47,8 +47,10 @@ type Persisted = {
   ramadan: boolean;
   messages: ChatMessage[];
   lastCheckin?: { weight: number; bf: number };
-  /** the date today's ticks (meals, water, workout, cardio) belong to */
+  /** the food day today's meal and water ticks belong to (YYYY-MM-DD, see foodDay(): noon to noon in Ramadan) */
   day: string;
+  /** the calendar day the workout and cardio ticks belong to (YYYY-MM-DD) */
+  trainDay?: string;
   /** self-coached: age, asked once for the calorie suggestion */
   age: number;
   /** ask for Face ID / fingerprint when the app opens */
@@ -132,7 +134,54 @@ const defaults: Persisted = {
 };
 
 const KEY = 'bbh:v1';
-const todayKey = () => new Date().toDateString();
+const pad2 = (v: number) => String(v).padStart(2, '0');
+const ymdOf = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+/** In Ramadan the food day runs noon to noon, so Iftar, Taraweeh, the late meal and Suhoor are one day. */
+export const RAMADAN_DAY_START_HOUR = 12;
+
+/**
+ * The date that today's meal and water ticks belong to ("YYYY-MM-DD").
+ * Normal days start at midnight. In Ramadan mode the day starts at 12:00 noon: before noon still counts as the
+ * day before, so the night's Suhoor and water are not split from that evening's Iftar.
+ * Use this everywhere food / water "today" is needed.
+ */
+export function foodDay(ramadan: boolean, now: Date = new Date()): string {
+  const d = new Date(now);
+  if (ramadan && d.getHours() < RAMADAN_DAY_START_HOUR) d.setDate(d.getDate() - 1);
+  return ymdOf(d);
+}
+
+/** The start of the current food day (midnight, or noon in Ramadan), as a Date. */
+export function foodDayStart(ramadan: boolean, now: Date = new Date()): Date {
+  const d = new Date(now);
+  if (ramadan && d.getHours() < RAMADAN_DAY_START_HOUR) d.setDate(d.getDate() - 1);
+  d.setHours(ramadan ? RAMADAN_DAY_START_HOUR : 0, 0, 0, 0);
+  return d;
+}
+
+/** Training ticks (workout, cardio) always follow the calendar day. */
+const calendarDay = () => ymdOf(new Date());
+
+const FOOD_RESET = { mealsDone: {}, mealSwap: {}, mealAte: {}, snaps: [], waterLog: [] } as const;
+const TRAIN_RESET = { workoutDone: false, cardioDone: false, cardioMin: undefined } as const;
+
+/** Clear what belongs to a finished day: food/water on the food day, training on the calendar day. */
+function rollDay(prev: Persisted): Persisted {
+  const fd = foodDay(prev.ramadan);
+  const cd = calendarDay();
+  // saved by an older version (day was new Date().toDateString()): today's ticks stay
+  const s = prev.day === new Date().toDateString() ? { ...prev, day: fd, trainDay: prev.trainDay ?? cd } : prev;
+  // a food day only moves forward: turning Ramadan mode on in the morning must not wipe today's ticks
+  const foodNew = s.day !== fd && !(/^\d{4}-\d\d-\d\d$/.test(s.day) && s.day > fd);
+  const trainNew = s.trainDay !== cd;
+  if (!foodNew && !trainNew) return s;
+  return {
+    ...s,
+    ...(foodNew ? { ...FOOD_RESET, day: fd } : {}),
+    ...(trainNew ? { ...TRAIN_RESET, trainDay: cd } : {}),
+  } as Persisted;
+}
 
 // Is the phone itself laying things out right-to-left? (false on web)
 const nativeRTL: boolean = I18nManager.getConstants?.().isRTL ?? I18nManager.isRTL ?? false;
@@ -170,9 +219,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (raw) {
           const saved = { ...defaults, ...JSON.parse(raw) } as Persisted;
           // a new day starts with nothing ticked
-          if (saved.day !== todayKey()) Object.assign(saved, { day: todayKey(), mealsDone: {}, mealSwap: {}, mealAte: {}, snaps: [], waterLog: [], workoutDone: false, cardioDone: false, cardioMin: undefined });
-          setState(saved);
-        } else setState((s) => ({ ...s, day: todayKey() }));
+          setState(rollDay(saved));
+        } else setState((s) => ({ ...s, day: foodDay(s.ramadan), trainDay: calendarDay() }));
       })
       .catch(() => {})
       .finally(() => setHydrated(true));
@@ -182,15 +230,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (hydrated) AsyncStorage.setItem(KEY, JSON.stringify(state)).catch(() => {});
   }, [state, hydrated]);
 
-  // coming back to the app on a new day clears yesterday's ticks
+  // coming back to the app on a new day clears yesterday's ticks (and so does the app staying open past the day's start)
   useEffect(() => {
     const sub = AppState.addEventListener('change', (st) => {
       if (st !== 'active') return;
-      setState((s) =>
-        s.day === todayKey() ? s : { ...s, day: todayKey(), mealsDone: {}, mealSwap: {}, mealAte: {}, snaps: [], waterLog: [], workoutDone: false, cardioDone: false, cardioMin: undefined },
-      );
+      setState(rollDay);
     });
-    return () => sub.remove();
+    const timer = setInterval(() => setState(rollDay), 60_000);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
   }, []);
 
   const set = useCallback((patch: Partial<Persisted>) => setState((s) => ({ ...s, ...patch })), []);

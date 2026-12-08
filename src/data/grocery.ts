@@ -1,5 +1,6 @@
 // Weekly grocery list, read from the meal plan: every meal on every day of the week
 // (meals that rotate use that day's dish), its items split at " · ", amounts added up.
+import { arCount } from "../i18n/arCount";
 import type { Meal } from "./sample";
 
 export type GroceryItem = {
@@ -11,18 +12,20 @@ export type GroceryItem = {
 export type GroupId = "protein" | "carbs" | "veg" | "dairy" | "other";
 
 export const groupNames: Record<GroupId, { en: string; ar: string }> = {
-  protein: { en: "Protein", ar: "البروتين" },
+  protein: { en: "Protein & legumes", ar: "البروتين والبقوليات" },
   carbs: { en: "Carbs & grains", ar: "النشويات والحبوب" },
   veg: { en: "Fruit & vegetables", ar: "الخضار والفاكهة" },
   dairy: { en: "Dairy & eggs", ar: "الألبان والبيض" },
   other: { en: "Other", ar: "أخرى" },
 };
 
+// Checked in order: sauces and spreads first (a "tomato-pepper sauce" is not a vegetable).
 const groups: [GroupId, RegExp][] = [
-  ["dairy", /egg|milk|yogh?urt|cheese|labneh|(^|\s)بيض|حليب|زبادي|جبن|لبنة/i],
+  ["other", /sauce|curry|dressing|toum|ketchup|mayo|tahini|honey|cocoa|coffee|vanilla|spice|cumin|oil|صلصة|صوص|كاري|ثومية|طحينة|عسل|كاكاو|قهوة|فانيليا|بهارات|كمون|زيت/i],
+  ["dairy", /\beggs?\b|milk|yogh?urt|cheese|labneh|(^|\s)بيض|حليب|زبادي|جبن|لبنة/i],
   [
     "protein",
-    /chicken|beef|fish|tuna|salmon|turkey|shrimp|meat|whey|kofta|دجاج|لحم|سمك|تونة|سلمون|ديك|جمبري|بروتين|كفتة/i,
+    /chicken|beef|fish|tuna|salmon|turkey|shrimp|meat|whey|kofta|tofu|lentil|chickpea|beans|fava|foul|ful\b|دجاج|لحم|سمك|تونة|سلمون|ديك|جمبري|بروتين|كفتة|توفو|عدس|حمص|فول|فاصوليا/i,
   ],
   [
     "carbs",
@@ -30,14 +33,19 @@ const groups: [GroupId, RegExp][] = [
   ],
   [
     "veg",
-    /salad|apple|banana|berr|cucumber|onion|tomato|pepper|lemon|spinach|broccoli|vegetable|fruit|سلطة|تفاح|موز|توت|خيار|بصل|طماطم|فلفل|ليمون|سبانخ|بروكلي|خضار|فاكهة/i,
+    /salad|apple|banana|berr|cucumber|onion|tomato|pepper|lemon|spinach|broccoli|vegetable|fruit|\bdates?\b|pickle|سلطة|تفاح|موز|توت|خيار|بصل|طماطم|فلفل|ليمون|سبانخ|بروكلي|خضار|فاكهة|تمر|مخلل/i,
   ],
 ];
 
 const UNIT =
-  /^(g|gm|grams?|ml|kg|l|slices?|tsp|tbsp|cups?|pcs?|جم|غ|جرام|مل|كجم|شرائح|شريحة|شريحتا|ملعقة|كوب)$/i;
+  /^(g|gm|grams?|ml|kg|l|slices?|tsp|tbsp|cups?|pcs?|جم|غ|جرام|مل|كجم|شرائح|شريحة|شريحتا|شريحتان|ملعقة|ملاعق|كوب)$/i;
 const CUT =
-  /\s+(in|with|soaked|whipped|made|on|over|mixed|في|مع|منقوع|مخفوق|بنظام)(\s+|$)|\s*[(]/i;
+  /\s+(in|soaked|whipped|made|on|over|mixed|في|منقوع|مخفوق|بنظام|بدلا|بدلاً)(\s+|$)|\s*[(]/i;
+/** "… with coffee, cocoa & honey" / "… مع القهوة والكاكاو وعسل": the tail is a list of more items */
+const WITH = /\s+(?:with|مع)\s+/i;
+const LIST = /\s*,\s*|\s*،\s*|\s+(?:and|&)\s+|\s+و(?=ال|ملعق|\d)/i;
+/** measure words in front of a name with no number ("ملعقة صغيرة عسل", "a tsp of honey") */
+const MEASURE = /^(?:(?:a|one)\s+)?(?:tsp|tbsp|teaspoon|tablespoon|pinch|dash)\s+(?:of\s+)?|^(?:ملعقة|ملاعق)\s+(?:صغيرة|كبيرة)\s+|^رشة\s+/i;
 
 const num = (s: string) => (s === "½" ? 0.5 : s === "¼" ? 0.25 : parseFloat(s));
 const unitKey = (u: string) => {
@@ -45,32 +53,29 @@ const unitKey = (u: string) => {
   if (/^(g|gm|grams?|جم|غ|جرام)$/.test(x)) return "g";
   if (/^(ml|مل)$/.test(x)) return "ml";
   if (/^(kg|كجم)$/.test(x)) return "kg";
-  if (/^(slices?|شرائح|شريحة|شريحتا)$/.test(x)) return "slice";
-  return "";
+  if (/^(slices?|شرائح|شريحة|شريحتا|شريحتان)$/.test(x)) return "slice";
+  // spoons, cups… : the person only needs to have it at home
+  return "-";
 };
 
 function clean(name: string) {
   return name
     .split(CUT)[0]
-    .replace(/[.·]+$/, "")
+    .replace(MEASURE, "")
+    .replace(/[.·,،]+$/, "")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-type Acc = { name: string; qty: Record<string, number>; bare: number };
+/** One thing to buy found in a meal line: unit "" = counted, "-" = no amount (just have it). */
+type Entry = { name: string; unit: string; qty: number };
 
-function put(acc: Map<string, Acc>, name: string, unit: string, qty: number) {
-  const key = name.toLowerCase();
-  const a = acc.get(key) ?? { name, qty: {}, bare: 0 };
-  if (qty > 0) a.qty[unit] = (a.qty[unit] ?? 0) + qty;
-  else a.bare += 1;
-  acc.set(key, a);
-}
-
-function addPart(acc: Map<string, Acc>, part: string) {
-  const p = part.trim();
-  if (!p) return;
-  // "200 g chicken", "4 whole eggs", "2 slices brown toast", "green apple"
+/** "200 g chicken", "4 whole eggs", "2 slices brown toast", "green apple" (and amounts tucked inside). */
+function parseItem(raw: string, out: Entry[]) {
+  let p = raw;
+  if (!p || /^(?:not|no|without|بدون|وليس|لا)\s/i.test(p)) return;
+  // Arabic duals carry the number in the word: "شريحتا توست" = 2 slices of toast
+  p = p.replace(/^شريحتا(?:ن)?\s+/, "2 شريحة ").replace(/^(\d+\s+)?(?:بيضات|بيضة)(?=\s|$)/, (_, d) => `${d ?? ""}بيض`);
   const m = p.match(/^(\d+(?:\.\d+)?|½|¼)\s*(\S+)?\s*(.*)$/);
   let qty = 0;
   let unit = "";
@@ -83,24 +88,44 @@ function addPart(acc: Map<string, Acc>, part: string) {
     } else name = `${m[2] ?? ""} ${m[3]}`;
   }
   name = clean(name);
-  if (!name || name.length > 40) return;
-  if (unit === "kg") {
-    unit = "g";
-    qty *= 1000;
+  if (name && name.length <= 40) {
+    if (unit === "kg") {
+      unit = "g";
+      qty *= 1000;
+    }
+    if (unit === "-") qty = 0;
+    out.push({ name, unit, qty });
   }
-  put(acc, name, unit, qty);
   // amounts tucked inside, e.g. "50 g oats soaked in 250 ml milk"
   const inner = p
     .slice(m ? m[0].length - (m[3]?.length ?? 0) : 0)
-    .matchAll(
-      /\s(\d+(?:\.\d+)?)\s*(g|ml|جم|مل)\s+([^\s(،,·]+(?:\s[^\s(،,·]+)?)/gi,
-    );
+    .matchAll(/\s(\d+(?:\.\d+)?)\s*(g|ml|جم|مل)\s+([^\s(،,·]+(?:\s[^\s(،,·]+)?)/gi);
   for (const im of inner) {
     if (p.startsWith(im[0].trim())) continue;
     const n2 = clean(im[3]);
     if (!n2) continue;
-    put(acc, n2, unitKey(im[2]), parseFloat(im[1]));
+    out.push({ name: n2, unit: unitKey(im[2]), qty: parseFloat(im[1]) });
   }
+}
+
+/** Every thing to buy in one part of a meal line ("… · 50 g oats soaked in 250 ml milk with coffee, cocoa & 1 tsp honey · …"). */
+function parsePart(part: string): Entry[] {
+  const p = part.trim();
+  const out: Entry[] = [];
+  if (!p) return out;
+  const [head, ...rest] = p.split(WITH);
+  parseItem(head.trim(), out);
+  for (const x of rest.join(" , ").split(LIST)) parseItem(x.trim(), out);
+  return out;
+}
+
+type Acc = { name: string; en: string; qty: Record<string, number>; bare: number };
+
+function put(acc: Map<string, Acc>, key: string, name: string, en: string, e: Entry) {
+  const a = acc.get(key) ?? { name, en, qty: {}, bare: 0 };
+  if (e.qty > 0) a.qty[e.unit] = (a.qty[e.unit] ?? 0) + e.qty;
+  else a.bare += 1;
+  acc.set(key, a);
 }
 
 function amountText(a: Acc, ar: boolean) {
@@ -114,15 +139,21 @@ function amountText(a: Acc, ar: boolean) {
       return q >= 1000
         ? `${r(q / 1000)} ${ar ? "لتر" : "L"}`
         : `${Math.round(q)} ${ar ? "مل" : "ml"}`;
-    if (unit === "slice") return ar ? `${r(q)} شريحة` : `${r(q)} slices`;
+    if (unit === "slice")
+      return ar
+        ? arCount(q, { one: "شريحة واحدة", two: "شريحتان", few: "{n} شرائح", many: "{n} شريحة" }, r)
+        : `${r(q)} ${q === 1 ? "slice" : "slices"}`;
     return `× ${r(q)}`;
   });
-  if (a.bare)
-    parts.push(
-      ar ? `${a.bare} وجبات` : `${a.bare} ${a.bare === 1 ? "meal" : "meals"}`,
-    );
-  return parts.join(" + ");
+  // an amount says it all: "how many meals" only when there is no amount
+  if (parts.length) return parts.join(" + ");
+  return ar
+    ? arCount(a.bare, { one: "وجبة واحدة", two: "وجبتان", few: "{n} وجبات", many: "{n} وجبة" })
+    : `${a.bare} ${a.bare === 1 ? "meal" : "meals"}`;
 }
+
+/** The key a ticked item is saved under: from the English text, so it stays ticked when the language changes. */
+const keyOf = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
 /** The whole week's shopping, grouped, for a plan whose meals may rotate (days: 0 = Saturday … 6 = Friday). */
 export function weeklyGrocery(
@@ -134,14 +165,28 @@ export function weeklyGrocery(
   for (let day = 0; day < 7; day++) {
     for (const m of meals) {
       const dish = m.options?.find((o) => o.days.includes(day)) ?? m;
-      const text = ar ? dish.itemsAr : dish.itemsEn;
-      (text ?? "").split(/\s*·\s*/).forEach((part) => addPart(acc, part));
+      const enParts = (dish.itemsEn || dish.itemsAr || "").split(/\s*·\s*/);
+      const arParts = (dish.itemsAr || dish.itemsEn || "").split(/\s*·\s*/);
+      const aligned = enParts.length === arParts.length;
+      if (!ar) {
+        enParts.forEach((part) => parsePart(part).forEach((e) => put(acc, keyOf(e.name), e.name, e.name, e)));
+        continue;
+      }
+      // Arabic: shown in Arabic, saved under the English item's key (same position in the line)
+      arParts.forEach((part, i) => {
+        const enE = aligned ? parsePart(enParts[i]) : [];
+        parsePart(part).forEach((e, j) => {
+          const en = enE[j]?.name;
+          put(acc, en ? keyOf(en) : `ar:${keyOf(e.name)}`, e.name, en ?? e.name, e);
+        });
+      });
     }
   }
   const out = new Map<GroupId, GroceryItem[]>();
   for (const [key, a] of acc) {
     a.name = a.name.replace(/[,،]\s*$/, "");
-    const group = groups.find(([, re]) => re.test(a.name))?.[0] ?? "other";
+    // grouped by the English name when there is one (the patterns are surest there)
+    const group = groups.find(([, re]) => re.test(a.en))?.[0] ?? groups.find(([, re]) => re.test(a.name))?.[0] ?? "other";
     const list = out.get(group) ?? [];
     list.push({
       key,

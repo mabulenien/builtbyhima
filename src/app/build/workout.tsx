@@ -193,7 +193,7 @@ export default function BuildWorkout() {
     setSaving(false);
     if (err) return showToast(b('failed'));
     success();
-    if (!target) app.set({ workoutDone: false, cardioDone: false });
+    // an edited plan keeps its start and today's place in it, so what was done today stays done
     showToast(b('saved'));
     goBack();
   };

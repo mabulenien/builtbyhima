@@ -15,7 +15,8 @@ export type Post = {
   caption: string | null;
   before?: string | null;
   after?: string | null;
-  stats: { days?: number; kg?: number; muscle?: number };
+  /** goal: the poster's goal, so the weight change is coloured the right way (fat = down is good) */
+  stats: { days?: number; kg?: number; muscle?: number; goal?: 'fat' | 'muscle' | 'fit' };
   created_at: string;
   cheers: number;
   cheered: boolean;
@@ -67,8 +68,13 @@ export function useCommunity(uid: string | null, lang: 'en' | 'ar' = 'en') {
 
   const loadPosts = useCallback(async () => {
     if (!uid) return;
-    const { data } = await supabase.from('community_posts').select('*').order('created_at', { ascending: false }).limit(40);
-    const rows = (data ?? []) as Record<string, unknown>[];
+    const [{ data }, { data: mine }] = await Promise.all([
+      supabase.from('community_posts').select('*').order('created_at', { ascending: false }).limit(40),
+      // posts I reported stay out of my feed, also after a reload
+      supabase.from('community_reports').select('post_id').eq('reporter', uid),
+    ]);
+    const reported = new Set(((mine ?? []) as { post_id: string }[]).map((x) => x.post_id));
+    const rows = ((data ?? []) as Record<string, unknown>[]).filter((r) => !reported.has(r.id as string));
     const ids = rows.map((r) => r.id as string);
     const people = [...new Set(rows.map((r) => r.user_id as string))];
     const [{ data: names }, { data: cheers }] = await Promise.all([
@@ -124,10 +130,22 @@ export function useCommunity(uid: string | null, lang: 'en' | 'ar' = 'en') {
     [uid, loadMember],
   );
 
+  // Leaving takes my posts (and their photos) off the wall too, then the membership.
   const leave = useCallback(async () => {
-    if (!uid) return;
-    await supabase.from('community_members').delete().eq('user_id', uid);
+    if (!uid) return 'not_signed_in';
+    const { data: rows, error: readErr } = await supabase.from('community_posts').select('id, before_path, after_path').eq('user_id', uid);
+    if (readErr) return 'failed';
+    const paths = ((rows ?? []) as { before_path: string | null; after_path: string | null }[]).flatMap((r) => [r.before_path, r.after_path]).filter((x): x is string => !!x);
+    if ((rows ?? []).length) {
+      const { error } = await supabase.from('community_posts').delete().eq('user_id', uid);
+      if (error) return 'failed';
+    }
+    if (paths.length) await supabase.storage.from('community-photos').remove(paths).catch(() => null);
+    const { error } = await supabase.from('community_members').delete().eq('user_id', uid);
+    if (error) return 'failed';
+    setPosts([]);
     setMember(null);
+    return null;
   }, [uid]);
 
   /** Copy two check-in photos to the wall's own folder and post them. */
@@ -145,10 +163,19 @@ export function useCommunity(uid: string | null, lang: 'en' | 'ar' = 'en') {
       };
       try {
         const [a, b] = await Promise.all([copy(beforeUrl, 'a'), copy(afterUrl, 'b')]);
+        // photos were asked for but one did not upload: clean up and say it failed (never a silent milestone)
+        const uploaded = [a, b].filter((x): x is string => !!x);
+        if ((beforeUrl && !a) || (afterUrl && !b)) {
+          if (uploaded.length) await supabase.storage.from('community-photos').remove(uploaded).catch(() => null);
+          return 'failed';
+        }
         const { error } = await supabase
           .from('community_posts')
           .insert({ user_id: uid, kind: a && b ? 'before_after' : 'milestone', caption: caption || null, before_path: a, after_path: b, stats });
-        if (error) return 'failed';
+        if (error) {
+          if (uploaded.length) await supabase.storage.from('community-photos').remove(uploaded).catch(() => null);
+          return 'failed';
+        }
       } catch {
         return 'failed';
       }
@@ -168,11 +195,18 @@ export function useCommunity(uid: string | null, lang: 'en' | 'ar' = 'en') {
     [uid],
   );
 
+  /** Report a post; it leaves my feed only once the report is saved (null = done). */
   const report = useCallback(
     async (p: Post, reason: ReportReason) => {
+      if (!uid) {
+        setPosts((ps) => ps.filter((x) => x.id !== p.id));
+        return null;
+      }
+      const { error } = await supabase.from('community_reports').insert({ post_id: p.id, reporter: uid, reason });
+      // 23505 = already reported by me: that counts as done
+      if (error && error.code !== '23505') return 'failed';
       setPosts((ps) => ps.filter((x) => x.id !== p.id));
-      if (!uid) return;
-      await supabase.from('community_reports').insert({ post_id: p.id, reporter: uid, reason });
+      return null;
     },
     [uid],
   );
@@ -186,12 +220,22 @@ export function useCommunity(uid: string | null, lang: 'en' | 'ar' = 'en') {
     [uid],
   );
 
+  /** Delete my post and its photos (null = done). */
   const remove = useCallback(
     async (p: Post) => {
+      if (!uid) {
+        setPosts((ps) => ps.filter((x) => x.id !== p.id));
+        return null;
+      }
+      const { data: row } = await supabase.from('community_posts').select('before_path, after_path').eq('id', p.id).maybeSingle();
+      const { error } = await supabase.from('community_posts').delete().eq('id', p.id);
+      if (error) return 'failed';
+      const paths = [row?.before_path, row?.after_path].filter((x): x is string => !!x);
+      if (paths.length) await supabase.storage.from('community-photos').remove(paths).catch(() => null);
       setPosts((ps) => ps.filter((x) => x.id !== p.id));
-      await supabase.from('community_posts').delete().eq('id', p.id);
+      return null;
     },
-    [],
+    [uid],
   );
 
   return { demo, member: demo ? ({ user_id: 'you', display_name: 'You', share_progress: true, share_health: true } as Member) : member, posts, board, join, leave, postBeforeAfter, cheer, report, block, remove, reload: loadPosts };

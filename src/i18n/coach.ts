@@ -10,14 +10,15 @@ const text = {
   tabChats: ['Chats', 'المحادثات'],
 
   // today
-  hello: ['Hi {name}', 'مرحباً {name}'],
+  hello: ['Hi {name}', 'مرحباً يا {name}'],
+  helloCoach: ['Hi Coach', 'مرحباً يا مدرب'],
   coach: ['Coach', 'المدرب'],
   myTraining: ['My training', 'تمريني'],
   statClients: ['Clients', 'العملاء'],
   statReview: ['To review', 'للمراجعة'],
   statUnread: ['Unread', 'غير مقروءة'],
   needsYou: ['Needs you', 'بانتظارك'],
-  needsCount: ['{n} clients', '{n} عملاء'],
+  needsCount: ['{n} clients', '{n:عميل واحد|عميلان|عملاء|عميلاً|عميل}'],
   allClear: ['All caught up', 'لا مهام الآن'],
   allClearD: ['Nothing is waiting for you. New check-ins and messages will show here.', 'لا شيء بانتظارك. ستظهر هنا القياسات والرسائل الجديدة.'],
   thisWeek: ['This week', 'هذا الأسبوع'],
@@ -28,15 +29,15 @@ const text = {
 
   // reasons a client needs attention
   fReview: ['New check-in to review', 'قياس جديد للمراجعة'],
-  fReviewN: ['{n} check-ins to review', '{n} قياسات للمراجعة'],
+  fReviewN: ['{n} check-ins to review', '{n:قياس واحد|قياسان|قياسات|قياساً|قياس} للمراجعة'],
   fUnread: ['New message', 'رسالة جديدة'],
-  fUnreadN: ['{n} new messages', '{n} رسائل جديدة'],
-  fLate: ['Check-in is {n} days late', 'تأخر القياس {n} أيام'],
+  fUnreadN: ['{n} new messages', '{n:رسالة جديدة واحدة|رسالتان جديدتان|رسائل جديدة|رسالة جديدة|رسالة جديدة}'],
+  fLate: ['Check-in is {n} days late', 'تأخر القياس {n:يوماً واحداً|يومين|أيام|يوماً|يوم}'],
   fLate1: ['Check-in is 1 day late', 'تأخر القياس يوماً واحداً'],
   fNoCheckin: ['No check-in yet', 'لم يرسل أي قياس بعد'],
-  fInactive: ['No workout for {n} days', 'لا تمرين منذ {n} أيام'],
+  fInactive: ['No workout for {n} days', 'لا تمرين منذ {n:يوم واحد|يومين|أيام|يوماً|يوم}'],
   fNeverTrained: ['Has not logged a workout yet', 'لم يسجّل أي تمرين بعد'],
-  fEnding: ['Package ends in {n} days', 'تنتهي الباقة خلال {n} أيام'],
+  fEnding: ['Package ends in {n} days', 'تنتهي الباقة خلال {n:يوم واحد|يومين|أيام|يوماً|يوم}'],
   fEnding1: ['Package ends tomorrow', 'تنتهي الباقة غداً'],
   fEndsToday: ['Package ends today', 'تنتهي الباقة اليوم'],
   fEnded: ['Package ended', 'انتهت الباقة'],
@@ -58,7 +59,7 @@ const text = {
   sampleHide: ['Hide samples', 'إخفاء التجريبيين'],
   sampleD: ['See how the dashboard looks with clients in it.', 'شاهد شكل اللوحة وفيها عملاء.'],
   noName: ['No name yet', 'بلا اسم بعد'],
-  daysLeft: ['{n} days left', 'باقٍ {n} يوماً'],
+  daysLeft: ['{n} days left', 'باقٍ {n:يوم واحد|يومان|أيام|يوماً|يوم}'],
   noPackage: ['No package', 'بلا باقة'],
   ended: ['Ended', 'انتهت'],
   lastCheckin: ['Check-in', 'القياس'],
@@ -67,7 +68,7 @@ const text = {
   today: ['today', 'اليوم'],
   yesterday: ['yesterday', 'أمس'],
   d1Ago: ['1d ago', 'أمس'],
-  dAgo: ['{n}d ago', 'منذ {n} يوم'],
+  dAgo: ['{n}d ago', 'منذ {n:يوم واحد|يومين|أيام|يوماً|يوم}'],
   ofWeek: ['{a} of {b} this week', '{a} من {b} هذا الأسبوع'],
 
   // client page
@@ -82,7 +83,7 @@ const text = {
   pkgName: ['Package name', 'اسم الباقة'],
   pkgNamePh: ['3 months coaching', 'تدريب 3 أشهر'],
   pkgWeeks: ['Length', 'المدة'],
-  weeks: ['{n} weeks', '{n} أسبوعاً'],
+  weeks: ['{n} weeks', '{n:أسبوع واحد|أسبوعان|أسابيع|أسبوعاً|أسبوع}'],
   pkgStart: ['Starts', 'تبدأ'],
   pkgStartToday: ['Today', 'اليوم'],
   pkgStartKeep: ['Keep {date}', 'إبقاء {date}'],
@@ -115,7 +116,7 @@ const text = {
   backPos: ['Back', 'خلف'],
   plan: ['Plan', 'الخطة'],
   workoutPlan: ['Workout', 'التمرين'],
-  workoutD: ['{n} training days a week', '{n} أيام تمرين في الأسبوع'],
+  workoutD: ['{n} training days a week', '{n:يوم تمرين واحد|يوما تمرين|أيام تمرين|يوم تمرين|يوم تمرين} في الأسبوع'],
   mealsPlan: ['Meals', 'الوجبات'],
   mealsD: ['{k} kcal · {p} g protein · {m} meals', '{k} سعرة · {p} جم بروتين · {m} وجبات'],
   edit: ['Edit', 'تعديل'],
@@ -166,6 +167,7 @@ const text = {
   chatEmptyClient: ['Ask Hima anything. He answers here.', 'اسأل هيما عن أي شيء، وسيردّ عليك هنا.'],
   chatSignIn: ['Make your account so Hima can see your plan and reply to you here.', 'أنشئ حسابك ليطّلع هيما على خطتك ويردّ عليك هنا.'],
   chatSignInBtn: ['Make my account', 'أنشئ حسابي'],
+  chatGetCoached: ['Get coached by Hima', 'ابدأ التدريب مع هيما'],
   chatNoCoach: ['Your account is not linked to Hima yet. Messages open once it is.', 'حسابك غير مرتبط بهيما بعد. تُفتح الرسائل فور الربط.'],
   chatCoachSelf: ['This is your own account. Your clients\' messages are in the coach dashboard.', 'هذا حسابك أنت. رسائل عملائك في لوحة المدرب.'],
   sendFailed: ['Not sent. Tap to try again.', 'لم تُرسل. اضغط لإعادة المحاولة.'],
@@ -225,15 +227,15 @@ const text = {
   next30: ['Next 30 days', 'خلال 30 يوماً'],
   kpiInbox: ['Waiting for you', 'بانتظارك'],
   kpiInboxSub: ['{r} check-ins · {u} messages', '{r} قياسات · {u} رسائل'],
-  kpiTraining: ['Training this week', 'التزام التمرين'],
+  kpiTraining: ['Training (week)', 'التزام التمرين'],
   kpiTrainingSub: ['{a} of {b} checked in', '{a} من {b} أرسلوا القياس'],
   revenue6: ['Revenue · 6 months', 'الدخل · 6 أشهر'],
   revenue12: ['Revenue · 12 months', 'الدخل · 12 شهراً'],
   thisMonthSoFar: ['this month so far', 'هذا الشهر حتى الآن'],
   openMoney: ['Money', 'المال'],
   renewSoon: ['Renewals', 'التجديدات'],
-  endsIn: ['Ends in {n} days', 'ينتهي بعد {n} يوماً'],
-  endsOnIn: ['Ends {d} · in {n} days', 'ينتهي {d} · بعد {n} يوماً'],
+  endsIn: ['Ends in {n} days', 'ينتهي بعد {n:يوم واحد|يومين|أيام|يوماً|يوم}'],
+  endsOnIn: ['Ends {d} · in {n} days', 'ينتهي {d} · بعد {n:يوم واحد|يومين|أيام|يوماً|يوم}'],
   endedOn: ['Ended {d}', 'انتهى {d}'],
   overdue: ['Overdue', 'متأخّر'],
   due: ['Due', 'مستحق'],
@@ -245,7 +247,7 @@ const text = {
   recordPayment: ['Record payment', 'تسجيل دفعة'],
   recordShort: ['Record', 'تسجيل'],
   // clients table
-  clientsKicker: ['{n} clients · {a} need you', '{n} عملاء · {a} بانتظارك'],
+  clientsKicker: ['{n} clients · {a} need you', '{n:عميل واحد|عميلان|عملاء|عميلاً|عميل} · {a} بانتظارك'],
   fUnpaid: ['Not paid', 'غير مدفوع'],
   colClient: ['Client', 'العميل'],
   colStatus: ['Status', 'الحالة'],
@@ -266,12 +268,12 @@ const text = {
   notPaidThis: ['Not paid for this package', 'لم يدفع لهذه الباقة'],
   // progress board
   progressKicker: ['Every client\'s results, side by side', 'نتائج كل العملاء جنباً إلى جنب'],
-  kpiGoal: ['Average way to goal', 'متوسط التقدّم نحو الهدف'],
-  kpiGoalSub: ['{n} clients with a goal weight', '{n} عملاء لديهم وزن مستهدف'],
-  kpiLost: ['Fat-loss kg lost', 'كغ خسرها العملاء'],
+  kpiGoal: ['Avg. to goal', 'التقدّم نحو الهدف'],
+  kpiGoalSub: ['{n} clients with a goal weight', '{n:عميل واحد|عميلان|عملاء|عميلاً|عميل} بوزن مستهدف'],
+  kpiLost: ['Kg lost', 'الكيلوجرامات المفقودة'],
   kpiLostSub: ['All clients together', 'جميع العملاء معاً'],
-  kpiGainedSub: ['+{n} kg muscle-goal gain', '+{n} كغ لعملاء بناء العضلات'],
-  kpiBf: ['Body fat change', 'تغيّر نسبة الدهون'],
+  kpiGainedSub: ['+{n} kg muscle-goal gain', '+{n} كجم لعملاء بناء العضلات'],
+  kpiBf: ['Body fat change', 'تغيّر الدهون'],
   kpiBfSub: ['Average points since start', 'متوسط النقاط منذ البداية'],
   kpiWrong: ['Going the wrong way', 'عكس الاتجاه'],
   kpiWrongSub: ['{a} of {b} checked in this week', '{a} من {b} أرسلوا قياس هذا الأسبوع'],
@@ -282,7 +284,7 @@ const text = {
   sortTraining: ['Training', 'التمرين'],
   toGoalWay: ['of the way to goal', 'من الطريق إلى الهدف'],
   goalShort: ['Goal', 'الهدف'],
-  nCheckins: ['{n} check-ins', '{n} قياسات'],
+  nCheckins: ['{n} check-ins', '{n:قياس واحد|قياسان|قياسات|قياساً|قياس}'],
   wrongWay: ['Moving away from the goal', 'يبتعد عن الهدف'],
   // money
   moneyKicker: ['What came in, what is coming, who still has to pay', 'ما وصل، وما هو قادم، ومن لم يدفع بعد'],
@@ -291,15 +293,15 @@ const text = {
   kpiRun: ['Monthly run rate', 'المعدّل الشهري'],
   kpiRunSub: ['Active packages spread per month', 'الباقات النشطة موزّعة شهرياً'],
   kpiExpected: ['Expected · 30 days', 'متوقّع · 30 يوماً'],
-  kpiExpectedSub: ['From {n} renewals', 'من {n} تجديدات'],
+  kpiExpectedSub: ['From {n} renewals', 'من {n:تجديد واحد|تجديدين|تجديدات|تجديداً|تجديد}'],
   kpiRenewRate: ['Renewal rate', 'نسبة التجديد'],
   kpiRenewRateSub: ['Clients who paid again', 'العملاء الذين دفعوا مجدداً'],
   kpiPendingSub: ['{n} pending · {v}', '{n} قيد الانتظار · {v}'],
   payments: ['Payments', 'المدفوعات'],
   nPayments: ['{n} in total', '{n} إجمالاً'],
-  nPackages: ['{n} packages', '{n} باقات'],
+  nPackages: ['{n} packages', '{n:باقة واحدة|باقتان|باقات|باقة|باقة}'],
   nPackage1: ['1 package', 'باقة واحدة'],
-  nWeeks: ['{n} weeks', '{n} أسابيع'],
+  nWeeks: ['{n} weeks', '{n:أسبوع واحد|أسبوعان|أسابيع|أسبوعاً|أسبوع}'],
   formerClient: ['Former client', 'عميل سابق'],
   markPaid: ['Mark paid', 'تأكيد الدفع'],
   markedPaid: ['Marked as paid', 'تم تأكيد الدفع'],
@@ -320,11 +322,13 @@ const text = {
   lastPaidWas: ['Last payment {v}', 'آخر دفعة {v}'],
   firstPayment: ['First payment', 'أول دفعة'],
   amount: ['Amount', 'المبلغ'],
+  enterAmount: ['Enter the amount', 'أدخل المبلغ'],
+  badDateShort: ['Check the date', 'راجع التاريخ'],
   method: ['Paid with', 'طريقة الدفع'],
   paidOn: ['Paid on', 'تاريخ الدفع'],
   otherDay: ['Other day', 'يوم آخر'],
   startPackage: ['Start the package again', 'بدء الباقة من جديد'],
-  startPackageOn: ['{n} weeks from {d}', '{n} أسابيع بدءاً من {d}'],
+  startPackageOn: ['{n} weeks from {d}', '{n:أسبوع واحد|أسبوعان|أسابيع|أسبوعاً|أسبوع} بدءاً من {d}'],
   keepPackage: ['The current package stays as it is', 'تبقى الباقة الحالية كما هي'],
   noteOptional: ['Note (optional)', 'ملاحظة (اختياري)'],
   notePh: ['e.g. paid half, rest next week', 'مثلاً: دفع النصف والباقي الأسبوع القادم'],
@@ -336,8 +340,8 @@ const text = {
   dayYesterday: ['Yesterday', 'أمس'],
   hasPending: ['{v} from {d} is still pending', 'دفعة {v} بتاريخ {d} ما زالت قيد الانتظار'],
   hasPendingD: ['If this is that payment arriving, mark it paid instead of adding a new one.', 'إن كانت هذه الدفعة نفسها، فأكّدها بدلاً من إضافة دفعة جديدة.'],
-  renewedStarts: ['Renewed · next package starts in {n} days', 'جُدّدت · تبدأ الباقة التالية بعد {n} أيام'],
-  defaultPackage: ['{n} months coaching', 'تدريب {n} أشهر'],
+  renewedStarts: ['Renewed · next package starts in {n} days', 'جُدّدت · تبدأ الباقة التالية بعد {n:يوم واحد|يومين|أيام|يوماً|يوم}'],
+  defaultPackage: ['{n} months coaching', 'تدريب لمدة {n:شهر واحد|شهرين|أشهر|شهراً|شهر}'],
 } as const;
 
 export type CoachKey = keyof typeof text;
@@ -350,7 +354,28 @@ export function useK() {
   const { lang } = useApp();
   return (key: CoachKey, vars?: Record<string, string | number>) => {
     let s: string = text[key][lang === 'ar' ? 1 : 0];
-    if (vars) for (const v of Object.keys(vars)) s = s.replace(`{${v}}`, String(vars[v]));
+    if (vars)
+      for (const v of Object.keys(vars)) {
+        // {n:one|two|few|many|hundreds}: the Arabic counted noun that agrees with the number
+        s = s.replace(new RegExp(`\\{${v}:([^}]+)\\}`), (_m, forms: string) => arCount(vars[v], forms.split('|')));
+        s = s.replace(`{${v}}`, String(vars[v]));
+      }
     return s;
   };
+}
+
+/**
+ * Arabic number agreement. forms = [one, two, few, many, hundreds]:
+ * 1 -> "عميل واحد", 2 -> "عميلان", 3-10 -> "3 عملاء", 11-99 -> "14 عميلاً", 100/200… -> "100 عميل".
+ */
+export function arCount(v: string | number, forms: string[]): string {
+  const [one, two, few, many, hundreds] = forms;
+  const n = Number(String(v).replace(/[^\d.-]/g, ''));
+  if (!Number.isInteger(n) || n < 0) return `${v} ${few}`;
+  if (n === 1) return one;
+  if (n === 2) return two;
+  const r = n % 100;
+  if (n === 0 || (r >= 3 && r <= 10)) return `${v} ${few}`;
+  if (r >= 11) return `${v} ${many}`;
+  return `${v} ${hundreds ?? many}`;
 }

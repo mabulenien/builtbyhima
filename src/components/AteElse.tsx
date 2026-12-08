@@ -8,7 +8,7 @@ import { Finder, Sheet, Stepper } from './Build';
 import { Icon } from './Icon';
 import { Txt } from './Txt';
 import { Btn, Card, Press, Row, success } from './ui';
-import { type Food, foodById, foodFinder, macros, stepFor, unitLabel } from '../data/foods';
+import { type Food, amountText, foodById, foodFinder, macros, stepFor } from '../data/foods';
 import { useApp, useDir } from '../state/app';
 import { sc } from '../theme/scale';
 
@@ -33,7 +33,7 @@ export function ateLines(list: Ate[], mine: Food[], lang: 'en' | 'ar') {
   return list
     .map((x) => {
       const f = foodById(x.id, mine);
-      return f ? `${lang === 'ar' ? f.ar : f.en} (${x.qty} ${unitLabel(f, lang)})` : '';
+      return f ? `${lang === 'ar' ? f.ar : f.en} (${amountText(f, x.qty, lang)})` : '';
     })
     .filter(Boolean);
 }
@@ -80,7 +80,8 @@ export function AteElseSheet({ open, title, start, onClose, onSave, onClear }: {
   return (
     <Modal visible={open} animationType="slide" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: c.bg }}>
-        <Sheet title={title} onClose={onClose}>
+        {/* "Done" keeps what was picked (saves it); with nothing picked it just closes */}
+        <Sheet title={title} onClose={list.length ? save : onClose}>
           <Txt size={12} muted>
             {tr('Pick what you really ate. Today counts it instead of the planned meal.', 'اختر ما تناولته فعلاً، وسيُحسب اليوم بدلاً من الوجبة المخطّطة.')}
           </Txt>
@@ -102,7 +103,7 @@ export function AteElseSheet({ open, title, start, onClose, onSave, onClear }: {
                           {n(String(Math.round(m.kcal)))} {tr('kcal', 'سعرة')}
                         </Txt>
                       </View>
-                      <Stepper text={`${n(String(x.qty))} ${unitLabel(f, lang)}`} label={name(f)} onMinus={() => change(x.id, -1)} onPlus={() => change(x.id, 1)} wide />
+                      <Stepper text={amountText(f, x.qty, lang, (v) => n(String(v)))} label={name(f)} onMinus={() => change(x.id, -1)} onPlus={() => change(x.id, 1)} wide />
                     </Row>
                   );
                 })}
@@ -142,7 +143,7 @@ export function AteElseSheet({ open, title, start, onClose, onSave, onClear }: {
                         {name(f)}
                       </Txt>
                       <Txt size={11} muted>
-                        {n(String(f.serving))} {unitLabel(f, lang)} · {n(String(Math.round(m.kcal)))} {tr('kcal', 'سعرة')}
+                        {amountText(f, f.serving, lang, (v) => n(String(v)))} · {n(String(Math.round(m.kcal)))} {tr('kcal', 'سعرة')}
                       </Txt>
                     </View>
                     <View style={{ width: sc(28), height: sc(28), borderRadius: sc(14), alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.lime : c.panel2 }}>

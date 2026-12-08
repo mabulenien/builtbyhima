@@ -78,21 +78,48 @@ export const mealPlan = {
   ] as Meal[],
 };
 
-/** Today's version of each meal (lunch and dinner rotate by weekday), with the day's totals. */
+/** Today's version of each meal (lunch and dinner rotate by weekday). The day's targets stay the coach's targets. */
 export function mealsFor<P extends { kcal: number; protein: number; carbs: number; fat: number; meals: Meal[] }>(plan: P, date = new Date()): P {
   const day = (date.getDay() + 1) % 7; // Saturday = 0
-  let rotates = false;
   const meals = plan.meals.map((m) => {
     const pick = m.options?.find((o) => o.days.includes(day));
     if (!pick) return m;
-    rotates = true;
     const { days: _days, ...dish } = pick;
     return { ...m, ...dish };
   });
-  if (!rotates) return { ...plan, meals };
-  // a rotating day: the targets are what is on today's plates, so eating every meal fills the ring
-  const sum = (k: 'kcal' | 'protein' | 'carbs' | 'fat') => meals.reduce((a, m) => a + m[k], 0);
-  return { ...plan, meals, kcal: sum('kcal'), protein: sum('protein'), carbs: sum('carbs'), fat: sum('fat') };
+  // only the dishes change: the calorie and macro targets are the plan's, set by the coach
+  return { ...plan, meals };
+}
+
+/** The other dishes a meal can be (from the coach's weekly rotation); `mealSwap` holds an index into this list. */
+export function alternatives(raw: Meal | undefined): MealDish[] {
+  if (!raw?.options?.length) return [];
+  const seen = new Set<string>();
+  const out: MealDish[] = [];
+  for (const o of raw.options) {
+    if (seen.has(o.en)) continue;
+    seen.add(o.en);
+    const { days: _d, ...dish } = o;
+    out.push(dish);
+  }
+  return out.length > 1 ? out : [];
+}
+
+/** A whole number with thousands commas, the same everywhere: 2552 -> "2,552". */
+export const grouped = (v: number) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+/** Ramadan names for the meals, by how many meals the plan has (Food tab and reminders use the same names). */
+export function ramadanNames(count: number, ar: boolean): string[] {
+  const iftar = ar ? 'الإفطار' : 'Iftar';
+  const suhoor = ar ? 'السحور' : 'Suhoor';
+  const after = ar ? 'بعد التراويح' : 'After Taraweeh';
+  const late = ar ? 'وجبة متأخرة' : 'Late meal';
+  if (count <= 1) return [iftar];
+  if (count === 2) return [iftar, suhoor];
+  if (count === 3) return [iftar, after, suhoor];
+  // 4+: Iftar, After Taraweeh, Late meal, then snacks numbered from 1, then Suhoor
+  const mid = Array.from({ length: count - 3 }, (_, i) => (i === 0 ? late : `${ar ? 'وجبة خفيفة' : 'Snack'} ${i}`));
+  return [iftar, after, ...mid, suhoor];
 }
 
 /** Weekly weigh-ins, week 1 to 8. */

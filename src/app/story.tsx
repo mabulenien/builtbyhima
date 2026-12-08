@@ -8,7 +8,7 @@ import Svg, {
   Polyline,
   Stop,
 } from "react-native-svg";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { captureRef } from "react-native-view-shot";
 
 import { useActivity } from "../components/Activity";
@@ -38,6 +38,7 @@ import {
 import { useInbody } from "../data/inbody";
 import { shareQuote } from "../data/motivationPick";
 import { goBack } from "../data/nav";
+import { arCount } from "../i18n/arCount";
 import { useL } from "../i18n/local";
 import { useApp, useDir } from "../state/app";
 import { useData } from "../state/data";
@@ -77,8 +78,9 @@ const W = {
   ofJourney: ["of my transformation", "من رحلة تحوّلي"],
   workouts: ["workouts", "تمرين"],
   streak: ["day streak", "أيام متتالية"],
-  lost: ["kg down", "كغ أقل"],
-  gained: ["kg up", "كغ أكثر"],
+  lost: ["kg down", "كجم أقل"],
+  gained: ["kg up", "كجم أكثر"],
+  kg: ["kg", "كجم"],
   inWeeks: ["in {x} weeks", "خلال {x} أسابيع"],
   muscle: ["muscle", "عضلات"],
   bodyFat: ["body fat", "دهون"],
@@ -154,6 +156,8 @@ export default function Story() {
   const { lang } = useApp();
   const params = useLocalSearchParams<{ done?: string }>();
   const fromWorkout = params.done === "1";
+  // after a workout the exercise screens are closed already: leaving goes to the tabs
+  const toTabs = () => (router.canGoBack() ? router.back() : router.replace("/(tabs)" as never));
   const [look, setLook] = useState<ShotLook>(2);
   const [quote, setQuote] = useState(() => shareQuote(lang === "ar" ? "ar" : "en"));
   const newQuote = () => setQuote((q) => shareQuote(lang === "ar" ? "ar" : "en", q));
@@ -238,7 +242,7 @@ export default function Story() {
     >
       <Rise i={0}>
         <Row gap={10}>
-          <IconBtn name="back" mirror onPress={goBack} />
+          <IconBtn name="back" mirror onPress={fromWorkout ? toTabs : goBack} />
           <View style={{ flex: 1 }}>
             <Txt v="display" size={24}>
               {L("title")}
@@ -259,6 +263,7 @@ export default function Story() {
             <Txt size={11.5} muted style={{ marginTop: sc(2) }}>
               {L("doneSub")}
             </Txt>
+            <Btn ghost title={L("notNow")} onPress={toTabs} style={{ marginTop: sc(10) }} />
           </Card>
         </Rise>
       ) : null}
@@ -692,7 +697,7 @@ function StoryCard({
                 </Txt>
               </Txt>
               <Txt w={700} size={11} style={{ color: t.muted }}>
-                {L("inWeeks", { x: n(weeks) })}
+                {lang === "ar" ? arCount(weeks, { one: "خلال أسبوع واحد", two: "خلال أسبوعين", few: "خلال {n} أسابيع", many: "خلال {n} أسبوعًا" }, n) : L("inWeeks", { x: n(weeks) })}
               </Txt>
             </View>
           )}
@@ -710,7 +715,7 @@ function StoryCard({
           )}
           <View style={{ flexDirection: "row", gap: u(6) }}>
             {muscle != null
-              ? stat(`${sgn(muscle)}`, `kg ${L("muscle")}`)
+              ? stat(`${sgn(muscle)}`, `${L("kg")} ${L("muscle")}`)
               : stat(n(work), L("workouts"))}
             {pbf != null
               ? stat(`${sgn(pbf)}%`, L("bodyFat"))
@@ -779,9 +784,9 @@ function StoryCard({
             ))}
           </View>
           <View style={{ flexDirection: "row", gap: u(6) }}>
-            {hideKg ? stat(n(work), L("workouts")) : stat(sgn(-lost), "kg")}
+            {hideKg ? stat(n(work), L("workouts")) : stat(sgn(-lost), L("kg"))}
             {muscle != null
-              ? stat(sgn(muscle), `kg ${L("muscle")}`)
+              ? stat(sgn(muscle), `${L("kg")} ${L("muscle")}`)
               : stat(n(str), L("streak"))}
           </View>
         </View>

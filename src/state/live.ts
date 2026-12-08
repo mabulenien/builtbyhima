@@ -26,9 +26,17 @@ export function setRestText(title: string, body: string) {
   restText = { title, body };
 }
 
+/** A workout still running (changed in the last 3 hours) keeps the day it started on, also after
+ * midnight: its sets count for that day and nothing resets mid-workout. Otherwise a new day starts clean. */
+const STILL_RUNNING = 3 * 3600 * 1000;
 export function getLive(): LiveState {
-  if (state.date !== ymd(new Date())) state = blank();
+  if (state.date !== ymd(new Date()) && !(state.active && Date.now() - state.at < STILL_RUNNING)) state = blank();
   return state;
+}
+
+/** The day the running workout started (today when none is running): the date its sets are saved on. */
+export function workoutDate(): string {
+  return getLive().date;
 }
 
 export function subscribeLive(cb: (s: LiveState, fromWatch: boolean) => void) {
@@ -59,15 +67,18 @@ function emit(fromWatch: boolean) {
 /** Change the running workout from the phone and tell the watch. */
 export function publishLive(patch: Partial<Omit<LiveState, 'from' | 'at'>>) {
   const cur = getLive();
-  state = { ...cur, ...patch, from: 'phone', at: Date.now(), date: ymd(new Date()) };
+  state = { ...cur, ...patch, from: 'phone', at: Date.now(), date: cur.date };
   scheduleRest(state.restEnd);
   sendLiveToWatch(state);
   emit(false);
 }
 
 function fromWatch(s: LiveState) {
-  if (!s || s.date !== ymd(new Date()) || s.at <= state.at) return;
-  state = { ...s, sets: { ...state.sets, ...s.sets } };
+  if (!s || s.at <= state.at) return;
+  const cur = getLive();
+  // the watch dates its workout by its own clock: past midnight it still joins the workout running here
+  if (s.date !== ymd(new Date()) && s.date !== cur.date) return;
+  state = { ...s, date: cur.active ? cur.date : s.date, sets: { ...cur.sets, ...s.sets } };
   scheduleRest(state.restEnd);
   emit(true);
 }
@@ -80,4 +91,9 @@ export function startLive() {
   const early = lastWatchLive();
   if (early) fromWatch(early);
   onWatchLive(fromWatch);
+}
+
+/** A move held for time (a plank): its "reps" are seconds. Told by a seconds flag, or by the name / id. */
+export function isTimed(e: { id: string; en?: string; seconds?: boolean }): boolean {
+  return !!e.seconds || /plank/i.test(e.id) || /plank|\(seconds?\)/i.test(e.en ?? '');
 }

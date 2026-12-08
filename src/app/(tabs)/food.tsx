@@ -21,41 +21,12 @@ import {
   Row,
   thud,
 } from "../../components/ui";
-import type { Meal, MealDish } from "../../data/sample";
+import { alternatives, grouped, ramadanNames, type MealDish } from "../../data/sample";
 import { useApp, useDir } from "../../state/app";
 import { useData } from "../../state/data";
 import { sc } from "../../theme/scale";
 
 type Dish = MealDish;
-
-/** Ramadan names for the meals, by how many meals the plan has. */
-function ramadanNames(count: number, ar: boolean): string[] {
-  const iftar = ar ? "الإفطار" : "Iftar";
-  const suhoor = ar ? "السحور" : "Suhoor";
-  const after = ar ? "بعد التراويح" : "After Taraweeh";
-  const late = ar ? "وجبة متأخرة" : "Late meal";
-  if (count <= 1) return [iftar];
-  if (count === 2) return [iftar, suhoor];
-  if (count === 3) return [iftar, after, suhoor];
-  const mid = Array.from({ length: count - 3 }, (_, i) =>
-    i === 0 ? late : `${ar ? "وجبة" : "Snack"} ${i + 1}`,
-  );
-  return [iftar, after, ...mid, suhoor];
-}
-
-/** The other dishes a meal can be (from the coach's weekly rotation), today's first. */
-function alternatives(raw: Meal | undefined): Dish[] {
-  if (!raw?.options?.length) return [];
-  const seen = new Set<string>();
-  const out: Dish[] = [];
-  for (const o of raw.options) {
-    if (seen.has(o.en)) continue;
-    seen.add(o.en);
-    const { days: _d, ...dish } = o;
-    out.push(dish);
-  }
-  return out.length > 1 ? out : [];
-}
 
 // 06 · Food: calories and macros, today's meals as cards (swap to another dish of the plan),
 // Ramadan mode, snap a meal, weekly grocery list.
@@ -209,10 +180,10 @@ export default function Food() {
             <View>
               <Label>{t(over ? "food.over" : "food.left")}</Label>
               <Txt v="num" size={30} color={over ? c.orange : undefined}>
-                {n((over || left).toLocaleString("en-US"))}
+                {n(grouped(over || left))}
               </Txt>
               <Txt size={11} muted>
-                {t("food.of", { n: target.kcal.toLocaleString("en-US") })}
+                {t("food.of", { n: grouped(target.kcal) })}
               </Txt>
             </View>
             <Ring
@@ -266,7 +237,7 @@ export default function Food() {
                 <Txt size={12} muted>
                   {tr(
                     "Same calories and protein, eaten between Iftar and Suhoor. Break the fast with water and dates, drink 2–3 L before Suhoor, and train 60–90 min before Iftar or after Taraweeh.",
-                    "نفس السعرات والبروتين بين الإفطار والسحور. افطر على ماء وتمر، واشرب 2–3 لتر قبل السحور، وتمرّن قبل الإفطار بساعة أو ساعة ونصف أو بعد التراويح.",
+                    "نفس السعرات والبروتين بين الإفطار والسحور. أفطِر على ماء وتمر، واشرب 2–3 لتر قبل السحور، وتمرّن قبل الإفطار بساعة أو ساعة ونصف أو بعد التراويح.",
                   )}
                 </Txt>
               </View>
@@ -374,8 +345,8 @@ export default function Food() {
             </ScrollView>
             <Txt size={10} muted style={{ marginTop: sc(6) }}>
               {tr(
-                "Tap a photo to remove it. Send one to your coach from the chat.",
-                "اضغط على الصورة لحذفها. أرسلها لمدربك من المحادثة.",
+                "Press and hold a photo to remove it. Send one to your coach from the chat.",
+                "اضغط مطولًا على الصورة لحذفها. أرسلها إلى مدربك من المحادثة.",
               )}
             </Txt>
           </Card>
@@ -387,7 +358,7 @@ export default function Food() {
           <ActionTile
             icon="cam"
             title={t("food.snap")}
-            sub={tr("Photo of your plate", "صوّر طبقك")}
+            sub={tr("Photo of your plate", "التقط صورة لوجبتك")}
             onPress={snap}
           />
           <ActionTile
@@ -421,7 +392,8 @@ export default function Food() {
           if (!ateFor) return;
           const next = { ...mealAte };
           delete next[ateFor];
-          set({ mealAte: next });
+          // back to the planned meal: it is not eaten yet, so untick it too
+          set({ mealAte: next, mealsDone: { ...mealsDone, [ateFor]: false } });
           setAteFor(null);
         }}
       />
@@ -509,7 +481,7 @@ function MealCard({
           </View>
           <View style={{ alignItems: "flex-end" }}>
             <Txt v="num" size={17} latin>
-              {dish.kcal}
+              {grouped(dish.kcal)}
             </Txt>
             <Txt size={9} muted>
               {ar ? "سعرة" : "kcal"}
@@ -767,8 +739,8 @@ function SwapSheet({
                         </Txt>
                         <Txt size={11} w={700} latin={!ar} color={c.limeText}>
                           {ar
-                            ? `${a.kcal} سعرة · بروتين ${a.protein} جم · نشويات ${a.carbs} جم · دهون ${a.fat} جم`
-                            : `${a.kcal} kcal · P ${a.protein}g · C ${a.carbs}g · F ${a.fat}g`}
+                            ? `${grouped(a.kcal)} سعرة · بروتين ${a.protein} جم · نشويات ${a.carbs} جم · دهون ${a.fat} جم`
+                            : `${grouped(a.kcal)} kcal · P ${a.protein}g · C ${a.carbs}g · F ${a.fat}g`}
                         </Txt>
                       </View>
                       {current ? (

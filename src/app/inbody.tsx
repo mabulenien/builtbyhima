@@ -10,7 +10,7 @@ import { Mannequin } from '../components/Mannequin';
 import { Screen } from '../components/Screen';
 import { Label, Txt } from '../components/Txt';
 import { Btn, Card, IconBtn, Pill, Press, Rise, Ring, Row, success } from '../components/ui';
-import { emptyScan, FIELDS, FieldKey, InbodyScan, pbfRange, readSheet, saveScan, ScanFields, useInbody, VISCERAL_OK } from '../data/inbody';
+import { emptyScan, FIELDS, FieldKey, InbodyScan, pbfRange, RANGES, readSheet, saveScan, ScanFields, unitLabel, useInbody, VISCERAL_OK } from '../data/inbody';
 import { goBack } from '../data/nav';
 import { useL } from '../i18n/local';
 import { useApp, useDir } from '../state/app';
@@ -65,6 +65,7 @@ const W = {
   signIn: ['Sign in to save your scans.', 'سجّل الدخول لحفظ فحوصك.'],
   needOne: ['Fill at least weight or muscle.', 'املأ الوزن أو العضلات على الأقل.'],
   badDate: ['Write the date like 2026-12-07.', 'اكتب التاريخ بهذه الصيغة 2026-12-07.'],
+  range: ['{x}: this number looks wrong. Check it against your sheet.', '{x}: يبدو هذا الرقم غير صحيح. راجعه مع ورقتك.'],
   pdfWeb: ['PDF', 'PDF'],
   photo: ['Photo', 'صورة'],
   typed: ['Typed', 'يدوي'],
@@ -134,6 +135,10 @@ export default function InBody() {
     if (!uid) return showToast(L('signIn'));
     if (draft.weight_kg == null && draft.smm_kg == null) return showToast(L('needOne'));
     if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.scan_date) || Number.isNaN(Date.parse(draft.scan_date))) return showToast(L('badDate'));
+    // a typo (or a lost decimal point) must not be saved: every number has to be in a sensible range
+    const ok = (v: number | null, [lo, hi]: [number, number]) => v == null || (v >= lo && v <= hi);
+    for (const f of FIELDS) if (!ok(draft[f.key] as number | null, RANGES[f.key])) return showToast(L('range', { x: lang === 'ar' ? f.ar : f.en }));
+    for (const v of Object.values(draft.segmental ?? {})) if (!ok(v, RANGES.segment)) return showToast(L('range', { x: L('seg') }));
     const err = await saveScan(uid, draft, typed ? 'manual' : source);
     if (err) return showToast(L('failed'));
     success();
@@ -246,7 +251,8 @@ export default function InBody() {
 
           <Rise i={2}>
             <View style={{ flexDirection: d.row, flexWrap: 'wrap', gap: sc(8) }}>
-              {(['smm_kg', 'pbf', 'body_fat_kg', 'visceral_level'] as FieldKey[]).map((k) => (
+              {/* a scan with only the weight on it still shows its weight */}
+              {((latest.smm_kg == null && latest.weight_kg != null ? ['weight_kg', 'pbf', 'body_fat_kg', 'visceral_level'] : ['smm_kg', 'pbf', 'body_fat_kg', 'visceral_level']) as FieldKey[]).map((k) => (
                 <Tile key={k} k={k} scan={latest} prev={prev} sex={sex} />
               ))}
             </View>
@@ -294,10 +300,10 @@ export default function InBody() {
                       </Txt>
                     </View>
                     <Txt v="num" size={14}>
-                      {s.smm_kg != null ? `${n(s.smm_kg.toFixed(1))}` : '–'}
+                      {s.smm_kg != null ? `${n(s.smm_kg.toFixed(1))}` : s.weight_kg != null ? `${n(s.weight_kg.toFixed(1))}` : '–'}
                       <Txt size={10} muted>
                         {' '}
-                        {lang === 'ar' ? 'كغ عضل' : 'kg SMM'}
+                        {s.smm_kg == null && s.weight_kg != null ? unitLabel('kg', lang) : lang === 'ar' ? 'كجم عضل' : 'kg SMM'}
                       </Txt>
                     </Txt>
                     <Txt v="num" size={14} style={{ minWidth: sc(52) }} align="end">
@@ -353,7 +359,7 @@ function Delta({ scan, prev, k }: { scan: InbodyScan; prev?: InbodyScan; k: Fiel
   return (
     <View style={{ borderRadius: 999, paddingVertical: sc(3), paddingHorizontal: sc(9), backgroundColor: good ? c.limeSoft : 'rgba(255,122,61,0.16)' }}>
       <Txt w={700} size={10.5} color={good ? c.limeText : c.orange}>
-        {n(`${sign}${Math.abs(diff).toFixed(f.digits)}`)} {f.unit === 'kg' ? (lang === 'ar' ? 'كغ' : 'kg') : f.unit} {name}
+        {n(`${sign}${Math.abs(diff).toFixed(f.digits)}`)} {unitLabel(f.unit, lang)} {name}
       </Txt>
     </View>
   );
@@ -380,7 +386,7 @@ function Tile({ k, scan, prev, sex }: { k: FieldKey; scan: InbodyScan; prev?: In
           {v != null ? n(Number(v).toFixed(f.digits)) : '–'}
         </Txt>
         <Txt size={11} muted style={{ marginBottom: sc(5) }}>
-          {f.unit === 'kg' ? (lang === 'ar' ? 'كغ' : 'kg') : f.unit}
+          {unitLabel(f.unit, lang)}
         </Txt>
       </Row>
       {diff != null ? (
@@ -461,7 +467,7 @@ function Segments({ scan }: { scan: InbodyScan }) {
   const { c, n, lang } = useApp();
   const L = useL(W);
   const s = scan.segmental!;
-  const kg = lang === 'ar' ? 'كغ' : 'kg';
+  const kg = unitLabel('kg', lang);
   // the figure faces us, so the person's right arm is on our left
   const tag = (label: string, v: number | null, pos: { left?: string; right?: string; top: string }) => (
     <View style={{ position: 'absolute', top: pos.top as never, left: pos.left as never, right: pos.right as never, alignItems: pos.left ? 'flex-start' : 'flex-end' }}>
@@ -549,18 +555,22 @@ function Review({ draft, setDraft, typed, found, onSave, onCancel }: { draft: Sc
     ['right_leg', 'rl'],
     ['left_leg', 'll'],
   ];
-  const box = (value: number | null, onChange: (v: number | null) => void, label: string) => (
+  // the text typed in each box is kept as typed ("70." / "٢٢٫٤"), so a decimal point is never lost;
+  // the number behind it is read from that text (NaN when it is not a number, which Save refuses)
+  const [texts, setTexts] = useState<Record<string, string>>({});
+  const box = (key: string, value: number | null, onChange: (v: number | null) => void, label: string) => (
     <TextInput
-      value={value == null ? '' : String(value)}
+      value={texts[key] ?? (value == null ? '' : String(value))}
       onChangeText={(t) => {
-        const v = latinDigits(t).replace(/[^0-9.]/g, '');
-        onChange(v === '' ? null : Number.isFinite(parseFloat(v)) ? parseFloat(v) : null);
+        setTexts((x) => ({ ...x, [key]: t }));
+        const v = latinDigits(t).replace(/\s/g, '');
+        onChange(v === '' ? null : /^\d*\.?\d*$/.test(v) && v !== '.' ? Number(v) : Number.NaN);
       }}
       keyboardType="decimal-pad"
       placeholder="–"
       placeholderTextColor={c.muted}
       accessibilityLabel={label}
-      style={{ fontFamily: 'Oswald_600SemiBold', fontSize: sc(18), color: c.fg, width: sc(86), textAlign: 'center', paddingVertical: sc(6), borderRadius: sc(10), borderWidth: 1, borderColor: found != null && value == null ? c.orange : c.line, backgroundColor: c.panel2 }}
+      style={{ fontFamily: 'Oswald_600SemiBold', fontSize: sc(18), color: c.fg, width: sc(86), textAlign: 'center', paddingVertical: sc(6), borderRadius: sc(10), borderWidth: 1, borderColor: (found != null && value == null) || (value != null && Number.isNaN(value)) ? c.orange : c.line, backgroundColor: c.panel2 }}
     />
   );
   return (
@@ -612,7 +622,7 @@ function Review({ draft, setDraft, typed, found, onSave, onCancel }: { draft: Sc
             </Txt>
             <TextInput
               value={draft.scan_date}
-              onChangeText={(t) => setDraft({ ...draft, scan_date: t.replace(/[^0-9-]/g, '').slice(0, 10) })}
+              onChangeText={(t) => setDraft({ ...draft, scan_date: latinDigits(t).replace(/[^0-9-]/g, '').slice(0, 10) })}
               placeholder="2026-12-07"
               placeholderTextColor={c.muted}
               style={{ fontFamily: 'Oswald_600SemiBold', fontSize: sc(16), color: c.fg, width: sc(120), textAlign: 'center', paddingVertical: sc(6), borderRadius: sc(10), borderWidth: 1, borderColor: c.line, backgroundColor: c.panel2 }}
@@ -626,11 +636,11 @@ function Review({ draft, setDraft, typed, found, onSave, onCancel }: { draft: Sc
                 </Txt>
                 {f.unit ? (
                   <Txt size={10} muted>
-                    {f.unit === 'kg' ? (lang === 'ar' ? 'كغ' : 'kg') : f.unit}
+                    {unitLabel(f.unit, lang)}
                   </Txt>
                 ) : null}
               </View>
-              {box(draft[f.key] as number | null, (v) => setDraft({ ...draft, [f.key]: v }), lang === 'ar' ? f.ar : f.en)}
+              {box(f.key, draft[f.key] as number | null, (v) => setDraft({ ...draft, [f.key]: v }), lang === 'ar' ? f.ar : f.en)}
             </View>
           ))}
         </Card>
@@ -643,7 +653,7 @@ function Review({ draft, setDraft, typed, found, onSave, onCancel }: { draft: Sc
               <Txt w={700} size={13}>
                 {L(lab)}
               </Txt>
-              {box(draft.segmental?.[k] ?? null, (v) => {
+              {box(`seg.${k}`, draft.segmental?.[k] ?? null, (v) => {
                 const base = draft.segmental ?? { right_arm: null, left_arm: null, trunk: null, right_leg: null, left_leg: null };
                 setDraft({ ...draft, segmental: { ...base, [k]: v } });
               }, L(lab))}

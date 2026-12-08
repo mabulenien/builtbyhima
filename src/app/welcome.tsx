@@ -29,6 +29,14 @@ export default function Welcome() {
   const [stage, setStage] = useState({ w: 0, h: 0 });
   const headSize = rtl ? 32 : 36;
   const headLine = sc(headSize) * (rtl ? 1.5 : 1.15);
+  // a double tap must open the next page once, not twice
+  const busy = useRef(false);
+  const go = (href: string) => {
+    if (busy.current) return;
+    busy.current = true;
+    setTimeout(() => (busy.current = false), 900);
+    router.push(href as never);
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: INK, paddingTop: insets.top + sc(12), paddingBottom: insets.bottom + sc(18) }}>
@@ -62,8 +70,8 @@ export default function Welcome() {
           </Txt>
         </Rise>
         <Rise i={2} style={{ gap: sc(14), marginTop: sc(14) }}>
-          <Btn title={t('welcome.start')} onPress={() => router.push('/onboarding')} />
-          <Press onPress={() => router.push('/auth?mode=login')}>
+          <Btn title={t('welcome.start')} onPress={() => go('/onboarding')} />
+          <Press onPress={() => go('/auth?mode=login')} accessibilityLabel={t('welcome.login')} style={{ minHeight: 44, justifyContent: 'center' }}>
             <Txt size={12} color={SOFT} align="center">
               {t('welcome.have')}{' '}
               <Txt size={12} w={700} color={OFFWHITE}>

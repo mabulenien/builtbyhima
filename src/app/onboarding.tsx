@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '../data/nav';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { TextInput, View } from 'react-native';
 
 import { Icon } from '../components/Icon';
@@ -25,15 +25,31 @@ export default function Onboarding() {
   const edit = useLocalSearchParams<{ edit?: string }>().edit === '1';
   // nothing is chosen for the person: each answer is empty until they tap it
   const [picked, setPicked] = useState<Record<string, boolean>>(() =>
-    edit ? { sex: true, goal: true, how: true, day: true, weight: true, height: true } : ({} as Record<string, boolean>),
+    edit ? { sex: true, goal: true, how: true, day: true, weight: true, height: true, goalW: true } : ({} as Record<string, boolean>),
   );
   const pick = (k: string) => setPicked((p) => (p[k] ? p : { ...p, [k]: true }));
+  // My details: the answers are a draft, and reach the app only once the save has worked
+  type Draft = Pick<typeof app, 'name' | 'sex' | 'goal' | 'coached' | 'checkinDay' | 'height' | 'goalWeight' | 'weight'>;
+  const [draft, setDraft] = useState<Draft>(() => ({
+    name: app.name,
+    sex: app.sex,
+    goal: app.goal,
+    coached: app.coached,
+    checkinDay: app.checkinDay,
+    height: app.height,
+    goalWeight: app.goalWeight,
+    weight: app.weight,
+  }));
+  const v: Draft = edit ? draft : app;
+  const put = (patch: Partial<Draft>) => (edit ? setDraft((x) => ({ ...x, ...patch })) : set(patch));
+  // a double tap on the last step must not open the account page twice
+  const leaving = useRef(false);
 
   const data = useData();
   const [saving, setSaving] = useState(false);
 
   const next = async () => {
-    if (step === 1 && !app.name.trim()) return app.showToast(t('ob.name.ph'));
+    if (step === 1 && !v.name.trim()) return app.showToast(t('ob.name.ph'));
     if (step === 1 && !picked.sex) return app.showToast(t('ob.pick'));
     if (step === 2 && !picked.goal) return app.showToast(t('ob.pick'));
     if (step === 3 && !picked.how) return app.showToast(t('ob.pick'));
@@ -41,11 +57,15 @@ export default function Onboarding() {
     if (step === 5 && !(picked.weight && picked.height)) return app.showToast(t('ob.body.need'));
     if (step < TOTAL) return setStep(step + 1);
     if (edit && !data.session) {
+      set(draft);
       success();
       return goBack();
     }
     if (!data.session) {
       // last step: make the account, which saves these answers
+      if (leaving.current) return;
+      leaving.current = true;
+      setTimeout(() => (leaving.current = false), 800);
       router.push('/auth?mode=signup');
       return;
     }
@@ -53,22 +73,25 @@ export default function Onboarding() {
     if (saving) return;
     setSaving(true);
     const err = await data.saveProfile({
-      full_name: app.name.trim(),
-      sex: app.sex,
-      goal: app.goal,
-      coached: app.coached,
-      checkin_day: app.checkinDay,
-      height_cm: app.height,
-      start_weight_kg: app.weight,
-      goal_weight_kg: app.goalWeight,
+      full_name: v.name.trim(),
+      sex: v.sex,
+      goal: v.goal,
+      coached: v.coached,
+      checkin_day: v.checkinDay,
+      height_cm: v.height,
+      // My details never changes the starting weight: the weight shown there is the latest check-in
+      ...(edit ? {} : { start_weight_kg: v.weight }),
+      goal_weight_kg: v.goalWeight,
       lang: app.lang,
       onboarded: true,
     });
-    // edits also reach the app at once (the profile copy follows after a refresh)
     setSaving(false);
-    if (err) return app.showToast(t('auth.err.failed'));
+    if (err) return app.showToast(t(edit ? 'me.detailsFailed' : 'auth.err.failed'));
     success();
     if (edit) {
+      // saved: now the app shows the new answers (the weight stays the latest check-in)
+      const { weight: _w, ...rest } = draft;
+      set(rest);
       app.showToast(t('me.detailsSaved'));
       return goBack();
     }
@@ -106,8 +129,8 @@ export default function Onboarding() {
           <>
             <Card pad={4}>
               <TextInput
-                value={app.name}
-                onChangeText={(v) => set({ name: v })}
+                value={v.name}
+                onChangeText={(x) => put({ name: x })}
                 placeholder={t('ob.name.ph')}
                 placeholderTextColor={c.muted}
                 autoFocus
@@ -126,7 +149,7 @@ export default function Onboarding() {
             <Label style={{ marginTop: sc(6) }}>{t('ob.sex')}</Label>
             <Row gap={8}>
               {(['male', 'female'] as const).map((s) => (
-                <Choice key={s} on={!!picked.sex && app.sex === s} onPress={() => (pick('sex'), set({ sex: s }))} title={t(s === 'male' ? 'ob.male' : 'ob.female')} />
+                <Choice key={s} on={!!picked.sex && v.sex === s} onPress={() => (pick('sex'), put({ sex: s }))} title={t(s === 'male' ? 'ob.male' : 'ob.female')} />
               ))}
             </Row>
           </>
@@ -136,8 +159,8 @@ export default function Onboarding() {
           (['fat', 'muscle', 'fit'] as Goal[]).map((g) => (
             <Choice
               key={g}
-              on={!!picked.goal && app.goal === g}
-              onPress={() => (pick('goal'), set({ goal: g }))}
+              on={!!picked.goal && v.goal === g}
+              onPress={() => (pick('goal'), put({ goal: g }))}
               title={t(`ob.goal.${g}` as StringKey)}
               sub={t(`ob.goal.${g}.d` as StringKey)}
               check
@@ -146,8 +169,8 @@ export default function Onboarding() {
 
         {step === 3 && (
           <>
-            <Choice on={!!picked.how && app.coached} onPress={() => (pick('how'), set({ coached: true }))} title={t('ob.how.hima')} sub={t('ob.how.hima.d')} check />
-            <Choice on={!!picked.how && !app.coached} onPress={() => (pick('how'), set({ coached: false }))} title={t('ob.how.own')} sub={t('ob.how.own.d')} check />
+            <Choice on={!!picked.how && v.coached} onPress={() => (pick('how'), put({ coached: true }))} title={t('ob.how.hima')} sub={t('ob.how.hima.d')} check />
+            <Choice on={!!picked.how && !v.coached} onPress={() => (pick('how'), put({ coached: false }))} title={t('ob.how.own')} sub={t('ob.how.own.d')} check />
           </>
         )}
 
@@ -158,9 +181,9 @@ export default function Onboarding() {
             </Txt>
             <Row gap={6} style={{ flexWrap: 'wrap' }}>
               {[0, 1, 2, 3, 4, 5, 6].map((i) => {
-                const on = !!picked.day && app.checkinDay === i;
+                const on = !!picked.day && v.checkinDay === i;
                 return (
-                  <Press key={i} onPress={() => (pick('day'), set({ checkinDay: i }))}>
+                  <Press key={i} onPress={() => (pick('day'), put({ checkinDay: i }))}>
                     <View
                       style={{
                         paddingVertical: sc(9),
@@ -185,9 +208,12 @@ export default function Onboarding() {
             <Txt size={12} muted>
               {t('ob.body.tap')}
             </Txt>
-            <Stepper label={t('ob.body.weight')} unit={t('common.kg')} value={app.weight} step={0.5} min={30} max={300} onChange={(v) => (pick('weight'), set({ weight: v, ...(picked.goalW ? {} : { goalWeight: Math.round((app.goal === 'fat' ? v * 0.92 : app.goal === 'muscle' ? v + 4 : v) * 2) / 2 }) }))} />
-            <Stepper label={t('ob.body.height')} unit={t('common.cm')} value={app.height} step={1} min={120} max={230} onChange={(v) => (pick('height'), set({ height: v }))} />
-            <Stepper label={t('ob.body.goal')} unit={t('common.kg')} value={app.goalWeight} step={0.5} min={30} max={300} onChange={(v) => (pick('goalW'), set({ goalWeight: v }))} />
+            {/* My details: the weight comes from check-ins, so it is not edited here */}
+            {edit ? null : (
+              <Stepper label={t('ob.body.weight')} unit={t('common.kg')} value={v.weight} step={0.5} min={30} max={300} onChange={(w) => (pick('weight'), put({ weight: w, ...(picked.goalW ? {} : { goalWeight: Math.round((v.goal === 'fat' ? w * 0.92 : v.goal === 'muscle' ? w + 4 : w) * 2) / 2 }) }))} />
+            )}
+            <Stepper label={t('ob.body.height')} unit={t('common.cm')} value={v.height} step={1} min={120} max={230} onChange={(h) => (pick('height'), put({ height: h }))} />
+            <Stepper label={t('ob.body.goal')} unit={t('common.kg')} value={v.goalWeight} step={0.5} min={30} max={300} onChange={(g) => (pick('goalW'), put({ goalWeight: g }))} />
           </>
         )}
       </Rise>

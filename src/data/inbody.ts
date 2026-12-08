@@ -162,12 +162,37 @@ export async function readSheet(kind: 'pdf' | 'photo', uri: string): Promise<{ s
   const p = r.scan;
   return {
     found: r.found,
-    scan: { ...p, scan_date: p.scan_date ?? new Date().toISOString().slice(0, 10) },
+    scan: { ...p, scan_date: p.scan_date ?? localDay() },
   };
 }
 
+/** Today as YYYY-MM-DD on the phone's own clock (not UTC, which is yesterday before 2-3 am in Egypt). */
+export function localDay(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** A unit as shown: kg / kcal / L in Arabic too. */
+export function unitLabel(unit: string, lang: 'en' | 'ar') {
+  if (lang !== 'ar') return unit;
+  return unit === 'kg' ? 'كجم' : unit === 'kcal' ? 'سعرة' : unit === 'L' ? 'لتر' : unit;
+}
+
+/** Sensible ranges for a typed number: anything outside is almost surely a typo. */
+export const RANGES: Record<FieldKey | 'segment', [number, number]> = {
+  weight_kg: [25, 350],
+  smm_kg: [5, 120],
+  body_fat_kg: [1, 250],
+  pbf: [2, 75],
+  visceral_level: [1, 30],
+  bmr_kcal: [500, 5000],
+  bmi: [10, 80],
+  tbw_l: [10, 120],
+  score: [0, 100],
+  segment: [0.1, 80],
+};
+
 export const emptyScan = (): ScanFields => ({
-  scan_date: new Date().toISOString().slice(0, 10),
+  scan_date: localDay(),
   weight_kg: null,
   smm_kg: null,
   body_fat_kg: null,

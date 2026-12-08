@@ -13,7 +13,8 @@ type Bridge = {
 };
 const native = Platform.OS === 'ios' ? requireOptionalNativeModule<Bridge>('WatchBridge') : null;
 
-export type WatchSets = { date: string; dayId: string; exerciseId: string; sets: { set_no: number; kg: number; reps: number }[] };
+/** All the sets of one exercise done on the watch, and the set numbers just unticked (removed). */
+export type WatchSets = { date: string; dayId: string; exerciseId: string; sets: { set_no: number; kg: number; reps: number }[]; removed?: number[] };
 
 /** The coming 7 days. Builds before 12 only know today's workout, so they get that instead. */
 export function sendWeekToWatch(weekJson: string, todayJson: string) {

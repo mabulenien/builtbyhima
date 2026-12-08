@@ -1,6 +1,6 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Linking, View } from 'react-native';
 
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
@@ -8,7 +8,7 @@ import { Screen } from '../components/Screen';
 import { Txt } from '../components/Txt';
 import { Btn, Card, IconBtn, Press, Rise, Row } from '../components/ui';
 import { goBack } from '../data/nav';
-import { buy, iapAvailable, manageSubscription, onPurchase, restore, SKU, storePrices, type Verified } from '../lib/iap';
+import { buy, iapAvailable, manageSubscription, onPurchase, restore, SKU, storePrices, trialEligible, type Verified } from '../lib/iap';
 import { supabase } from '../lib/supabase';
 import { useData } from '../state/data';
 import { useApp, useDir } from '../state/app';
@@ -51,7 +51,11 @@ const TEXT = {
   monthlyD: ['Billed every month', 'يُجدَّد كل شهر'],
   perYear: ['/year', '/سنة'],
   perMonth: ['/month', '/شهر'],
-  save: ['SAVE 48%', 'وفّر 48%'],
+  save: ['SAVE {x}%', 'وفّر {x}%'],
+  yearlyNoTrial: ['{x} every year', '{x} سنوياً'],
+  subYearly: ['Subscribe yearly', 'اشترك سنوياً'],
+  otherAccount: ['This purchase belongs to another BBH account. Sign in to that account to use it.', 'هذا الشراء مرتبط بحساب آخر في BBH. سجّل الدخول إلى ذلك الحساب لاستخدامه.'],
+  eula: ['Terms of Use (Apple EULA)', 'شروط الاستخدام (اتفاقية Apple)'],
   joinHima: ['Start with Hima', 'ابدأ مع هيما'],
   trial: ['Start my free week', 'جرّب أسبوعاً مجاناً'],
   subMonthly: ['Subscribe monthly', 'اشترك شهرياً'],
@@ -82,13 +86,15 @@ export default function Pro() {
   const { c, n, showToast, lang, coached } = useApp();
   const d = useDir();
   const L = (k: keyof typeof TEXT, x?: string) => TEXT[k][lang === 'ar' ? 1 : 0].replace('{x}', x ?? '');
-  const [pack, setPack] = useState<'hima' | 'self'>(coached ? 'hima' : 'self');
+  const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
+  const [pack, setPack] = useState<'hima' | 'self'>(tabParam === 'hima' || tabParam === 'self' ? tabParam : coached ? 'hima' : 'self');
+  const [canTrial, setCanTrial] = useState(true);
   const [plan, setPlan] = useState<'yearly' | 'monthly'>('yearly');
   const [months, setMonths] = useState<1 | 3 | 6>(3);
   const { session, refresh } = useData();
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const [mine, setMine] = useState<{ product_id: string; kind: string; expires_at: string | null } | null>(null);
+  const [subs, setSubs] = useState<{ product_id: string; kind: string; expires_at: string | null }[]>([]);
   const day = (iso: string) => new Date(iso).toLocaleDateString(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
   const loadMine = async () => {
@@ -98,14 +104,13 @@ export default function Pro() {
       .select('product_id, kind, expires_at, revoked_at')
       .eq('user_id', session.user.id)
       .is('revoked_at', null)
-      .order('expires_at', { ascending: false })
-      .limit(1);
-    const s = data?.[0];
-    setMine(s && (!s.expires_at || new Date(s.expires_at) > new Date()) ? s : null);
+      .order('expires_at', { ascending: false });
+    setSubs((data ?? []).filter((s) => !s.expires_at || new Date(s.expires_at) > new Date()));
   };
 
   useEffect(() => {
     storePrices().then(setPrices);
+    trialEligible().then(setCanTrial);
     loadMine();
     return onPurchase(async (v: Verified) => {
       setBusy(false);
@@ -141,7 +146,8 @@ export default function Pro() {
       showToast(L('restored'));
       await refresh();
       loadMine();
-    } else showToast(L('nothing'));
+    } else if (r.some((x) => x.error === 'other_account')) showToast(L('otherAccount'));
+    else showToast(L('nothing'));
   };
 
   const tab = (id: 'hima' | 'self') => {
@@ -197,6 +203,13 @@ export default function Pro() {
   );
 
   const hima = pack === 'hima';
+  // a subscription of this tab's kind: the other kind can still be bought
+  const mine = subs.find((x) => x.kind === pack) ?? null;
+  const yearPrice = prices[SKU.selfYearly];
+  const monthPrice = prices[SKU.selfMonthly];
+  // "save" and "a month" are worked out from the real store prices when Apple gives them
+  const num = (p?: string) => (p ? Number(p.replace(/[^\d.,]/g, '').replace(/,(?=\d{3}\b)/g, '').replace(',', '.')) : NaN);
+  const saving = yearPrice && monthPrice ? Math.round((1 - num(yearPrice) / (num(monthPrice) * 12)) * 100) : 48;
   const features = hima ? (['h1', 'h2', 'h3', 'h4'] as const) : (['s1', 's2', 's3', 's4'] as const);
 
   return (
@@ -208,13 +221,18 @@ export default function Pro() {
             <Btn title={L('manage')} onPress={() => manageSubscription().then((ok) => !ok && showToast(L('soon')))} />
           ) : (
             <Btn
-              title={busy ? L('wait') : hima ? L('joinHima') : L(plan === 'yearly' ? 'trial' : 'subMonthly')}
+              title={busy ? L('wait') : hima ? L('joinHima') : L(plan === 'yearly' ? (canTrial ? 'trial' : 'subYearly') : 'subMonthly')}
               onPress={() => !busy && pay(hima ? himaSku : plan === 'yearly' ? SKU.selfYearly : SKU.selfMonthly)}
             />
           )}
           <Txt size={9} muted align="center" style={{ lineHeight: sc(13) }}>
             {L('apple')}
           </Txt>
+          <Press onPress={() => Linking.openURL('https://www.apple.com/legal/internet-services/itunes/dev/stdeula/')}>
+            <Txt size={10.5} w={600} muted align="center" style={{ textDecorationLine: 'underline' }}>
+              {L('eula')}
+            </Txt>
+          </Press>
           <Press onPress={() => router.push('/legal' as never)}>
             <Txt size={10.5} w={600} muted align="center" style={{ textDecorationLine: 'underline' }}>
               {L('terms')}
@@ -280,7 +298,7 @@ export default function Pro() {
           </>
         ) : (
           <>
-            {priceCard(plan === 'yearly', () => setPlan('yearly'), L('yearly'), L('yearlyD', price(SKU.selfYearly, '$49.99')), price(SKU.selfYearly, '$49.99'), L('perYear'), prices[SKU.selfYearly] ? undefined : L('yearlyEq', '$4.17'), L('save'))}
+            {priceCard(plan === 'yearly', () => setPlan('yearly'), L('yearly'), L(canTrial ? 'yearlyD' : 'yearlyNoTrial', price(SKU.selfYearly, '$49.99')), price(SKU.selfYearly, '$49.99'), L('perYear'), yearPrice ? undefined : L('yearlyEq', '$4.17'), Number.isFinite(saving) && saving > 0 ? L('save', String(saving)) : undefined)}
             {priceCard(plan === 'monthly', () => setPlan('monthly'), L('monthly'), L('monthlyD'), price(SKU.selfMonthly, '$7.99'), L('perMonth'))}
           </>
         )}

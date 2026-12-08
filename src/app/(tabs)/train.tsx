@@ -1,12 +1,12 @@
 import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { BuildEntry } from '../../components/Build';
 import { Cardio } from '../../components/Cardio';
 import { Icon } from '../../components/Icon';
 import { live3d } from '../../components/Live3D';
-import { BODY_BG, Mannequin } from '../../components/Mannequin';
+import { BODY_BG, Mannequin, type Muscle } from '../../components/Mannequin';
 import { PlanWaiting } from '../../components/PlanWaiting';
 import { Screen } from '../../components/Screen';
 import { Label, Txt } from '../../components/Txt';
@@ -19,13 +19,57 @@ import { useApp, useDir } from '../../state/app';
 import { useData } from '../../state/data';
 import { sc } from '../../theme/scale';
 
-const days = nextDays(7); // the plan is a 7-day cycle that starts today
+const muscleName: Record<Muscle, { en: string; ar: string }> = {
+  head: { en: 'head', ar: 'الرأس' },
+  delts: { en: 'shoulders', ar: 'الأكتاف' },
+  chest: { en: 'chest', ar: 'الصدر' },
+  abs: { en: 'abs', ar: 'البطن' },
+  arms: { en: 'arms', ar: 'الذراعان' },
+  glutes: { en: 'glutes', ar: 'الأرداف' },
+  quads: { en: 'quads', ar: 'الفخذ الأمامية' },
+  back: { en: 'back', ar: 'الظهر' },
+  hams: { en: 'hamstrings', ar: 'الفخذ الخلفية' },
+  calves: { en: 'calves', ar: 'السمانة' },
+};
+/** whole calendar days from yyyy-mm-dd to today (local dates, so a clock change doesn't shift it) */
+const daysAgo = (s: string) => {
+  const [y, m, dd] = s.split('-').map(Number);
+  const now = new Date();
+  return Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(y, m - 1, dd)) / 86400000);
+};
 
 // 04 · Train: the week, muscle recovery map and today's workout
 export default function Train() {
   const { c, t, n, lang, coached, sex } = useApp();
   const d = useDir();
-  const { week, program, workoutWaiting, planDays, todaySlot, setTodayWorkout } = useData();
+  const { week, program, workoutWaiting, planDays, todaySlot, setTodayWorkout, lastDone } = useData();
+  // the plan is a 7-day cycle that starts today (worked out again when the day changes)
+  const dayKey = new Date().toDateString();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const days = useMemo(() => nextDays(7), [dayKey]);
+  // muscle recovery from the sets really logged: the last day each primary muscle was trained.
+  // today or yesterday = recovering, 2–7 days ago = ready, longer = not trained this week
+  const recovery = useMemo(() => {
+    const last: Partial<Record<Muscle, string>> = {};
+    for (const pd of planDays)
+      for (const e of dayList(pd)) {
+        const dt = lastDone[e.id];
+        if (dt && !((last[e.primary] ?? '') >= dt)) last[e.primary] = dt;
+      }
+    const ready: Muscle[] = [];
+    const recovering: Muscle[] = [];
+    const colors: Partial<Record<Muscle, 'today' | 'yesterday' | 'ready'>> = {};
+    for (const [m, dt] of Object.entries(last) as [Muscle, string][]) {
+      const age = daysAgo(dt);
+      if (age < 0 || age > 7) continue;
+      if (age <= 1) recovering.push(m);
+      else ready.push(m);
+      colors[m] = age === 0 ? 'today' : age === 1 ? 'yesterday' : 'ready';
+    }
+    return { ready, recovering, colors, any: ready.length + recovering.length > 0 };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planDays, lastDone, dayKey]);
+  const names = (ms: Muscle[]) => ms.map((m) => muscleName[m][lang]).join(lang === 'ar' ? '، ' : ', ');
   const [sel, setSel] = useState(0);
   const [picking, setPicking] = useState(false);
   const orangeDim = c.mode === 'dark' ? '#C9672F' : '#F29A6C';
@@ -103,25 +147,33 @@ export default function Train() {
         </Row>
       </Rise>
 
-      <Rise i={2}>
-        <Card>
-          <Row gap={6}>
-            <View style={{ flex: 1 }}>
-              <Label>{t('train.recovery')}</Label>
-              <View style={{ gap: sc(6), marginTop: sc(8) }}>
-                <Legend color={c.lime} text={t('train.ready')} />
-                <Legend color={c.orange} text={t('train.recovering')} />
-                <Legend color={c.body} text={t('train.none')} />
+      {/* only shown once there are logged sets to work it out from */}
+      {recovery.any ? (
+        <Rise i={2}>
+          <Card>
+            <Row gap={6}>
+              <View style={{ flex: 1 }}>
+                <Label>{t('train.recovery')}</Label>
+                <View style={{ gap: sc(6), marginTop: sc(8) }}>
+                  {recovery.ready.length ? <Legend color={c.lime} text={t('train.ready', { m: names(recovery.ready) })} /> : null}
+                  {recovery.recovering.length ? <Legend color={c.orange} text={t('train.recovering', { m: names(recovery.recovering) })} /> : null}
+                  <Legend color={c.body} text={t('train.none')} />
+                </View>
               </View>
-            </View>
-            <Mannequin
-              height={sc(121)}
-              view="front"
-              colors={{ quads: c.lime, calves: c.lime, abs: c.lime, chest: c.orange, arms: orangeDim, delts: orangeDim }}
-            />
-          </Row>
-        </Card>
-      </Rise>
+              {(['front', 'back'] as const).map((v) => (
+                <Mannequin
+                  key={v}
+                  height={sc(110)}
+                  view={v}
+                  colors={Object.fromEntries(
+                    Object.entries(recovery.colors).map(([m, k]) => [m, k === 'today' ? c.orange : k === 'yesterday' ? orangeDim : c.lime]),
+                  )}
+                />
+              ))}
+            </Row>
+          </Card>
+        </Rise>
+      ) : null}
 
       {/* the plan goes in order: today can be swapped for any workout, and the order carries on from it */}
       {sel === 0 ? (
@@ -131,9 +183,10 @@ export default function Train() {
           </Pill>
           {picking ? (
             <Card padV={4} padH={12}>
+              {/* every slot can be picked, a rest day too */}
               {planDays.map((pd, i) =>
-                pd.rest ? null : (
-                  <View key={pd.id}>
+                (
+                  <View key={`${pd.id}-${i}`}>
                     <Press
                       onPress={() => {
                         setTodayWorkout(i);

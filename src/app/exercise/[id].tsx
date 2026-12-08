@@ -18,7 +18,7 @@ import { keepRanges, StringKey } from '../../i18n/strings';
 import { useApp, useDir } from '../../state/app';
 import { dayList, useData } from '../../state/data';
 import { sc } from '../../theme/scale';
-import { getLive, publishLive, setOpenExercise, setRestText, subscribeLive } from '../../state/live';
+import { getLive, isTimed, publishLive, setOpenExercise, setRestText, subscribeLive, workoutDate } from '../../state/live';
 import { latinDigits } from '../../lib/digits';
 
 const DEFAULT_REST = 90;
@@ -39,24 +39,48 @@ const muscleName: Record<Muscle, { en: string; ar: string }> = {
 /** 150 -> "2:30", 75 -> "1:15" */
 const restLabel = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 
+type ArForms = { one: string; two: string; few: string; many: string; hundred: string };
+const AR_SETS: ArForms = { one: 'مجموعة واحدة', two: 'مجموعتان', few: 'مجموعات', many: 'مجموعةً', hundred: 'مجموعة' };
+const AR_REPS: ArForms = { one: 'تكرار واحد', two: 'تكراران', few: 'تكرارات', many: 'تكرارًا', hundred: 'تكرار' };
+const AR_SECS: ArForms = { one: 'ثانية واحدة', two: 'ثانيتان', few: 'ثوانٍ', many: 'ثانيةً', hundred: 'ثانية' };
+/** A count with its noun in Modern Standard Arabic: 1 and 2 as words, 3–10 plural, 11–99 singular
+ * accusative, 100, 200... singular. A range ("12–15") goes by its top number. */
+function arCount(v: string | number, f: ArForms) {
+  const s = String(v);
+  const nums = (s.match(/\d+/g) ?? ['0']).map(Number);
+  const top = Math.max(...nums);
+  const h = top % 100;
+  if (nums.length === 1 && top === 1) return f.one;
+  if (nums.length === 1 && top === 2) return f.two;
+  if (h >= 3 && h <= 10) return `${s} ${f.few}`;
+  if (h >= 11 || (nums.length > 1 && h > 0)) return `${s} ${h >= 11 ? f.many : f.few}`;
+  return `${s} ${f.hundred}`;
+}
+
 type SetRow = { kg: string; reps: string; done: boolean };
 
-// what was typed and ticked today, per exercise, so Back / Next / a refresh never lose it
+// what was typed and ticked in this workout, per exercise, so Back / Next / a refresh never lose it.
+// Keyed by the day the workout started (yyyy-mm-dd), so a workout that runs past midnight keeps its sets.
 const drafts = new Map<string, SetRow[]>();
-const today = () => new Date().toDateString();
 const DRAFTS = 'bbh:set-drafts';
-// kept on the phone too, so typed weights survive closing the app (only today's are kept)
+/** only today's drafts and those of a workout still running from yesterday are kept */
+const fresh = (k: string) => k.slice(0, 10) >= workoutDate() || k.slice(0, 10) === ymdNow();
+const ymdNow = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+// kept on the phone too, so typed weights survive closing the app
 AsyncStorage.getItem(DRAFTS)
   .then((raw) => {
     const saved: Record<string, SetRow[]> = raw ? JSON.parse(raw) : {};
-    for (const [k, v] of Object.entries(saved)) if (k.startsWith(today()) && !drafts.has(k)) drafts.set(k, v);
+    for (const [k, v] of Object.entries(saved)) if (fresh(k) && !drafts.has(k)) drafts.set(k, v);
   })
   .catch(() => {});
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 const saveDrafts = () => {
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    const keep = Object.fromEntries([...drafts].filter(([k]) => k.startsWith(today())));
+    const keep = Object.fromEntries([...drafts].filter(([k]) => fresh(k)));
     AsyncStorage.setItem(DRAFTS, JSON.stringify(keep)).catch(() => {});
   }, 400);
 };
@@ -64,7 +88,7 @@ const saveDrafts = () => {
 // 05 · Exercise logging: demo stage, sets table, auto rest timer, new-best alert
 export default function ExerciseScreen() {
   const { id, day } = useLocalSearchParams<{ id: string; day?: string }>();
-  const { c, t, n, lang, set, showToast } = useApp();
+  const { c, t, n, lang, showToast } = useApp();
   const d = useDir();
   const { findDay, logSets, todaySets } = useData();
   // an exercise opens inside its plan day; one that is only in the demo library opens as that short list
@@ -75,8 +99,11 @@ export default function ExerciseScreen() {
   const ex = list[index];
   const restSeconds = ex.rest ?? DEFAULT_REST;
 
-  const draftKey = `${today()}|${ex.id}`;
-  const doneToday = todaySets(ex.id);
+  // the day this workout started: sets ticked after midnight still count for it
+  const day0 = workoutDate();
+  const draftKey = `${day0}|${ex.id}`;
+  const doneToday = todaySets(ex.id, day0);
+  const timed = isTimed(ex);
   // top of the rep range ("5–6" -> 6): only add weight when last time reached it
   const topReps = Math.max(...(ex.reps.match(/\d+/g) ?? ['0']).map(Number));
   const initial = useMemo<SetRow[]>(
@@ -190,7 +217,11 @@ export default function ExerciseScreen() {
     [],
   );
 
-  const lastBest = ex.last.length ? Math.max(...ex.last.map((l) => l.kg * l.reps)) : Infinity;
+  // new best = heavier than the heaviest weight last time for at least as many reps, or more reps at that weight
+  // (bodyweight and timed moves: more reps / seconds)
+  const lastTopKg = ex.last.length ? Math.max(...ex.last.map((l) => l.kg)) : null;
+  const lastTopReps = lastTopKg == null ? 0 : Math.max(...ex.last.filter((l) => l.kg === lastTopKg).map((l) => l.reps));
+  const isBest = (kg: number, reps: number) => lastTopKg != null && reps > 0 && ((kg > lastTopKg && reps >= lastTopReps) || (kg === lastTopKg && reps > lastTopReps));
   const active = rows.findIndex((r) => !r.done);
 
   const doneSets = (rs: SetRow[]) =>
@@ -201,21 +232,22 @@ export default function ExerciseScreen() {
   const toggle = (i: number) => {
     const row = rows[i];
     const done = !row.done;
+    const kg = ex.bodyweight ? 0 : parseFloat(row.kg);
+    const reps = parseInt(row.reps, 10) || 0;
+    // a set is only ticked with its reps (or seconds), and with a weight unless it is a bodyweight move
+    if (done && reps <= 0) return showToast(t(timed ? 'ex.needSec' : 'ex.needReps'));
+    if (done && !ex.bodyweight && !(kg > 0)) return showToast(t('ex.needKg'));
     const nextRows = rows.map((r, j) => (j === i ? { ...r, done } : r));
     setRows(nextRows);
-    // every ticked set is saved the moment it is ticked (kept on the phone if there is no signal)
-    if (done) {
-      const s = doneSets(nextRows);
-      if (s.length) logSets(planDay?.id, ex.id, s);
-    }
+    // every ticked set is saved the moment it is ticked (kept on the phone if there is no signal);
+    // an unticked set is deleted (on the server, from the outbox and from today's sets)
+    logSets(planDay?.id, ex.id, doneSets(nextRows), { date: day0, removed: done ? [] : [i + 1] });
     publishLive({ sets: { ...getLive().sets, [ex.id]: doneSets(nextRows) } });
     if (done) {
       thud();
       // a superset's first move has no rest: go straight to the next one
       if (restSeconds > 0) setRest(restSeconds);
-      const kg = parseFloat(row.kg) || 0;
-      const reps = parseInt(row.reps, 10) || 0;
-      if (kg * reps > lastBest) setBest({ kg: row.kg, reps: row.reps });
+      if (isBest(kg || 0, reps)) setBest({ kg: row.kg, reps: row.reps });
     }
   };
   const edit = (i: number, patch: Partial<SetRow>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
@@ -224,14 +256,24 @@ export default function ExerciseScreen() {
   const next = () => {
     // save the sets that were ticked, for "last time" and the streak
     const done = doneSets(rows);
-    if (done.length) logSets(planDay?.id, ex.id, done);
+    if (done.length) logSets(planDay?.id, ex.id, done, { date: day0 });
     if (isLast) {
       publishLive({ active: false, current: '', restEnd: 0, restTotal: 0 });
-      set({ workoutDone: true });
+      // the workout is done once at least one set of it is logged ("done today" follows the logged sets)
+      const any = done.length > 0 || list.some((e) => todaySets(e.id, day0).length > 0 || (drafts.get(`${day0}|${e.id}`) ?? []).some((r) => r.done));
+      // close the exercise screens, so Back from the Win Shot (or here) goes to the tabs
+      const stacked = router.canDismiss();
+      if (stacked) router.dismissAll();
+      // nothing ticked: just leave, nothing was saved
+      if (!any) {
+        if (!stacked) router.replace('/(tabs)/train' as never);
+        return;
+      }
       success();
       showToast(t('ex.doneToast'));
       // the end of the workout: straight to the Win Shot to share it
-      router.replace('/story?done=1' as never);
+      if (stacked) router.push('/story?done=1' as never);
+      else router.replace('/story?done=1' as never);
     } else {
       // push, so Back returns to this exercise with its sets still there
       router.push(`/exercise/${list[index + 1].id}${dayQuery}` as never);
@@ -295,7 +337,7 @@ export default function ExerciseScreen() {
         <Txt size={11} muted>
           {t('ex.of', { n: index + 1, total: list.length })}
         </Txt>
-        <IconBtn name="swap" onPress={() => showToast(t('ex.swap'))} />
+        <View style={{ width: sc(38) }} />
       </Row>
 
       <Rise key={`stage-${ex.id}`} i={0}>
@@ -374,7 +416,12 @@ export default function ExerciseScreen() {
           ) : null}
         </Row>
         <Txt size={12} muted>
-          {keepRanges(n(t(ex.rest === 0 ? 'ex.planNoRest' : 'ex.plan', { sets: ex.sets, reps: ex.reps, rest: restLabel(restSeconds) })))}
+          {keepRanges(n(t(ex.rest === 0 ? 'ex.planNoRest' : 'ex.plan', {
+            // Arabic: the nouns agree with the numbers; timed moves count seconds
+            sets: lang === 'ar' ? arCount(ex.sets, AR_SETS) : ex.sets,
+            reps: lang === 'ar' ? arCount(ex.reps, timed ? AR_SECS : AR_REPS) : t(timed ? 'ex.secN' : 'ex.repsN', { n: ex.reps }),
+            rest: restLabel(restSeconds),
+          })))}
         </Txt>
         {ex.note ? (
           <Txt size={12} w={600} color={c.limeText}>
@@ -396,7 +443,7 @@ export default function ExerciseScreen() {
       <Rise key={`sets-${ex.id}`} i={2}>
         <Card padV={8} padH={12}>
           <Row gap={0} style={{ paddingBottom: sc(6) }}>
-            {(['ex.set', 'ex.last', 'ex.kg', 'ex.reps'] as StringKey[]).map((k, i) => (
+            {(['ex.set', 'ex.last', 'ex.kg', timed ? 'ex.sec' : 'ex.reps'] as StringKey[]).map((k, i) => (
               <Txt key={k} w={700} size={11} muted align={i > 1 ? 'center' : 'start'} style={i === 0 ? { width: sc(lang === 'ar' ? 58 : 34) } : i === 1 ? { flex: 1 } : { width: sc(i === 2 ? 58 : 48) }}>
                 {t(k)}
               </Txt>

@@ -52,6 +52,10 @@ export async function deviceId(): Promise<string> {
 
 /** Right after a sign-in: make this phone the account's only phone and end the other logins. */
 export async function claimThisDevice() {
+  // the coach uses the phone and the MacBook at the same time: never end the coach's other logins
+  const uid = (await supabase.auth.getSession()).data.session?.user.id;
+  const { data: me } = uid ? await supabase.from('profiles').select('role').eq('id', uid).maybeSingle() : { data: null };
+  if (me?.role === 'coach') return;
   const id = await deviceId();
   await supabase.rpc('claim_device', { p_device: id, p_platform: Platform.OS }).then(
     () => {},

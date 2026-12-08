@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { previewOf } from '../../../components/Voice';
+import { chatPreview } from '../../../components/Chat';
 import React, { useCallback, useMemo } from 'react';
 import { View } from 'react-native';
 
@@ -14,7 +14,7 @@ import { sc } from '../../../theme/scale';
 
 // Coach · Chats: one conversation per client, the newest on top, unread ones marked.
 export default function CoachChats() {
-  const { c } = useApp();
+  const { c, lang } = useApp();
   const d = useDir();
   const k = useK();
   const when = useWhen();
@@ -63,7 +63,7 @@ export default function CoachChats() {
                     </View>
                     <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(8) }}>
                       <Txt size={12} w={r.unread ? 600 : 400} color={r.unread ? c.fg : c.muted} style={{ flex: 1 }} numberOfLines={1}>
-                        {r.last_message ? `${r.last_from_client ? '' : k('you')}${previewOf(r.last_message, k('voiceNote'))}` : k('noMessages')}
+                        {r.last_message ? `${r.last_from_client ? '' : k('you')}${chatPreview(r.last_message, k('voiceNote'), lang)}` : k('noMessages')}
                       </Txt>
                       <Badge n={r.unread} />
                     </View>

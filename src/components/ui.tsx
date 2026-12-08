@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef } from 'react';
-import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, StyleProp, View, ViewProps, ViewStyle } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, StyleProp, StyleSheet, View, ViewProps, ViewStyle } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { useApp, useDir } from '../state/app';
@@ -93,9 +93,29 @@ type CardProps = {
 };
 
 /** Rounded card with the soft gradient from the design. */
+const OUTER_KEYS = ['flex', 'flexGrow', 'flexShrink', 'flexBasis', 'width', 'minWidth', 'maxWidth', 'alignSelf', 'margin', 'marginTop', 'marginBottom', 'marginHorizontal', 'marginVertical', 'marginStart', 'marginEnd', 'marginLeft', 'marginRight'] as const;
+
 export function Card({ children, style, pad = 14, padV, padH, highlight, dashed, border, bg, onPress }: CardProps) {
   const { c } = useApp();
   const colors: [string, string] = highlight ? [c.hlTop, c.hlBottom] : [c.cardTop, c.cardBottom];
+  // a pressable card: its size and place in the parent's row (flex, width, margins) go on the
+  // pressable wrapper, which is what sits in that row; the card itself then fills the wrapper
+  let outer: ViewStyle | null = null;
+  let own: StyleProp<ViewStyle> = style;
+  if (onPress) {
+    const f = { ...(StyleSheet.flatten(style) ?? {}) } as Record<string, unknown>;
+    const o: Record<string, unknown> = {};
+    for (const k of OUTER_KEYS) {
+      if (f[k] !== undefined) {
+        o[k] = f[k];
+        delete f[k];
+      }
+    }
+    if (Object.keys(o).length) {
+      outer = o as ViewStyle;
+      own = [f as ViewStyle, { flexGrow: 1 }];
+    }
+  }
   const inner = (
     <View
       style={[
@@ -110,7 +130,7 @@ export function Card({ children, style, pad = 14, padV, padH, highlight, dashed,
         c.shadow && !bg
           ? { shadowColor: '#0E1012', shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 2 }
           : null,
-        style,
+        own,
       ]}
     >
       {!bg && !dashed ? (
@@ -124,7 +144,7 @@ export function Card({ children, style, pad = 14, padV, padH, highlight, dashed,
       <View style={{ paddingVertical: sc(padV ?? pad), paddingHorizontal: sc(padH ?? pad) }}>{children}</View>
     </View>
   );
-  if (onPress) return <Press onPress={onPress}>{inner}</Press>;
+  if (onPress) return <Press onPress={onPress} style={outer ?? undefined}>{inner}</Press>;
   return inner;
 }
 
@@ -208,9 +228,12 @@ export function Pill({
   style,
   onPress,
   big,
+  warn,
 }: {
   children: React.ReactNode;
   lime?: boolean;
+  /** orange: news that goes the wrong way */
+  warn?: boolean;
   solid?: boolean;
   icon?: IconName;
   style?: StyleProp<ViewStyle>;
@@ -219,7 +242,7 @@ export function Pill({
 }) {
   const { c } = useApp();
   const d = useDir();
-  const color = solid ? c.onLime : lime ? c.limeText : c.muted;
+  const color = solid ? c.onLime : warn ? c.orange : lime ? c.limeText : c.muted;
   const content = (
     <View
       style={[
@@ -230,7 +253,7 @@ export function Pill({
           borderRadius: 999,
           paddingVertical: sc(big ? 6 : 3),
           paddingHorizontal: sc(big ? 11 : 9),
-          backgroundColor: solid ? c.lime : lime ? c.limeSoft : c.panel2,
+          backgroundColor: solid ? c.lime : warn ? 'rgba(255,122,61,0.16)' : lime ? c.limeSoft : c.panel2,
           alignSelf: 'flex-start',
         },
         style,
@@ -372,13 +395,24 @@ export function Seg<T extends string>({ options, value, onChange }: { options: {
   );
 }
 
+/** What a screen reader says for an icon button that has no label of its own, in the app's language. */
+const ICON_LABEL: Partial<Record<IconName, [string, string]>> = {
+  back: ['Back', 'رجوع'],
+  close: ['Close', 'إغلاق'],
+  bell: ['Notifications', 'الإشعارات'],
+  me: ['Profile', 'الملف الشخصي'],
+  plus: ['Add', 'إضافة'],
+  share: ['Share', 'مشاركة'],
+  train: ['Training', 'التمرين'],
+};
+
 /** Round glass icon button (back, bell, swap). */
 export function IconBtn({ name, onPress, mirror, label }: { name: IconName; onPress?: () => void; mirror?: boolean; label?: string }) {
-  const { c } = useApp();
+  const { c, lang } = useApp();
   const d = useDir();
   const size = sc(38);
   return (
-    <Press onPress={onPress} accessibilityLabel={label ?? name}>
+    <Press onPress={onPress} accessibilityLabel={label ?? ICON_LABEL[name]?.[lang === 'ar' ? 1 : 0] ?? name}>
       <View
         style={{
           width: size,
@@ -402,7 +436,7 @@ const faces = { m: require('../../assets/brand/face-m.png'), f: require('../../a
 
 /** Circle avatar: the head of the app's character, a man or a woman to match the person. */
 export function Avatar({ size = 34, onPress }: { name?: string; size?: number; onPress?: () => void }) {
-  const { c, sex } = useApp();
+  const { c, sex, lang } = useApp();
   const s = sc(size);
   const inner = (
     <View
@@ -423,7 +457,7 @@ export function Avatar({ size = 34, onPress }: { name?: string; size?: number; o
     </View>
   );
   return onPress ? (
-    <Press onPress={onPress} accessibilityLabel="profile">
+    <Press onPress={onPress} accessibilityLabel={lang === 'ar' ? 'الملف الشخصي' : 'Profile'}>
       {inner}
     </Press>
   ) : (
