@@ -71,6 +71,8 @@ type Persisted = {
   snaps: { id: string; uri: string; at: string }[];
   /** daily "A word from Hima": planned message per date and every message already used (never repeated) */
   motiv: { plan: Record<string, string>; used: string[] };
+  /** where the person is in the plan: slot i is today's workout (set on date d, for the plan that started on start) */
+  planPos?: { i: number; d: string; start: string };
 };
 
 export type CardioMachine = 'treadmill' | 'stair' | 'elliptical' | 'bike';

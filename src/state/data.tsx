@@ -93,6 +93,10 @@ type Ctx = {
   dayNumber: number;
   /** training days logged (last 120 days) */
   workoutsDone: number;
+  /** index in planDays of today's workout */
+  todaySlot: number;
+  /** pick another workout of the plan for today; the order carries on from it */
+  setTodayWorkout: (slot: number) => void;
   findDay: (exerciseId: string, dayId?: string) => PlanDay | undefined;
   /** null = account made and logged in; 'code' = a 6-digit code was emailed, call verifyEmail next; anything else is an error */
   signUp: (email: string, password: string) => Promise<string | null>;
@@ -313,6 +317,38 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       setData(blank());
     }
   }, [uid, refresh]);
+
+  // The plan goes in order, not by weekday: today's workout is the next one not done yet.
+  // Each new day moves on past a workout that was trained and past a rest day;
+  // a missed training day waits for you. "Change today's workout" sets it by hand.
+  const pos = app.planPos;
+  const workoutDoneToday = app.workoutDone;
+  useEffect(() => {
+    const n = data.days.length;
+    if (!n) return;
+    const today = ymd(new Date());
+    if (!pos || pos.start !== data.startDate || pos.i >= n) {
+      // first time (or a new plan): start where the old calendar had it, so nothing jumps
+      const i = pos && pos.start === data.startDate ? 0 : (((daysSince(data.startDate) % n) + n) % n);
+      appSet({ planPos: { i, d: today, start: data.startDate } });
+      return;
+    }
+    if (pos.d === today) return;
+    const trained = new Set(data.trained);
+    let i = pos.i;
+    let d = localDate(pos.d);
+    for (let k = 0; k < 60 && ymd(d) < today; k++) {
+      const slot = data.days[i];
+      if (slot?.rest || trained.has(ymd(d)) || (k === 0 && workoutDoneToday)) i = (i + 1) % n;
+      d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+    }
+    appSet({ planPos: { i, d: today, start: data.startDate } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.days, data.startDate, data.trained, pos?.i, pos?.d, pos?.start, new Date().toDateString()]);
+  const setTodayWorkout = useCallback(
+    (slot: number) => appSet({ planPos: { i: slot, d: ymd(new Date()), start: data.startDate } }),
+    [appSet, data.startDate],
+  );
 
   // back online / back in the app: send any sets still waiting
   useEffect(() => {
@@ -580,7 +616,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<Ctx>(() => {
     // turn the 7-day cycle so that slot 0 is today
     const n = data.days.length || 1;
-    const shift = (((daysSince(data.startDate) % n) + n) % n) as number;
+    const shift = pos && pos.start === data.startDate && pos.i < n ? pos.i : ((((daysSince(data.startDate) % n) + n) % n) as number);
     const withLast = (e: Exercise): Exercise => ({ ...e, last: data.history[e.id] ?? [] });
     const days = data.days.map((d) => ({ ...d, exercises: d.exercises.map(withLast), abs: d.abs.map(withLast) }));
     const week = [...days.slice(shift), ...days.slice(0, shift)];
@@ -625,6 +661,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       dayNumber: passed + 1,
       workoutsDone: data.trained.length,
       findDay,
+      todaySlot: shift,
+      setTodayWorkout,
       signUp,
       verifyEmail,
       resetSend,
@@ -642,7 +680,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       planMeals: data.meals,
       refresh,
     };
-  }, [data, authReady, session, app.weight, app.lastCheckin, signUp, verifyEmail, resetSend, resetConfirm, signIn, signOut, deleteAccount, saveProfile, addCheckin, logSets, photoUrl, saveWorkout, saveMeals, refresh]);
+  }, [data, pos, setTodayWorkout, authReady, session, app.weight, app.lastCheckin, signUp, verifyEmail, resetSend, resetConfirm, signIn, signOut, deleteAccount, saveProfile, addCheckin, logSets, photoUrl, saveWorkout, saveMeals, refresh]);
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }

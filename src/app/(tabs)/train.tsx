@@ -10,7 +10,7 @@ import { BODY_BG, Mannequin } from '../../components/Mannequin';
 import { PlanWaiting } from '../../components/PlanWaiting';
 import { Screen } from '../../components/Screen';
 import { Label, Txt } from '../../components/Txt';
-import { Card, Divider, Pill, Press, Rise, Row } from '../../components/ui';
+import { Btn, Card, Divider, Pill, Press, Rise, Row } from '../../components/ui';
 import { nextDays, weekIndex } from '../../data/date';
 import { prefetch3d } from '../../data/model3d';
 import { dayList, type Exercise } from '../../data/plan';
@@ -25,8 +25,9 @@ const days = nextDays(7); // the plan is a 7-day cycle that starts today
 export default function Train() {
   const { c, t, n, lang, coached, sex } = useApp();
   const d = useDir();
-  const { week, program, workoutWaiting } = useData();
+  const { week, program, workoutWaiting, planDays, todaySlot, setTodayWorkout } = useData();
   const [sel, setSel] = useState(0);
+  const [picking, setPicking] = useState(false);
   const orangeDim = c.mode === 'dark' ? '#C9672F' : '#F29A6C';
   const day = week[sel % week.length];
   // the day you look at gets its 3D exercises ready, so they open instantly
@@ -122,6 +123,43 @@ export default function Train() {
         </Card>
       </Rise>
 
+      {/* the plan goes in order: today can be swapped for any workout, and the order carries on from it */}
+      {sel === 0 ? (
+        <Rise i={3} style={{ gap: sc(8) }}>
+          <Pill big icon="swap" onPress={() => setPicking((x) => !x)}>
+            {t('train.change')}
+          </Pill>
+          {picking ? (
+            <Card padV={4} padH={12}>
+              {planDays.map((pd, i) =>
+                pd.rest ? null : (
+                  <View key={pd.id}>
+                    <Press
+                      onPress={() => {
+                        setTodayWorkout(i);
+                        setPicking(false);
+                        setSel(0);
+                      }}
+                    >
+                      <Row between style={{ paddingVertical: sc(11) }}>
+                        <Txt w={700} size={13.5} color={i === todaySlot ? c.limeText : undefined}>
+                          {pd[lang]}
+                        </Txt>
+                        {i === todaySlot ? <Icon name="check" size={sc(16)} color={c.limeText} /> : null}
+                      </Row>
+                    </Press>
+                    <Divider />
+                  </View>
+                ),
+              )}
+              <Txt size={11} muted style={{ paddingVertical: sc(8) }}>
+                {t('train.changeD')}
+              </Txt>
+            </Card>
+          ) : null}
+        </Rise>
+      ) : null}
+
       {isRest ? (
         <Rise key={day.id} i={3}>
           <Card highlight>
@@ -149,6 +187,15 @@ export default function Train() {
           <Txt size={11} muted>
             {keepRanges(t(coached ? 'train.rules' : 'train.rulesSelf'))}
           </Txt>
+          {/* Start runs the whole workout: exercise 1, then Next goes straight to the next one */}
+          {day.exercises[0] ? (
+            <Btn
+              glow
+              title={`${t('train.start')} ${lang === 'ar' ? '←' : '→'}`}
+              style={{ marginTop: sc(6) }}
+              onPress={() => router.push(`/exercise/${day.exercises[0].id}?day=${day.id}` as never)}
+            />
+          ) : null}
           <Label style={{ marginTop: sc(8) }}>{t('train.strength')}</Label>
           <ExList list={day.exercises} dayId={day.id} />
           {day.abs.length ? (

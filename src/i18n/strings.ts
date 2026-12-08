@@ -137,6 +137,9 @@ const en = {
   // 03 home
   'home.hi': 'Hi {name}',
   'home.hiThere': 'Hi there',
+  'train.change': "Change today's workout",
+  'train.changeD': 'Your plan goes in order. Pick a workout and the next days follow from it. Rest whenever you need: the plan waits for you.',
+  'train.start': 'Start workout',
   'home.day1': 'Day 1',
   'home.day1D': 'Start {w} kg · goal {g} kg',
   'home.atGoal': 'You reached your goal weight',
@@ -575,6 +578,9 @@ const ar: Record<StringKey, string> = {
 
   'home.hi': 'أهلاً {name}',
   'home.hiThere': 'أهلاً بك',
+  'train.change': 'غيّر تمرين اليوم',
+  'train.changeD': 'خطتك تسير بالترتيب. اختر تمرينًا وتتبعه الأيام التالية. خذ راحتك متى احتجت: الخطة تنتظرك.',
+  'train.start': 'ابدأ التمرين',
   'home.day1': 'اليوم الأول',
   'home.day1D': 'البداية {w} كجم · الهدف {g} كجم',
   'home.atGoal': 'وصلت إلى وزنك المستهدف',
