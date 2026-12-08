@@ -9,6 +9,7 @@ import { useApp, useDir } from '../state/app';
 import { sc } from '../theme/scale';
 import { Txt } from './Txt';
 import { Btn, IconBtn, Row, success } from './ui';
+import { latinDigits } from '../lib/digits';
 
 // Full-screen barcode scanner. It reads the barcode once and hands the digits back.
 // The number can also be typed, for a damaged barcode or when the camera is not allowed.
@@ -91,7 +92,7 @@ export function Scanner({ onCode, onClose, busy }: { onCode: (code: string) => v
           <View style={{ flexDirection: d.row, gap: sc(8), alignItems: 'center' }}>
             <TextInput
               value={typed}
-              onChangeText={(v) => setTyped(v.replace(/\D/g, '').slice(0, 14))}
+              onChangeText={(v) => setTyped(latinDigits(v).replace(/\D/g, '').slice(0, 14))}
               placeholder="6221234567890"
               placeholderTextColor="rgba(255,255,255,0.35)"
               keyboardType="number-pad"

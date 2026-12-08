@@ -9,6 +9,7 @@ import { goBack } from '../data/nav';
 import { StringKey } from '../i18n/strings';
 import { useApp, useDir } from '../state/app';
 import { sc } from '../theme/scale';
+import { latinDigits } from '../lib/digits';
 
 const QUICK: { ml: number; label: StringKey }[] = [
   { ml: 250, label: 'water.cup' },
@@ -93,7 +94,7 @@ export default function Water() {
           <Row gap={8}>
             <TextInput
               value={custom}
-              onChangeText={(v) => setCustom(v.replace(/[^0-9]/g, '').slice(0, 4))}
+              onChangeText={(v) => setCustom(latinDigits(v).replace(/[^0-9]/g, '').slice(0, 4))}
               placeholder={`${t('water.custom')} (${t('water.ml')})`}
               placeholderTextColor={c.muted}
               keyboardType="number-pad"

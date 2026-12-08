@@ -131,7 +131,7 @@ export default function Food() {
           },
         ],
       });
-      showToast(tr("Meal photo saved for today", "اتحفظت صورة الوجبة"));
+      showToast(tr("Meal photo saved for today", "حُفظت صورة الوجبة لليوم"));
     } catch {
       const res = await ImagePicker.launchImageLibraryAsync(opts).catch(
         () => null,
@@ -314,9 +314,11 @@ export default function Food() {
               {snaps.map((s) => (
                 <Press
                   key={s.id}
-                  onPress={() =>
-                    set({ snaps: snaps.filter((x) => x.id !== s.id) })
-                  }
+                  onPress={() => showToast(t("food.snapHold"))}
+                  onLongPress={() => {
+                    set({ snaps: snaps.filter((x) => x.id !== s.id) });
+                    showToast(t("food.snapRemoved"));
+                  }}
                   haptic={false}
                 >
                   <View>

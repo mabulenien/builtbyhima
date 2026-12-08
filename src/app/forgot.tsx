@@ -10,6 +10,7 @@ import { StringKey } from '../i18n/strings';
 import { useApp, useDir } from '../state/app';
 import { useData } from '../state/data';
 import { sc } from '../theme/scale';
+import { latinDigits } from '../lib/digits';
 
 // Forgot password: 1) type the email, we send a 6-digit code  2) type the code and a new password.
 export default function Forgot() {
@@ -109,7 +110,7 @@ export default function Forgot() {
             <TextInput
               value={code}
               onChangeText={(v) => {
-                setCode(v.replace(/\D/g, '').slice(0, 6));
+                setCode(latinDigits(v).replace(/\D/g, '').slice(0, 6));
                 clear();
               }}
               placeholder="000000"

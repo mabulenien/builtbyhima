@@ -5,6 +5,7 @@ import { useApp } from '../state/app';
 import { sc } from '../theme/scale';
 import { Press } from './ui';
 import { Txt } from './Txt';
+import { latinDigits } from '../lib/digits';
 
 type Props = {
   value: number;
@@ -63,7 +64,7 @@ export function NumField({ value, onChange, min, max, step, size = 24, label, no
       <TextInput
         value={text}
         onChangeText={(v) => {
-          const cleaned = v.replace(',', '.').replace(/[^0-9.]/g, '');
+          const cleaned = latinDigits(v).replace(/[^0-9.]/g, '');
           setText(cleaned);
           const parsed = parseFloat(cleaned);
           if (Number.isFinite(parsed) && parsed >= min && parsed <= max) onChange(Math.round(parsed * 10) / 10);

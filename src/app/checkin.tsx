@@ -108,12 +108,16 @@ export default function CheckIn() {
         key={key}
         style={{ flex: 1 }}
         accessibilityLabel={t(label)}
-        onPress={() => {
-          if (on) {
-            setPhotos((p) => ({ ...p, [key]: undefined }));
-            showToast(t('ci.photoRemove'));
-          } else takePhoto(key);
-        }}
+        // tap takes (or retakes) the photo; holding a photo removes it
+        onPress={() => takePhoto(key)}
+        onLongPress={
+          on
+            ? () => {
+                setPhotos((p) => ({ ...p, [key]: undefined }));
+                showToast(t('ci.photoRemove'));
+              }
+            : undefined
+        }
       >
         <View
           style={{

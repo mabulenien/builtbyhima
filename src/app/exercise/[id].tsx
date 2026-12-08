@@ -17,6 +17,7 @@ import { keepRanges, StringKey } from '../../i18n/strings';
 import { useApp, useDir } from '../../state/app';
 import { dayList, useData } from '../../state/data';
 import { sc } from '../../theme/scale';
+import { latinDigits } from '../../lib/digits';
 
 const DEFAULT_REST = 90;
 
@@ -351,7 +352,7 @@ export default function ExerciseScreen() {
                   ) : (
                   <TextInput
                     value={r.kg}
-                    onChangeText={(v) => edit(i, { kg: v.replace(',', '.') })}
+                    onChangeText={(v) => edit(i, { kg: latinDigits(v) })}
                     keyboardType="decimal-pad"
                     selectTextOnFocus
                     editable={!r.done}
@@ -362,7 +363,7 @@ export default function ExerciseScreen() {
                 <View style={{ width: sc(48), paddingHorizontal: sc(4) }}>
                   <TextInput
                     value={r.reps}
-                    onChangeText={(v) => edit(i, { reps: v.replace(/[^0-9]/g, '') })}
+                    onChangeText={(v) => edit(i, { reps: latinDigits(v).replace(/[^0-9]/g, '') })}
                     keyboardType="number-pad"
                     selectTextOnFocus
                     editable={!r.done}

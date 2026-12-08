@@ -16,6 +16,7 @@ import { useL } from '../i18n/local';
 import { useApp, useDir } from '../state/app';
 import { useData } from '../state/data';
 import { sc } from '../theme/scale';
+import { latinDigits } from '../lib/digits';
 
 const W = {
   title: ['InBody', 'InBody'],
@@ -552,7 +553,7 @@ function Review({ draft, setDraft, typed, found, onSave, onCancel }: { draft: Sc
     <TextInput
       value={value == null ? '' : String(value)}
       onChangeText={(t) => {
-        const v = t.replace(',', '.').replace(/[^0-9.]/g, '');
+        const v = latinDigits(t).replace(/[^0-9.]/g, '');
         onChange(v === '' ? null : Number.isFinite(parseFloat(v)) ? parseFloat(v) : null);
       }}
       keyboardType="decimal-pad"

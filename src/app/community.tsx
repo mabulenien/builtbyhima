@@ -93,6 +93,7 @@ const W = {
   leave: ["Leave the community", "غادر المجتمع"],
   save: ["Save", "حفظ"],
   shareBA: ["Post my before / after", "انشر صوري قبل وبعد"],
+  willShow: ["Everyone will see: your first and latest front photos, day {d}, {k} kg.", "سيرى الجميع: صورتك الأمامية الأولى والأحدث، اليوم {d}، و{k} كجم."],
   shareBAD: [
     "Your first and latest check-in photos, side by side",
     "صور أول وآخر متابعة جنباً إلى جنب",
@@ -504,17 +505,22 @@ function Wall({ cm }: { cm: CM }) {
   const [composing, setComposing] = useState(false);
   const [caption, setCaption] = useState("");
   const [busy, setBusy] = useState(false);
+  const withPhoto = checkins.filter((x) => x.photo_front);
+  const a = withPhoto[0]?.photo_front;
+  const b = withPhoto.length > 1 ? withPhoto[withPhoto.length - 1].photo_front : null;
+  const kgNow = Math.round((weights[weights.length - 1] - weights[0]) * 10) / 10;
 
   async function post() {
     if (cm.demo) return showToast(L("signIn"));
+    // a before/after needs two check-ins with photos: without them nothing is posted
+    if (!a || !b) return showToast(L("needPhotos"));
     setBusy(true);
-    const withPhoto = checkins.filter((x) => x.photo_front);
-    const a = withPhoto[0]?.photo_front;
-    const b =
-      withPhoto.length > 1 ? withPhoto[withPhoto.length - 1].photo_front : null;
-    const [ua, ub] =
-      a && b ? await Promise.all([photoUrl(a), photoUrl(b)]) : [null, null];
-    const kg = Math.round((weights[weights.length - 1] - weights[0]) * 10) / 10;
+    const [ua, ub] = await Promise.all([photoUrl(a), photoUrl(b)]);
+    if (!ua || !ub) {
+      setBusy(false);
+      return showToast(L("failed"));
+    }
+    const kg = kgNow;
     const err = await cm.postBeforeAfter(caption.trim(), ua, ub, {
       days: dayNumber,
       kg,
@@ -525,7 +531,7 @@ function Wall({ cm }: { cm: CM }) {
     success();
     setComposing(false);
     setCaption("");
-    showToast(ua && ub ? L("posted") : L("needPhotos"));
+    showToast(L("posted"));
   }
 
   return (
@@ -535,6 +541,10 @@ function Wall({ cm }: { cm: CM }) {
           <Card>
             <Txt w={800} size={14}>
               {L("shareBA")}
+            </Txt>
+            {/* say exactly what everyone will see before it goes up */}
+            <Txt size={11.5} muted style={{ marginTop: sc(4) }}>
+              {L("willShow").replace("{d}", String(dayNumber)).replace("{k}", (kgNow > 0 ? "+" : "") + kgNow.toFixed(1))}
             </Txt>
             <TextInput
               value={caption}

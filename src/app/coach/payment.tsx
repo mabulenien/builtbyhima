@@ -14,6 +14,7 @@ import { METHOD_KEY, useK } from '../../i18n/coach';
 import { useApp, useDir } from '../../state/app';
 import { useCoach } from '../../state/coach';
 import { sc } from '../../theme/scale';
+import { latinDigits } from '../../lib/digits';
 
 const WEEKS = [4, 8, 12, 24];
 
@@ -61,7 +62,7 @@ export default function CoachPayment() {
 
   const paidOn = day === 'today' ? ymd(new Date()) : day === 'yesterday' ? ymd(new Date(Date.now() - DAY_MS)) : other;
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(paidOn) && !isNaN(new Date(paidOn).getTime());
-  const value = Number(amount.replace(/[^\d.]/g, ''));
+  const value = Number(latinDigits(amount).replace(/[^\d.]/g, ''));
   const ok = !!row && value > 0 && validDate;
 
   const save = async () => {

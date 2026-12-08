@@ -11,6 +11,7 @@ import { StringKey } from '../i18n/strings';
 import { useApp, useDir } from '../state/app';
 import { useData } from '../state/data';
 import { sc } from '../theme/scale';
+import { latinDigits } from '../lib/digits';
 
 // Account: create one at the end of onboarding, or log in on a new phone.
 export default function Auth() {
@@ -212,7 +213,7 @@ export default function Auth() {
             <TextInput
               value={code}
               onChangeText={(v) => {
-                const digits = v.replace(/\D/g, '').slice(0, 6);
+                const digits = latinDigits(v).replace(/\D/g, '').slice(0, 6);
                 setCode(digits);
                 if (err) setErr(null);
                 // the last digit sends it, no extra tap needed

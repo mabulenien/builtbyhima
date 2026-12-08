@@ -222,6 +222,12 @@ export default function Profile() {
               {chev}
             </ItemRow>
           </Press>
+          <Divider />
+          <Press onPress={() => router.push('/legal' as never)}>
+            <ItemRow icon="file" title={t('me.legal')}>
+              {chev}
+            </ItemRow>
+          </Press>
         </Card>
       </Rise>
 

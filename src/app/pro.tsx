@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { getLocales } from 'expo-localization';
 import React, { useState } from 'react';
 import { View } from 'react-native';
@@ -143,7 +144,7 @@ export default function Pro() {
           <Txt size={9.5} muted align="center" style={{ lineHeight: sc(14) }}>
             {hima ? L('fineHima') : `${L('fineSelf')} ${L('trialNote')}`}
           </Txt>
-          <Press onPress={() => showToast(L('soon'))}>
+          <Press onPress={() => router.push('/legal' as never)}>
             <Txt size={10.5} w={600} muted align="center" style={{ textDecorationLine: 'underline' }}>
               {L('terms')}
             </Txt>
