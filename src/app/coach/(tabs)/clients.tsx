@@ -8,7 +8,7 @@ import { ActionBtn, DashHeader, DashPage, Panel, Tag, useWide } from '../../../c
 import { Icon } from '../../../components/Icon';
 import { Txt } from '../../../components/Txt';
 import { Bar, Card, Pill, Press, Row } from '../../../components/ui';
-import { adherence, ClientRow, daysSince, flags, pkg, status } from '../../../data/coach';
+import { adherence, archived, ClientRow, daysSince, flags, needsYou, pkg, status } from '../../../data/coach';
 import { byClient, lastPaid, money, paidForCurrent, Payment } from '../../../data/money';
 import { useK } from '../../../i18n/coach';
 import { useApp, useDir } from '../../../state/app';
@@ -28,6 +28,7 @@ export default function CoachClients() {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [sort, setSort] = useState<{ by: Sort; up: boolean }>({ by: 'status', up: true });
+  const [showPast, setShowPast] = useState(false);
   useFocusEffect(
     useCallback(() => {
       refresh();
@@ -36,11 +37,15 @@ export default function CoachClients() {
   const pays = useMemo(() => byClient(payments), [payments]);
 
   const groups = useMemo(() => {
-    const st = rows.map((r) => ({ r, s: status(flags(r)), p: pkg(r) }));
+    // past clients (package ended more than 30 days ago) sit in their own folded group
+    const everyone = rows.map((r) => ({ r, s: status(flags(r)), p: pkg(r), need: needsYou(r), past: archived(r) }));
+    const st = everyone.filter((x) => !x.past);
     return {
+      past: everyone.filter((x) => x.past),
       all: st,
-      attention: st.filter((x) => x.s !== 'ok'),
-      ok: st.filter((x) => x.s === 'ok'),
+      // the same test as Today's "Needs you", so both counts agree
+      attention: st.filter((x) => x.need),
+      ok: st.filter((x) => !x.need),
       ending: st.filter((x) => x.p.state === 'ending' || x.p.state === 'ended'),
       // package running or ended, but no payment recorded since it started
       unpaid: st.filter((x) => x.p.state !== 'none' && !paidForCurrent(x.r, pays[x.r.id])),
@@ -60,7 +65,7 @@ export default function CoachClients() {
       checkin: (x) => (x.r.last_checkin ? daysSince(x.r.last_checkin) : 9999),
       paid: (x) => lastPaid(pays[x.r.id])?.paid_on ?? '',
     };
-    return groups[filter]
+    return [...groups[filter], ...(showPast ? groups.past : [])]
       .filter((x) => !needle || x.r.full_name.toLowerCase().includes(needle) || (x.r.email ?? '').toLowerCase().includes(needle))
       .sort((a, b) => {
         const ka = key[sort.by](a);
@@ -69,7 +74,31 @@ export default function CoachClients() {
         return sort.up ? cmp : -cmp;
       })
       .map((x) => x.r);
-  }, [groups, filter, q, sort, pays]);
+  }, [groups, filter, q, sort, pays, showPast]);
+  const pastIds = useMemo(() => new Set(groups.past.map((x) => x.r.id)), [groups]);
+  const shownNow = shown.filter((r) => !pastIds.has(r.id));
+  const shownPast = shown.filter((r) => pastIds.has(r.id));
+
+  const sortChip = (by: Sort, label: string) => (
+    <Chip key={by} label={sort.by === by ? `${label} ${sort.up ? '▲' : '▼'}` : label} on={sort.by === by} onPress={() => setSort((s) => ({ by, up: s.by === by ? !s.up : true }))} />
+  );
+  const pastToggle = groups.past.length ? (
+    <Press onPress={() => setShowPast((v) => !v)} accessibilityLabel={k('pastClients', { n: n(groups.past.length) })}>
+      <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(8), paddingVertical: sc(10) }}>
+        <View style={{ flex: 1 }}>
+          <Txt w={700} size={12.5}>
+            {k('pastClients', { n: n(groups.past.length) })}
+          </Txt>
+          <Txt size={11} muted>
+            {k('pastClientsD')}
+          </Txt>
+        </View>
+        <View style={{ transform: [{ rotate: showPast ? '-90deg' : '90deg' }] }}>
+          <Icon name="chev" size={sc(14)} color={c.muted} />
+        </View>
+      </View>
+    </Press>
+  ) : null;
 
   const chip = (id: Filter, label: string) => <Chip key={id} label={`${label} · ${n(groups[id].length)}`} on={filter === id} onPress={() => setFilter(id)} />;
   const chips = [chip('all', k('fAll')), chip('attention', k('fAttention')), chip('ok', k('fOnTrack')), chip('ending', k('fEndingSoon')), chip('unpaid', k('fUnpaid'))];
@@ -108,16 +137,42 @@ export default function CoachClients() {
         <>
           {wide ? null : search}
           {wide ? <View style={{ flexDirection: d.row, gap: sc(7), flexWrap: 'wrap' }}>{chips}</View> : <HScroll>{chips}</HScroll>}
+          {wide ? null : (
+            <HScroll>
+              <Txt size={11.5} muted style={{ alignSelf: 'center' }}>
+                {k('sortBy')}
+              </Txt>
+              {sortChip('status', k('colStatus'))}
+              {sortChip('name', k('colClient'))}
+              {sortChip('pkg', k('colPackage'))}
+              {sortChip('checkin', k('colCheckin'))}
+              {sortChip('change', k('colWeight'))}
+              {sortChip('training', k('colTraining'))}
+              {sortChip('paid', k('colPaid'))}
+            </HScroll>
+          )}
           {wide ? (
-            <ClientTable rows={shown} pays={pays} sort={sort} onSort={(by) => setSort((s) => ({ by, up: s.by === by ? !s.up : true }))} />
+            shownNow.length ? <ClientTable rows={shownNow} pays={pays} sort={sort} onSort={(by) => setSort((s) => ({ by, up: s.by === by ? !s.up : true }))} /> : null
           ) : (
             <View style={{ gap: sc(8) }}>
-              {shown.map((r) => (
+              {shownNow.map((r) => (
                 <ClientCard key={r.id} row={r} onPress={() => router.push(`/coach/client/${r.id}` as never)} />
               ))}
             </View>
           )}
-          {shown.length === 0 ? (
+          {pastToggle}
+          {showPast && shownPast.length ? (
+            wide ? (
+              <ClientTable rows={shownPast} pays={pays} sort={sort} onSort={(by) => setSort((s) => ({ by, up: s.by === by ? !s.up : true }))} />
+            ) : (
+              <View style={{ gap: sc(8) }}>
+                {shownPast.map((r) => (
+                  <ClientCard key={r.id} row={r} onPress={() => router.push(`/coach/client/${r.id}` as never)} />
+                ))}
+              </View>
+            )
+          ) : null}
+          {shown.length === 0 && !groups.past.length ? (
             <Txt size={12.5} muted align="center" style={{ paddingVertical: sc(24) }}>
               {k('noMatch')}
             </Txt>

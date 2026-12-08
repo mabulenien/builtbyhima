@@ -1,6 +1,37 @@
 import Foundation
 import HealthKit
 
+/// One Health permission request for everything BBH reads on the watch (workout, heart rate, calories,
+/// steps, resting heart rate, sleep), so the user is asked once, not once per screen.
+enum HealthAccess {
+  static let store = HKHealthStore()
+
+  static var readTypes: Set<HKObjectType> {
+    var s = Set<HKObjectType>()
+    let ids: [HKQuantityTypeIdentifier] = [.heartRate, .activeEnergyBurned, .stepCount, .restingHeartRate]
+    for id in ids {
+      if let t = HKQuantityType.quantityType(forIdentifier: id) { s.insert(t) }
+    }
+    if let sl = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) { s.insert(sl) }
+    return s
+  }
+
+  static var shareTypes: Set<HKSampleType> {
+    var s = Set<HKSampleType>()
+    s.insert(HKObjectType.workoutType())
+    return s
+  }
+
+  /// Calls back (on any queue) once the user answered, or at once when they already did.
+  static func request(_ done: @escaping (Bool) -> Void) {
+    guard HKHealthStore.isHealthDataAvailable() else {
+      done(false)
+      return
+    }
+    store.requestAuthorization(toShare: shareTypes, read: readTypes) { ok, _ in done(ok) }
+  }
+}
+
 /// A strength-training workout on the watch: live heart rate and calories, saved to Apple Health at the end.
 /// While it runs, the app keeps working with the wrist down, so the rest timer can tap you.
 final class WorkoutManager: NSObject, ObservableObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDelegate {
@@ -41,25 +72,38 @@ final class WorkoutManager: NSObject, ObservableObject, HKWorkoutSessionDelegate
     // The app was closed by the system during a workout: pick it up again.
     health.recoverActiveWorkoutSession { [weak self] s, _ in
       guard let self, let s else { return }
-      DispatchQueue.main.async { self.attach(s, start: nil) }
+      DispatchQueue.main.async {
+        // a walk on a rest day comes back as a walk (no idle end, no workout on the watch)
+        self.walking = s.workoutConfiguration.activityType == .walking
+        self.attach(s, start: nil)
+        // the workout the watch was running comes back too: its day, exercise and swaps
+        if !self.walking { Store.shared.restoreWorkout(force: true) }
+      }
     }
   }
 
   var avgHeart: Int { heartCount == 0 ? 0 : Int((heartSum / Double(heartCount)).rounded()) }
   var elapsed: Int { startedAt.map { Int(Date().timeIntervalSince($0)) } ?? 0 }
 
+  /// end() was called while Health access was still being asked: don't start after all.
+  private var cancelled = false
+
   func start(walk: Bool = false) {
     guard HKHealthStore.isHealthDataAvailable(), !running, !starting else { return }
     walking = walk
     starting = true
-    var read = Set<HKObjectType>()
-    if let h = heartType { read.insert(h) }
-    if let e = energyType { read.insert(e) }
-    let share: Set<HKSampleType> = [HKObjectType.workoutType()]
-    health.requestAuthorization(toShare: share, read: read) { [weak self] ok, _ in
+    cancelled = false
+    // the workout may be ended (on the phone, by the idle check) while Health access is still asked
+    Store.shared.endHealthWorkout = { [weak self] in _ = self?.end() }
+    HealthAccess.request { [weak self] ok in
       DispatchQueue.main.async {
         guard let self else { return }
         self.starting = false
+        if self.cancelled {
+          self.cancelled = false
+          self.walking = false
+          return
+        }
         if ok && self.health.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized {
           self.denied = false
           self.begin()
@@ -119,20 +163,19 @@ final class WorkoutManager: NSObject, ObservableObject, HKWorkoutSessionDelegate
 
   private var idleTimer: Timer?
 
-  /// A workout left open (no set, rest or cardio for 30 min, or a walk past 3 h) ends by itself and is saved,
-  /// so the app stops coming back to the screen.
+  /// A Health workout left open ends by itself and is saved, so the app stops coming back to the screen.
+  /// While the watch's workout runs, the Store's own idle check decides (it also ends this one).
+  /// Otherwise: a walk past 3 h, or anything else with no change for 30 min.
   private func armIdleCheck() {
     idleTimer?.invalidate()
     let t = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
       guard let self, self.running else { return }
       let store = Store.shared
+      if store.inWorkout { return }
       let idle = Date().timeIntervalSince(store.lastActivity)
-      let resting = store.restEnd != nil
       let tooLong = self.elapsed > 3 * 3600
-      if tooLong || (!self.cardio && !self.walking && !resting && idle > 30 * 60) {
+      if tooLong || (!self.cardio && !self.walking && idle > 30 * 60) {
         _ = self.end()
-        if store.inWorkout { store.endWorkout() }
-        store.path = []
       }
     }
     RunLoop.main.add(t, forMode: .common)
@@ -161,6 +204,8 @@ final class WorkoutManager: NSObject, ObservableObject, HKWorkoutSessionDelegate
   /// Ends the workout, saves it to Apple Health and returns what to show on the summary.
   func end() -> (seconds: Int, kcal: Int, avgHeart: Int) {
     let result = (seconds: elapsed, kcal: Int(kcal.rounded()), avgHeart: avgHeart)
+    // still asking for Health access: the workout must not start when the answer comes
+    if starting { cancelled = true }
     guard let s = session, let b = builder else { return result }
     s.end()
     b.endCollection(withEnd: Date()) { _, _ in
@@ -182,11 +227,32 @@ final class WorkoutManager: NSObject, ObservableObject, HKWorkoutSessionDelegate
 
   // MARK: HKWorkoutSessionDelegate
   func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState, from fromState: HKWorkoutSessionState, date: Date) {
-    if toState == .ended || toState == .stopped {
-      DispatchQueue.main.async {
-        if self.session === workoutSession && toState == .ended { self.running = false }
+    guard toState == .ended else { return }
+    DispatchQueue.main.async {
+      // ended from outside the app (the system, or the iPhone): save it and let go of it
+      // (our own end() has already cleared session, so this does nothing then)
+      guard self.session === workoutSession else { return }
+      self.finishExternal(at: date)
+    }
+  }
+
+  private func finishExternal(at date: Date) {
+    if let b = builder {
+      b.endCollection(withEnd: date) { _, _ in
+        b.finishWorkout { _, _ in }
       }
     }
+    running = false
+    cardio = false
+    paused = false
+    session = nil
+    builder = nil
+    Store.shared.mirrorSend = nil
+    Store.shared.endHealthWorkout = nil
+    Store.shared.heartRate = 0
+    idleTimer?.invalidate()
+    idleTimer = nil
+    walking = false
   }
 
   /// A change from the phone through the mirrored session (same JSON as WatchConnectivity).

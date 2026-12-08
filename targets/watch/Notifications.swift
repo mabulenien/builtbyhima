@@ -106,13 +106,17 @@ final class NoteActions: NSObject, UNUserNotificationCenterDelegate {
     if let u = data["url"] { body["url"] = "\(u)" }
     if let json = try? JSONSerialization.data(withJSONObject: body), let s = String(data: json, encoding: .utf8),
        WCSession.isSupported(), WCSession.default.activationState == .activated {
+      // only the queued transfer: it arrives once, also when the phone app is closed
+      // (a second copy by message would make the phone add the water twice)
       WCSession.default.transferUserInfo(["action": s])
-      if WCSession.default.isReachable { WCSession.default.sendMessage(["action": s], replyHandler: nil, errorHandler: nil) }
     }
-    // "Next set" from the rest reminder: open the workout on the watch
-    if response.actionIdentifier == "next" || req.content.categoryIdentifier == "workout" {
+    // "Next set" from the rest reminder: back to the workout on the watch (never on a rest day,
+    // and not for a plain tap or another button: those only open the app)
+    if response.actionIdentifier == "next" {
       DispatchQueue.main.async {
-        if Store.shared.day != nil { Store.shared.beginWorkout() }
+        let store = Store.shared
+        guard let day = store.day, !day.rest, !store.isStale, !day.exercises.isEmpty else { return }
+        store.beginWorkout()
       }
     }
     done()

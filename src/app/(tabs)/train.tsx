@@ -101,7 +101,8 @@ export default function Train() {
           <Txt v="display" size={26}>
             {t('train.title')}
           </Txt>
-          <Pill lime>{t('train.week', { n: program.week, total: program.total })}</Pill>
+          {/* "Week 3 of 12" is a coaching package; people on their own have none */}
+          {coached ? <Pill lime>{t('train.week', { n: program.week, total: program.total })}</Pill> : null}
         </Row>
       </Rise>
 

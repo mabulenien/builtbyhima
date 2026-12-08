@@ -36,7 +36,7 @@ export type Palette = {
 
 export const dark: Palette = {
   mode: 'dark',
-  bg: '#0B0C0E',
+  bg: '#020C0F', // brand ink
   panel: '#16181B',
   panel2: '#1E2125',
   line: '#2A2E33',
@@ -45,7 +45,7 @@ export const dark: Palette = {
   lime: '#D4FF3F',
   limeText: '#D4FF3F',
   onLime: '#0B0C0E',
-  orange: '#FF7A3D',
+  orange: '#FC931F', // brand orange
   red: '#FF5A5A',
   blue: '#5AB8FF',
   body: '#3A3F45',
@@ -78,7 +78,7 @@ export const light: Palette = {
   lime: '#C9F31D',
   limeText: '#4F6E00',
   onLime: '#0B0C0E',
-  orange: '#F06A2C',
+  orange: '#A35500', // brand orange, darkened so it reads as text on the light backgrounds (>= 4.5:1)
   red: '#E5484D',
   blue: '#2F95E0',
   body: '#C4C8BF',

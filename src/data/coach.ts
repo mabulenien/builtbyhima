@@ -3,6 +3,7 @@
 // Also the sample clients the coach can switch on to see the dashboard filled in.
 
 import type { CoachKey } from '../i18n/coach';
+import { latinDigits } from '../lib/digits';
 import type { PlanDay } from './plan';
 import type { Meal } from './sample';
 
@@ -77,6 +78,16 @@ export const dateOf = (s: string) => {
 export const daysSince = (s: string) => Math.floor((midnight(new Date()) - midnight(s.length > 10 ? new Date(s) : dateOf(s))) / DAY);
 export const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+/** "2026-11-30" typed with any digits -> a real day, or null. */
+export function parseDay(s: string): string | null {
+  const v = latinDigits(s.trim()).replace(/[/.]/g, '-');
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(v);
+  if (!m) return null;
+  const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (dt.getFullYear() !== Number(m[1]) || dt.getMonth() !== Number(m[2]) - 1 || dt.getDate() !== Number(m[3])) return null;
+  return ymd(dt);
+}
+
 export type Pkg = { state: 'none' | 'active' | 'ending' | 'ended'; daysLeft: number; week: number; weeks: number; pct: number; /** days until a renewed package starts (0 = already running) */ startsIn: number };
 
 /** Where the client's package stands today. "ending" = 7 days or fewer left. */
@@ -111,9 +122,20 @@ export type Flag = {
   n?: number;
 };
 
+/** Days after a package ends before the client counts as a past client (no more flags). */
+export const ARCHIVE_DAYS = 30;
+
+/** A past client: their package ended more than 30 days ago and nothing new is waiting. */
+export function archived(r: ClientRow) {
+  if (!r.package_start || !r.package_weeks) return false;
+  const end = ymd(new Date(dateOf(r.package_start).getTime() + r.package_weeks * 7 * DAY));
+  return daysSince(end) > ARCHIVE_DAYS && r.to_review === 0 && r.unread === 0;
+}
+
 /** Everything about one client that needs the coach, most urgent first. */
 export function flags(r: ClientRow): Flag[] {
   const out: Flag[] = [];
+  if (archived(r)) return out;
   if (r.to_review > 0) out.push({ kind: 'review', tone: 'lime', text: r.to_review > 1 ? 'fReviewN' : 'fReview', n: r.to_review });
   if (r.unread > 0) out.push({ kind: 'unread', tone: 'lime', text: r.unread > 1 ? 'fUnreadN' : 'fUnread', n: r.unread });
   if (!r.onboarded) {
@@ -148,6 +170,9 @@ export function status(f: Flag[]): Status {
 
 /** Order for the "Needs you" list: things to answer first, then slipping clients, then notes. */
 const weight = (f: Flag) => ({ review: 0, unread: 1, late: 2, inactive: 3, ended: 4, ending: 5, new: 6, setup: 7 })[f.kind];
+/** The client needs the coach (the same test for Today's "Needs you" and the Clients filter). */
+export const needsYou = (r: ClientRow) => flags(r).length > 0;
+
 export function todo(rows: ClientRow[]): { row: ClientRow; flags: Flag[] }[] {
   return rows
     .map((row) => ({ row, flags: flags(row) }))
@@ -184,14 +209,35 @@ const SEEDS: Seed[] = [
   ['Nada Ibrahim', 'female', 'muscle', 55.0, 56.4, 58, 22.0, 12, 70, 0, 1, 0, 5, 0, 'Sent my photos', 2],
 ];
 
+/** The same sample clients in Arabic: name and last message, in the order of SEEDS. */
+const SEEDS_AR: [name: string, msg: string | null][] = [
+  ['عمر خالد', 'كابتن، هل يمكنني استبدال الأرز بالبطاطس اليوم؟'],
+  ['سارة مصطفى', 'شكراً، الخطة الجديدة رائعة'],
+  ['يوسف عادل', 'سأكون مسافراً هذا الأسبوع'],
+  ['مريم هاني', 'أرسلت القياس'],
+  ['كريم نبيل', null],
+  ['نور الدين', 'اتفقنا، سأجدّد الأسبوع القادم'],
+  ['ليلى سمير', null],
+  ['حسن فتحي', 'انتهيت من تمرين الأرجل'],
+  ['أحمد سعيد', null],
+  ['ريم عبدالله', 'خسرت كيلو آخر هذا الأسبوع'],
+  ['فهد المطيري', null],
+  ['دينا فاروق', null],
+  ['مصطفى جمال', null],
+  ['ندى إبراهيم', 'أرسلت صوري'],
+];
+
 export const demoRows = (lang: 'en' | 'ar' = 'en'): ClientRow[] =>
-  SEEDS.map(([name, sex, goal, start, now, goalKg, bf, weeks, pAgo, lc, review, lt, trained, unread, msg, hours], i) => ({
+  SEEDS.map(([enName, sex, goal, start, now, goalKg, bf, weeks, pAgo, lc, review, lt, trained, unread, enMsg, hours], i) => {
+    const name = lang === 'ar' ? SEEDS_AR[i][0] : enName;
+    const msg = lang === 'ar' ? SEEDS_AR[i][1] : enMsg;
+    return {
     id: `demo-${i}`,
     full_name: name,
-    email: `${name.split(' ')[0].toLowerCase()}@example.com`,
+    email: `${enName.split(' ')[0].toLowerCase()}@example.com`,
     sex,
     goal,
-    lang: 'en',
+    lang,
     checkin_day: i % 7,
     height_cm: sex === 'male' ? 176 + (i % 4) * 2 : 162 + (i % 3) * 2,
     start_weight_kg: start,
@@ -212,14 +258,17 @@ export const demoRows = (lang: 'en' | 'ar' = 'en'): ClientRow[] =>
     unread,
     last_message: msg,
     last_message_at: msg ? agoTs(hours) : null,
-    last_from_client: msg ? unread > 0 || i % 2 === 0 : null,
-  }));
+    // every sample last message is written by the client
+    last_from_client: msg ? true : null,
+  };
+  });
 
 export function demoDetail(r: ClientRow): ClientDetail {
   const count = r.checkins;
   const start = r.start_weight_kg ?? 80;
   const end = r.last_weight ?? start;
   const lastAgo = r.last_checkin ? daysSince(r.last_checkin) : 0;
+  const ar = r.lang === 'ar';
   const checkins: CoachCheckin[] = Array.from({ length: count }, (_, i) => {
     const f = count === 1 ? 1 : i / (count - 1);
     const w = Math.round((start + (end - start) * f + (i % 2 ? 0.3 : -0.2) * (i === count - 1 ? 0 : 1)) * 10) / 10;
@@ -236,25 +285,32 @@ export function demoDetail(r: ClientRow): ClientDetail {
       sleep: 3 + (i % 2),
       hunger: 2 + (i % 3),
       stress: 2 + (i % 2),
-      note: newest ? 'Felt strong this week. Ate out once on Friday.' : null,
+      note: newest ? (ar ? 'شعرت بقوة هذا الأسبوع. أكلت خارج البيت مرة واحدة يوم الجمعة.' : 'Felt strong this week. Ate out once on Friday.') : null,
       photo_front: null,
       photo_side: null,
       photo_back: null,
-      coach_reply: newest && r.to_review ? null : 'Good week. Keep the protein up and add one more set on rows.',
+      coach_reply: newest && r.to_review ? null : ar ? 'أسبوع جيد. حافظ على البروتين وأضف مجموعة أخرى في تمرين السحب.' : 'Good week. Keep the protein up and add one more set on rows.',
       reviewed_at: newest && r.to_review ? null : agoTs(24),
     };
   });
-  return { checkins, workout: null, meals: null, notes: r.id === 'demo-0' ? 'Old knee injury (left). No deep lunges.' : '' };
+  return { checkins, workout: null, meals: null, notes: r.id === 'demo-0' ? (ar ? 'إصابة قديمة في الركبة اليسرى. لا طعنات عميقة.' : 'Old knee injury (left). No deep lunges.') : '' };
 }
 
 export function demoThread(r: ClientRow): ChatMsg[] {
   if (!r.last_message) return [];
+  const ar = r.lang === 'ar';
   const m = (i: number, mine: boolean, body: string, hours: number, read = true): ChatMsg => ({ id: `${r.id}-m${i}`, client_id: r.id, sender_id: mine ? 'coach' : r.id, body, created_at: agoTs(hours), read_at: read ? agoTs(hours - 0.1) : null });
   const h = (Date.now() - new Date(r.last_message_at ?? Date.now()).getTime()) / 3600000;
-  return [
-    m(0, true, `Welcome ${r.full_name.split(' ')[0]}. Your plan is in the app. Send me a message any time.`, h + 50),
-    m(1, false, 'Thanks coach, starting tomorrow.', h + 49),
-    m(2, true, 'Perfect. Remember your check-in every week.', h + 26),
-    m(3, !r.last_from_client, r.last_message, h, r.unread === 0),
+  const first = r.full_name.split(' ')[0];
+  const out = [
+    m(0, true, ar ? `أهلاً ${first}. خطتك في التطبيق. راسلني في أي وقت.` : `Welcome ${first}. Your plan is in the app. Send me a message any time.`, h + 50),
+    m(1, false, ar ? 'شكراً كابتن، سأبدأ غداً.' : 'Thanks coach, starting tomorrow.', h + 49),
+    m(2, true, ar ? 'ممتاز. لا تنسَ القياس كل أسبوع.' : 'Perfect. Remember your check-in every week.', h + 26),
   ];
+  // the client's newest messages: as many unread as the list says
+  const extra = ar ? ['سؤال سريع عن خطتي', 'وهل يمكنني التمرين صائماً؟'] : ['Quick question about my plan', 'Also, can I train fasted?'];
+  const unread = r.last_from_client ? r.unread : 0;
+  for (let j = Math.max(0, unread - 1); j > 0; j--) out.push(m(2 + j, false, extra[(j - 1) % extra.length], h + j * 0.2, false));
+  out.push(m(9, !r.last_from_client, r.last_message, h, unread === 0));
+  return out;
 }

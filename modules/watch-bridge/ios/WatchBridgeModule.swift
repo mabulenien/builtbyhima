@@ -13,25 +13,27 @@ public class WatchBridgeModule: Module {
     Events("onWatchSets", "onWatchLive", "onWatchAction")
 
     OnCreate {
-      WatchLink.shared.onSets = { [weak self] json in
-        self?.sendEvent("onWatchSets", ["json": json])
+      WatchLink.shared.onSets = { [weak self] key, json in
+        self?.sendEvent("onWatchSets", ["json": json, "key": key])
       }
       WatchLink.shared.onLive = { [weak self] json in
         self?.sendEvent("onWatchLive", ["json": json])
       }
-      WatchLink.shared.onAction = { [weak self] json in
-        self?.sendEvent("onWatchAction", ["json": json])
+      WatchLink.shared.onAction = { [weak self] key, json in
+        self?.sendEvent("onWatchAction", ["json": json, "key": key])
       }
       WatchLink.shared.activate()
     }
 
     OnStartObserving {
-      WatchLink.shared.listening = true
-      WatchLink.shared.drain()
+      DispatchQueue.main.async {
+        WatchLink.shared.listening = true
+        WatchLink.shared.drain()
+      }
     }
 
     OnStopObserving {
-      WatchLink.shared.listening = false
+      DispatchQueue.main.async { WatchLink.shared.listening = false }
     }
 
     /// Old builds' JS: today's workout only.
@@ -52,6 +54,16 @@ public class WatchBridgeModule: Module {
     /// The last live state the watch sent (when the app was not listening yet), or "".
     Function("lastWatchLive") { () -> String in
       WatchLink.shared.lastLiveFromWatch ?? ""
+    }
+
+    /// JS has handled (saved) a set or action message: it can leave the inbox.
+    Function("ackWatch") { (key: String) in
+      WatchLink.shared.ack(key)
+    }
+
+    /// JS just started listening for "sets" or "action": send it everything still waiting of that kind.
+    Function("drainWatch") { (kind: String) in
+      WatchLink.shared.redeliver(kind)
     }
 
     Function("watchReady") { () -> Bool in
@@ -121,16 +133,20 @@ final class WatchLink: NSObject, WCSessionDelegate {
   static let shared = WatchLink()
   private let weekKey = "bbh.watch.week"
   private let todayKey = "bbh.watch.today"
-  var onSets: ((String) -> Void)?
+  /// (key, json): sets ticked on the watch
+  var onSets: ((String, String) -> Void)?
   var onLive: ((String) -> Void)?
-  /// a button pressed on a BBH reminder on the watch
-  var onAction: ((String) -> Void)?
-  private var actionInbox: [String] = []
+  /// (key, json): a button pressed on a BBH reminder on the watch, or a water / meal tap
+  var onAction: ((String, String) -> Void)?
   private let liveKey = "bbh.watch.live"
   var lastLiveFromWatch: String?
   var listening = false
-  /// sets that came in before the app was listening
-  private var inbox: [String] = []
+  /// sets and actions from the watch, kept on disk until JS says it saved them (ackWatch):
+  /// nothing is lost when iOS ends the app before JS ran. [{"k": key, "t": "sets"|"action", "j": json}]
+  private let inboxKey = "bbh.watch.inbox"
+  private lazy var inbox: [[String: String]] = (UserDefaults.standard.array(forKey: inboxKey) as? [[String: String]]) ?? []
+  /// keys already sent to JS in this run (sent again only when JS asks: drainWatch)
+  private var delivered = Set<String>()
 
   func activate() {
     guard WCSession.isSupported() else { return }
@@ -156,7 +172,8 @@ final class WatchLink: NSObject, WCSessionDelegate {
   }
 
   /// Latest plan as the app context (the watch reads it at launch), and once in the background
-  /// queue (delivered even if the watch app isn't running right now).
+  /// queue (delivered even if the watch app isn't running right now). With a BBH complication on the
+  /// watch face it goes as complication data: the watch app is woken to update it at once (daily budget).
   private func flush(queue: Bool) {
     guard WCSession.isSupported() else { return }
     let s = WCSession.default
@@ -166,7 +183,11 @@ final class WatchLink: NSObject, WCSessionDelegate {
     try? s.updateApplicationContext(ctx)
     if queue, let w = ctx["week"] as? String {
       s.outstandingUserInfoTransfers.filter { $0.userInfo["week"] != nil }.forEach { $0.cancel() }
-      s.transferUserInfo(["week": w])
+      if s.isComplicationEnabled && s.remainingComplicationUserInfoTransfers > 0 {
+        s.transferCurrentComplicationUserInfo(["week": w])
+      } else {
+        s.transferUserInfo(["week": w])
+      }
     }
   }
 
@@ -187,6 +208,8 @@ final class WatchLink: NSObject, WCSessionDelegate {
   }
 
   /// Live workout from the phone: straight to the watch when it is reachable, else queued.
+  /// (Not the app context: that would send the whole week again on every set. The latest live state
+  /// rides along the next time the plan is sent; the watch skips it when it is older than its own.)
   func sendLive(_ json: String) {
     UserDefaults.standard.set(json, forKey: liveKey)
     // fastest path while the watch runs a workout; WatchConnectivity below stays as the backup
@@ -195,7 +218,6 @@ final class WatchLink: NSObject, WCSessionDelegate {
     guard WCSession.isSupported() else { return }
     let s = WCSession.default
     guard s.activationState == .activated, s.isPaired, s.isWatchAppInstalled else { return }
-    try? s.updateApplicationContext(context)
     if s.isReachable {
       s.sendMessage(["live": json], replyHandler: nil) { _ in
         s.transferUserInfo(["live": json])
@@ -206,9 +228,39 @@ final class WatchLink: NSObject, WCSessionDelegate {
     }
   }
 
-  private func gotAction(_ json: String) {
+  private func gotAction(_ json: String) { keep("action", json) }
+
+  /// Into the inbox on disk, then to JS if it listens.
+  private func keep(_ kind: String, _ json: String) {
     DispatchQueue.main.async {
-      self.actionInbox.append(json)
+      self.inbox.append(["k": UUID().uuidString, "t": kind, "j": json])
+      // never grows without end (JS not running for days): the oldest go first
+      if self.inbox.count > 500 { self.inbox.removeFirst(self.inbox.count - 500) }
+      self.saveInbox()
+      self.drain()
+    }
+  }
+
+  private func saveInbox() {
+    UserDefaults.standard.set(inbox, forKey: inboxKey)
+  }
+
+  /// JS saved this one: it leaves the inbox.
+  func ack(_ key: String) {
+    DispatchQueue.main.async {
+      self.inbox.removeAll { $0["k"] == key }
+      self.delivered.remove(key)
+      self.saveInbox()
+    }
+  }
+
+  /// JS started listening for one kind: everything of that kind still waiting goes again
+  /// (an event sent before its listener existed is dropped by React Native).
+  func redeliver(_ kind: String) {
+    DispatchQueue.main.async {
+      for item in self.inbox where item["t"] == kind {
+        if let k = item["k"] { self.delivered.remove(k) }
+      }
       self.drain()
     }
   }
@@ -230,23 +282,23 @@ final class WatchLink: NSObject, WCSessionDelegate {
   func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
     if let json = userInfo["live"] as? String { gotLive(json) }
     if let json = userInfo["action"] as? String { gotAction(json) }
-    guard let json = userInfo["sets"] as? String else { return }
-    DispatchQueue.main.async {
-      self.inbox.append(json)
-      self.drain()
-    }
+    if let json = userInfo["sets"] as? String { keep("sets", json) }
   }
 
+  /// Sends JS what it has not had yet in this run. Items stay in the inbox until JS acks them,
+  /// so after a crash or kill they come again at the next launch (JS ignores ids it already did).
   func drain() {
-    if listening, let act = onAction, !actionInbox.isEmpty {
-      let acts = actionInbox
-      actionInbox.removeAll()
-      acts.forEach(act)
+    guard listening else { return }
+    for item in inbox {
+      guard let k = item["k"], let t = item["t"], let j = item["j"], !delivered.contains(k) else { continue }
+      if t == "sets", let cb = onSets {
+        delivered.insert(k)
+        cb(k, j)
+      } else if t == "action", let cb = onAction {
+        delivered.insert(k)
+        cb(k, j)
+      }
     }
-    guard listening, let cb = onSets else { return }
-    let items = inbox
-    inbox.removeAll()
-    items.forEach(cb)
   }
 
   func sessionDidBecomeInactive(_ session: WCSession) {}

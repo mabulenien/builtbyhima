@@ -191,6 +191,7 @@ export default function Supplements() {
             </View>
             <Toggle
               on={s.reminders}
+              label={L('reminders')}
               onChange={async (v) => {
                 if (v) await askNotifications();
                 s.setReminders(v);
@@ -382,7 +383,7 @@ function Editor({ initial, onSave, onCancel, onRemove, mine }: { initial: Supp; 
               <Txt w={700} size={13}>
                 {L('food')}
               </Txt>
-              <Toggle on={it.withFood} onChange={(v) => setIt({ ...it, withFood: v })} />
+              <Toggle on={it.withFood} label={L('food')} onChange={(v) => setIt({ ...it, withFood: v })} />
             </Row>
           </View>
         </Card>

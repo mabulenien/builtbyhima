@@ -1,14 +1,18 @@
 import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import React from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TabBar } from '../../components/TabBar';
+import { WorkoutBar } from '../../components/WorkoutBar';
+import { sc } from '../../theme/scale';
 import { useApp } from '../../state/app';
 import { useData } from '../../state/data';
 
 export default function TabsLayout() {
   const { c } = useApp();
   const { session, authReady, access } = useData();
+  const insets = useSafeAreaInsets();
   // signed out (e.g. Back from onboarding): the app's pages need an account, so go to the welcome page.
   // While the saved login is still being read, wait (the root layout shows the splash until then).
   if (authReady && !session) return <Redirect href="/welcome" />;
@@ -16,7 +20,15 @@ export default function TabsLayout() {
   if (access === 'pending' || access === 'none') return <Redirect href={`/pro?gate=1&tab=${access === 'pending' ? 'hima' : 'self'}` as never} />;
   return (
     <Tabs
-      tabBar={(props) => <TabBar {...props} />}
+      // Progress is a page opened from Home (it has a back arrow), not one of the four tabs: no tab bar
+      // there, so no tab looks selected by mistake. The running-workout bar still shows.
+      tabBar={(props) =>
+        props.state.routes[props.state.index]?.name === 'progress' ? (
+          <WorkoutBar bottom={Math.max(insets.bottom - 6, sc(14))} />
+        ) : (
+          <TabBar {...props} />
+        )
+      }
       screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.bg } }}
     >
       <Tabs.Screen name="index" />

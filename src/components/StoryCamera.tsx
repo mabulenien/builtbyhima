@@ -53,9 +53,12 @@ export function PhotoOverlay({
   const ar = lang === "ar";
   const u = (v: number) => (v * w) / 236;
   const S = (v: number) => u(v) / SCALE;
-  const date = new Date()
-    .toLocaleDateString("en-US", { month: "short", day: "2-digit" })
-    .toUpperCase();
+  // Arabic: "8 ديسمبر" (Arabic month, Western digits); English: "DEC 08"
+  const AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+  const now = new Date();
+  const date = ar
+    ? `${now.getDate()} ${AR_MONTHS[now.getMonth()]}`
+    : now.toLocaleDateString("en-US", { month: "short", day: "2-digit" }).toUpperCase();
   const dayWord = ar ? "اليوم" : "DAY";
   const quoteTxt = quote ? (ar ? quote : `“${quote}”`) : null;
 
@@ -66,7 +69,7 @@ export function PhotoOverlay({
     >
       <View style={{ flexDirection: ar ? "row-reverse" : "row", alignItems: "center", justifyContent: "space-between" }}>
         <Logo kind="mark" height={u(13)} onDark />
-        <Txt size={S(6.5)} w={700} latin style={{ color: "rgba(255,255,255,0.75)", letterSpacing: u(1.2) }}>
+        <Txt size={S(6.5)} w={700} latin={!ar} style={{ color: "rgba(255,255,255,0.75)", letterSpacing: ar ? 0 : u(1.2) }}>
           {date}
         </Txt>
       </View>

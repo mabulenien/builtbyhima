@@ -8,7 +8,7 @@ import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
 import { Icon, IconName } from '../components/Icon';
 import { Mannequin } from '../components/Mannequin';
 import { Screen } from '../components/Screen';
-import { Label, Txt } from '../components/Txt';
+import { iso, Label, signedIso, Txt } from '../components/Txt';
 import { Btn, Card, IconBtn, Pill, Press, Rise, Ring, Row, success } from '../components/ui';
 import { emptyScan, FIELDS, FieldKey, InbodyScan, pbfRange, RANGES, readSheet, saveScan, ScanFields, unitLabel, useInbody, VISCERAL_OK } from '../data/inbody';
 import { goBack } from '../data/nav';
@@ -264,7 +264,7 @@ export default function InBody() {
                 <Row between>
                   <Label>{L('musclefat')}</Label>
                   <Row gap={10}>
-                    <Legend color={c.lime} text={L('muscle')} />
+                    <Legend color={c.limeText} text={L('muscle')} />
                     <Legend color={c.orange} text={L('fat')} />
                   </Row>
                 </Row>
@@ -354,12 +354,11 @@ function Delta({ scan, prev, k }: { scan: InbodyScan; prev?: InbodyScan; k: Fiel
   if (a == null || b == null) return null;
   const diff = Number(a) - Number(b);
   const good = f.better === 'none' ? null : f.better === 'up' ? diff >= 0 : diff <= 0;
-  const sign = diff > 0 ? '+' : diff < 0 ? '−' : '';
   const name = lang === 'ar' ? f.ar : f.en.toLowerCase();
   return (
-    <View style={{ borderRadius: 999, paddingVertical: sc(3), paddingHorizontal: sc(9), backgroundColor: good ? c.limeSoft : 'rgba(255,122,61,0.16)' }}>
+    <View style={{ borderRadius: 999, paddingVertical: sc(3), paddingHorizontal: sc(9), backgroundColor: good ? c.limeSoft : 'rgba(252,147,31,0.16)' }}>
       <Txt w={700} size={10.5} color={good ? c.limeText : c.orange}>
-        {n(`${sign}${Math.abs(diff).toFixed(f.digits)}`)} {unitLabel(f.unit, lang)} {name}
+        {signedIso(diff, f.digits, unitLabel(f.unit, lang))} {name}
       </Txt>
     </View>
   );
@@ -374,7 +373,7 @@ function Tile({ k, scan, prev, sex }: { k: FieldKey; scan: InbodyScan; prev?: In
   const diff = v != null && p != null ? Number(v) - Number(p) : null;
   const good = diff == null || f.better === 'none' ? null : f.better === 'up' ? diff >= 0 : diff <= 0;
   const r = pbfRange(sex);
-  const note = k === 'pbf' ? L('healthy', { x: `${r.lo}–${r.hi}%` }) : k === 'visceral_level' ? L('vOk') : null;
+  const note = k === 'pbf' ? L('healthy', { x: iso(`${r.lo}–${r.hi}%`) }) : k === 'visceral_level' ? L('vOk') : null;
   const warn = (k === 'pbf' && v != null && Number(v) > r.hi) || (k === 'visceral_level' && v != null && Number(v) > VISCERAL_OK);
   return (
     <Card pad={12} style={{ flexBasis: '48%', flexGrow: 1 }}>
@@ -391,7 +390,7 @@ function Tile({ k, scan, prev, sex }: { k: FieldKey; scan: InbodyScan; prev?: In
       </Row>
       {diff != null ? (
         <Txt w={700} size={10.5} color={good == null ? c.muted : good ? c.limeText : c.orange}>
-          {n(`${diff > 0 ? '+' : diff < 0 ? '−' : ''}${Math.abs(diff).toFixed(f.digits)}`)}
+          {signedIso(diff, f.digits)}
         </Txt>
       ) : null}
       {note ? (
@@ -521,8 +520,9 @@ function Reading() {
               left: 0,
               right: 0,
               height: 3,
-              backgroundColor: c.lime,
-              shadowColor: c.lime,
+              // a thin line on a light card: the darker text lime in light mode
+              backgroundColor: c.limeText,
+              shadowColor: c.limeText,
               shadowOpacity: 0.9,
               shadowRadius: 10,
               transform: [{ translateY: sweep.interpolate({ inputRange: [0, 1], outputRange: [0, h] }) }],

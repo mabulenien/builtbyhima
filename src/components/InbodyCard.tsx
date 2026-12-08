@@ -8,7 +8,7 @@ import { useApp, useDir } from '../state/app';
 import { useData } from '../state/data';
 import { sc } from '../theme/scale';
 import { Icon } from './Icon';
-import { Label, Txt } from './Txt';
+import { Label, signedIso, Txt } from './Txt';
 import { Btn, Card, Pill, Row } from './ui';
 
 const W = {
@@ -67,7 +67,7 @@ export function InbodyCard() {
                 </Txt>
                 {diff != null ? (
                   <Txt w={700} size={10.5} color={good ? c.limeText : c.orange}>
-                    {n(`${diff > 0 ? '+' : diff < 0 ? '−' : ''}${Math.abs(diff).toFixed(f.digits)}`)}
+                    {signedIso(diff, f.digits)}
                   </Txt>
                 ) : null}
               </View>

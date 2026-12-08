@@ -1,10 +1,10 @@
 // Keeps the Apple Watch app up to date with the coming week's workouts (names in the app's language),
 // and saves the sets ticked on the watch like sets ticked in the app.
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { router } from 'expo-router';
 import { onWatchSets, sendWeekToWatch } from '../../modules/watch-bridge';
-import { isTimed, openExercise, startLive, subscribeLive } from '../state/live';
+import { getLive, isTimed, mergeSetLists, openExercise, startLive, subscribeLive } from '../state/live';
 import { dayList } from '../data/plan';
 import { useApp } from '../state/app';
 import { live3d } from './Live3D';
@@ -14,13 +14,18 @@ import { library } from '../data/demos';
 import { useData } from '../state/data';
 import { messageText, motivKey } from '../data/motivationPick';
 import type { StringKey } from '../i18n/strings';
+import { watchActionAcks } from './Reminders';
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export function WatchSync() {
   const { lang, mealsDone, waterMl, waterGoal, goalWeight, sex, mealAte = {}, mealSwap = {}, myFoods, motiv, checkinDay, workoutDone, t } = useApp();
   const sx = sex === 'female' ? 'f' : 'm';
-  const { week, logSets, streak, trainedDates, weights, meals, todaySlot, planMeals } = useData();
+  const { week, logSets, todaySets, streak, trainedDates, weights, meals, todaySlot, planMeals } = useData();
+  const todaySetsRef = useRef(todaySets);
+  useEffect(() => {
+    todaySetsRef.current = todaySets;
+  }, [todaySets]);
   // the watch's first screen is a progress dashboard: send the numbers it shows
   const today = ymd(new Date());
   const weekAgo = ymd(new Date(Date.now() - 6 * 86400000));
@@ -60,6 +65,8 @@ export function WatchSync() {
     word: messageText(motiv?.plan[motivKey(lang, new Date())], lang) ?? '',
     checkin: checkinDay != null ? t(`day.${checkinDay}` as StringKey) : '',
     workoutDone: !!workoutDone,
+    // the watch's water / meal taps already counted here: the watch stops adding them on top
+    acks: watchActionAcks(),
   };
   const statSig = JSON.stringify(stats);
   // the whole coming week, each day with its date, so the watch has the plan even when the phone app isn't opened.
@@ -82,7 +89,7 @@ export function WatchSync() {
         title: String((ar ? day.ar : day.en) ?? ''),
         rest: !!day.rest,
         minutes: int(day.minutes, 60),
-        cardio: day.cardio?.minutes ? `${int(day.cardio.minutes, 0)} min · ${ar ? day.cardio.ar : day.cardio.en}` : null,
+        cardio: day.cardio?.minutes ? `${int(day.cardio.minutes, 0)} ${ar ? 'د' : 'min'} · ${ar ? day.cardio.ar : day.cardio.en}` : null,
         exercises: day.rest
           ? []
           : dayList(day).map((e) => ({
@@ -146,7 +153,17 @@ export function WatchSync() {
         const removed = Array.isArray(s.removed) ? s.removed.map(Number).filter((x) => x > 0) : [];
         // an untick sends fewer sets: the unticked one comes in removed (an empty list is fine then)
         if (!sets.length && !removed.length) return;
-        logSets(s.dayId || undefined, s.exerciseId, sets, { date: s.date, removed });
+        // the watch's list and the sets already saved here (ticked on the phone, maybe not seen by the watch yet)
+        // together by set number: only the numbers the watch unticked go
+        const lv = getLive();
+        const sameDay = lv.date === s.date;
+        const saved = todaySetsRef.current(s.exerciseId, s.date);
+        const mine = mergeSetLists(saved, sameDay ? (lv.sets[s.exerciseId] ?? []) : []);
+        // unticked on the phone and not ticked again: a watch list sent before it heard does not bring it back
+        const phoneGone = new Set(sameDay ? (lv.removed?.[s.exerciseId] ?? []) : []);
+        const theirs = sets.map((x) => ({ ...x, set_no: Number(x.set_no) })).filter((x) => !phoneGone.has(x.set_no));
+        const merged = mergeSetLists(mine, theirs, removed);
+        return logSets(s.dayId || undefined, s.exerciseId, merged, { date: s.date, removed });
       }),
     [logSets],
   );

@@ -1,14 +1,16 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Image, Linking, ScrollView, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Notifications from 'expo-notifications';
+import { ActivityIndicator, Image, Linking, Platform, ScrollView, View } from 'react-native';
 
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
 import { Screen } from '../components/Screen';
-import { Txt } from '../components/Txt';
+import { iso, Txt } from '../components/Txt';
 import { Btn, Card, IconBtn, Press, Rise, Row } from '../components/ui';
 import { goBack } from '../data/nav';
-import { buy, iapAvailable, manageSubscription, onPurchase, restore, SKU, storePrices, trialEligible, type Verified } from '../lib/iap';
+import { buy, iapAvailable, manageSubscription, onPurchase, restore, SKU, storeProducts, trialEligible, type StoreProduct, type Verified } from '../lib/iap';
 import { supabase } from '../lib/supabase';
 import { useData } from '../state/data';
 import { useApp, useDir } from '../state/app';
@@ -17,7 +19,8 @@ import { sc } from '../theme/scale';
 // Packages and prices (owner, 2026-12-08). Two ways to use the app, both paid with Apple In-App Purchase:
 //  · 1-on-1 with Hima: 1, 3 or 6 months, renews until cancelled.
 //  · Coach yourself: monthly, or yearly with 7 days free.
-// Prices show in the buyer's currency from the App Store; the dollar prices are only a fallback.
+// Prices only ever come from the App Store (buyer's currency). Until Apple answers the cards say
+// "loading"; if it can't be reached they say "unavailable". No price, saving or trial is made up here.
 
 const TEXT = {
   title: ['Choose your plan', 'اختر باقتك'],
@@ -36,38 +39,49 @@ const TEXT = {
   months1: ['1 month', 'شهر واحد'],
   months3: ['3 months', '3 أشهر'],
   months6: ['6 months', '6 أشهر'],
-  per1: ['/month', '/شهر'],
-  per3: ['/3 months', '/3 أشهر'],
-  per6: ['/6 months', '/6 أشهر'],
+  per1: ['per month', 'لكل شهر'],
+  per3: ['per 3 months', 'لكل 3 أشهر'],
+  per6: ['per 6 months', 'لكل 6 أشهر'],
   himaEq: ['works out to about {x} a month', 'أي نحو {x} شهرياً'],
   renew3: ['Renews every 3 months', 'يتجدّد كل 3 أشهر'],
   renew6: ['Renews every 6 months', 'يتجدّد كل 6 أشهر'],
   popular: ['MOST CHOSEN', 'الأكثر اختياراً'],
   best: ['BEST VALUE', 'أفضل قيمة'],
   yearly: ['Yearly', 'سنوي'],
-  yearlyD: ['7 days free, then {x} every year', '7 أيام مجاناً، ثم {x} سنوياً'],
+  yearlyD: ['{d} free, then {x} every year', '{d} مجاناً، ثم {x} سنوياً'],
   yearlyEq: ['works out to {x} a month', 'أي {x} شهرياً'],
   monthly: ['Monthly', 'شهري'],
   monthlyD: ['Billed every month', 'يُجدَّد كل شهر'],
-  perYear: ['/year', '/سنة'],
-  perMonth: ['/month', '/شهر'],
+  perYear: ['per year', 'لكل سنة'],
+  perMonth: ['per month', 'لكل شهر'],
   save: ['SAVE {x}%', 'وفّر {x}%'],
   yearlyNoTrial: ['{x} every year', '{x} سنوياً'],
   subYearly: ['Subscribe yearly', 'اشترك سنوياً'],
   signOut: ['Sign out', 'تسجيل الخروج'],
-  gateHima: ['Choose your package to start with Hima. Already one of his clients? He switches your account on, so just check back here.', 'اختر باقتك لتبدأ مع هيما. هل أنت من عملائه حالياً؟ سيُفعّل حسابك بنفسه، فعُد إلى هنا بعد قليل.'],
-  gateSelf: ['Start your 7 free days. You can cancel any time before they end and pay nothing.', 'ابدأ أيامك السبعة المجانية. يمكنك الإلغاء في أي وقت قبل انتهائها دون أن تدفع شيئاً.'],
-  monthlyTrialD: ['7 days free, then {x} every month', '7 أيام مجاناً، ثم {x} شهرياً'],
+  gateHima: ['Choose your package to start with Hima. If your coaching is already active, the app opens by itself.', 'اختر باقتك لتبدأ مع هيما. إن كان تدريبك مفعّلاً بالفعل، فسيفتح التطبيق تلقائياً.'],
+  gateSelf: ['Start with {d} free. Cancel any time before it ends and you pay nothing.', 'ابدأ بـ{d} مجاناً. ألغِ في أي وقت قبل انتهائها ولن تدفع شيئاً.'],
+  gateSelfNoTrial: ['Choose a plan to start coaching yourself.', 'اختر باقة لتبدأ تدريب نفسك.'],
+  monthlyTrialD: ['{d} free, then {x} every month', '{d} مجاناً، ثم {x} شهرياً'],
   otherAccount: ['This purchase belongs to another BBH account. Sign in to that account to use it.', 'هذا الشراء مرتبط بحساب آخر في BBH. سجّل الدخول إلى ذلك الحساب لاستخدامه.'],
   eula: ['Terms of Use (Apple EULA)', 'شروط الاستخدام (اتفاقية Apple)'],
   joinHima: ['Start with Hima', 'ابدأ مع هيما'],
-  trial: ['Start my free week', 'جرّب أسبوعاً مجاناً'],
+  trial: ['Start my free trial', 'ابدأ تجربتي المجانية'],
   subMonthly: ['Subscribe monthly', 'اشترك شهرياً'],
   apple: [
     'Payment is charged to your Apple ID when you confirm. The subscription renews automatically unless you cancel at least 24 hours before the period ends; renewal is charged within 24 hours before then. Manage or cancel it in your App Store account settings.',
     'يُخصم المبلغ من حساب Apple ID عند التأكيد. يتجدّد الاشتراك تلقائياً ما لم تُلغِه قبل نهاية المدة بـ 24 ساعة على الأقل، ويُخصم التجديد خلال الـ 24 ساعة السابقة لنهايتها. يمكنك إدارة الاشتراك أو إلغاؤه من إعدادات حسابك في App Store.',
   ],
-  soon: ['Payment opens in the next app update.', 'الدفع متاح في التحديث القادم للتطبيق.'],
+  storeOff: ['The App Store can’t be reached right now. Please try again in a moment.', 'تعذّر الوصول إلى App Store الآن. حاول مرة أخرى بعد قليل.'],
+  loading: ['Loading price…', 'جارٍ تحميل السعر…'],
+  unavailable: ['Price unavailable', 'السعر غير متاح'],
+  retry: ['Prices could not be loaded. Tap to try again.', 'تعذّر تحميل الأسعار. اضغط للمحاولة مرة أخرى.'],
+  summary: ['{x}, renews automatically. Cancel any time in Settings.', '{x}، يتجدّد تلقائياً. يمكنك الإلغاء في أي وقت من الإعدادات.'],
+  summaryTrial: ['{d} free, then {x}. Renews automatically. Cancel any time in Settings.', '{d} مجاناً، ثم {x}. يتجدّد تلقائياً. يمكنك الإلغاء في أي وقت من الإعدادات.'],
+  deleteAcc: ['Delete my account', 'حذف حسابي'],
+  deleteConfirm: ['Tap again to delete your account and all your data for good', 'اضغط مرة أخرى لحذف حسابك وكل بياناتك نهائياً'],
+  deleteNote: ['Deleting does not cancel an Apple subscription. Cancel it in Manage subscription first, or it keeps billing.', 'الحذف لا يُلغي اشتراك Apple. ألغِه أولاً من «إدارة الاشتراك»، وإلا يستمر الخصم.'],
+  deleted: ['Your account is deleted.', 'تم حذف حسابك.'],
+  deleteFailed: ['Could not delete your account. Check your connection and try again.', 'تعذّر حذف حسابك. تحقّق من اتصالك وحاول مرة أخرى.'],
   signIn: ['Make your account first, then subscribe.', 'أنشئ حسابك أولاً، ثم اشترك.'],
   done: ['You are subscribed. Welcome!', 'تم الاشتراك. أهلاً بك!'],
   doneHima: ['You are in! Hima will build your plan.', 'تم الاشتراك! سيبدأ هيما في إعداد خطتك.'],
@@ -103,21 +117,32 @@ const RESULTS = [
 ];
 
 export default function Pro() {
-  const { c, n, showToast, lang, coached } = useApp();
+  const app = useApp();
+  const { c, n, showToast, lang, coached } = app;
   const d = useDir();
-  const L = (k: keyof typeof TEXT, x?: string) => TEXT[k][lang === 'ar' ? 1 : 0].replace('{x}', x ?? '');
+  const ar = lang === 'ar';
+  // "7 days" / "7 أيام" (Arabic counts take different forms)
+  const daysText = (x: number) =>
+    ar ? (x === 1 ? 'يوم واحد' : x === 2 ? 'يومان' : x <= 10 ? `${x} أيام` : `${x} يوماً`) : x === 7 ? '7 days' : `${x} day${x === 1 ? '' : 's'}`;
+  const L = (k: keyof typeof TEXT, x?: string, days?: number) =>
+    TEXT[k][ar ? 1 : 0].replace('{x}', x ?? '').replace('{d}', days ? daysText(days) : '');
   const { tab: tabParam, gate } = useLocalSearchParams<{ tab?: string; gate?: string }>();
-  // opened because nothing is active: no way back into the app, only buy, restore or sign out
+  // opened because nothing is active: no way back into the app, only buy, restore, sign out or delete the account
   const gated = gate === '1';
   const [pack, setPack] = useState<'hima' | 'self'>(tabParam === 'hima' || tabParam === 'self' ? tabParam : coached ? 'hima' : 'self');
-  const [canTrial, setCanTrial] = useState(true);
+  const [eligible, setEligible] = useState(false);
   const [plan, setPlan] = useState<'yearly' | 'monthly'>('yearly');
   const [months, setMonths] = useState<1 | 3 | 6>(3);
-  const { session, refresh, signOut, access } = useData();
-  const [prices, setPrices] = useState<Record<string, string>>({});
+  const data = useData();
+  const { session, refresh, signOut, access } = data;
+  const [products, setProducts] = useState<Record<string, StoreProduct>>({});
+  // prices come only from the store: loading until it answers, 'none' when it can't be reached
+  const [store, setStore] = useState<'loading' | 'ready' | 'none'>('loading');
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [subs, setSubs] = useState<{ product_id: string; kind: string; expires_at: string | null }[]>([]);
-  const day = (iso: string) => new Date(iso).toLocaleDateString(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  const day = (iso: string) => new Date(iso).toLocaleDateString(ar ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
   const loadMine = async () => {
     if (!session) return;
@@ -130,7 +155,16 @@ export default function Pro() {
     setSubs((data ?? []).filter((s) => !s.expires_at || new Date(s.expires_at) > new Date()));
   };
 
-  // waiting for Hima to switch the account on: look again every 30 s
+  // try the store again (the first load is in the effect below)
+  const loadStore = () => {
+    setStore('loading');
+    storeProducts().then((p) => {
+      setProducts(p);
+      setStore(Object.keys(p).length ? 'ready' : 'none');
+    });
+  };
+
+  // waiting for an account that is already active elsewhere: look again every 30 s
   useEffect(() => {
     if (!gated) return;
     const id = setInterval(() => refresh().catch(() => {}), 30_000);
@@ -142,8 +176,11 @@ export default function Pro() {
   }, [gated, access]);
 
   useEffect(() => {
-    storePrices().then(setPrices);
-    trialEligible().then(setCanTrial);
+    storeProducts().then((p) => {
+      setProducts(p);
+      setStore(Object.keys(p).length ? 'ready' : 'none');
+    });
+    trialEligible().then(setEligible);
     loadMine();
     return onPurchase(async (v: Verified) => {
       setBusy(false);
@@ -157,14 +194,20 @@ export default function Pro() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session?.user.id]);
 
-  const price = (sku: string, fallback: string) => prices[sku] ?? fallback;
   const himaSku = months === 1 ? SKU.hima1 : months === 6 ? SKU.hima6 : SKU.hima3;
+  const hima = pack === 'hima';
+  const sku = hima ? himaSku : plan === 'yearly' ? SKU.selfYearly : SKU.selfMonthly;
+  const prod = (id: string): StoreProduct | undefined => products[id];
+  // a free trial only when the product itself has one AND this Apple ID can still get it
+  const trialOf = (id: string) => (eligible ? (prod(id)?.freeTrialDays ?? 0) : 0);
+  const trial = trialOf(sku);
+  const priceOf = (id: string) => (prod(id) ? iso(prod(id)!.displayPrice) : store === 'loading' ? L('loading') : L('unavailable'));
 
-  const pay = async (sku: string) => {
+  const pay = async (id: string) => {
     if (!session) return showToast(L('signIn'));
-    if (!iapAvailable()) return showToast(L('soon'));
+    if (!iapAvailable() || !prod(id)) return showToast(L('storeOff'));
     setBusy(true);
-    const opened = await buy(sku, session.user.id);
+    const opened = await buy(id, session.user.id);
     if (!opened) {
       setBusy(false);
       showToast(L('failed'));
@@ -174,7 +217,7 @@ export default function Pro() {
 
   const doRestore = async () => {
     if (!session) return showToast(L('signIn'));
-    if (!iapAvailable()) return showToast(L('soon'));
+    if (!iapAvailable()) return showToast(L('storeOff'));
     const r = await restore();
     if (r.some((x) => x.ok && x.active)) {
       showToast(L('restored'));
@@ -185,11 +228,41 @@ export default function Pro() {
     else showToast(L('nothing'));
   };
 
+  // Apple's own page to manage or cancel; the web page when the store module isn't there
+  const manage = () =>
+    manageSubscription().then((ok) => {
+      if (!ok) Linking.openURL('https://apps.apple.com/account/subscriptions').catch(() => {});
+    });
+
+  // the same account deletion as Profile (data.deleteAccount -> the delete-account server function), two taps
+  const deleteAccount = async () => {
+    if (deleting) return;
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      showToast(L('deleteConfirm'));
+      return;
+    }
+    setDeleting(true);
+    const err = await data.deleteAccount();
+    setDeleting(false);
+    setConfirmDelete(false);
+    if (err) return showToast(L('deleteFailed'));
+    showToast(L('deleted'));
+    app.reset();
+    AsyncStorage.multiRemove(['bbh:set-drafts', 'bbh:supps']).catch(() => {});
+    if (Platform.OS !== 'web')
+      Notifications.getAllScheduledNotificationsAsync()
+        .then((all) => Promise.all(all.filter((x) => x.identifier.startsWith('supp:')).map((x) => Notifications.cancelScheduledNotificationAsync(x.identifier))))
+        .catch(() => {});
+    router.dismissAll();
+    router.replace('/welcome' as never);
+  };
+
   const tab = (id: 'hima' | 'self') => {
     const on = pack === id;
     return (
-      <Press style={{ flex: 1 }} onPress={() => setPack(id)} accessibilityLabel={L(id)}>
-        <View style={{ borderRadius: 999, paddingVertical: sc(10), alignItems: 'center', backgroundColor: on ? c.lime : 'transparent' }}>
+      <Press style={{ flex: 1 }} onPress={() => setPack(id)} accessibilityLabel={L(id)} role="tab" state={{ selected: on }}>
+        <View style={{ borderRadius: 999, minHeight: 40, justifyContent: 'center', alignItems: 'center', backgroundColor: on ? c.lime : 'transparent' }}>
           <Txt w={800} size={12.5} color={on ? c.onLime : c.muted}>
             {L(id)}
           </Txt>
@@ -198,96 +271,133 @@ export default function Pro() {
     );
   };
 
-  const priceCard = (on: boolean, onPress: (() => void) | undefined, title: string, sub: string, price: string, per: string, note?: string, badge?: string) => (
-    <Press onPress={onPress}>
-      <View>
-        <Card padV={12} padH={14} style={{ borderWidth: 2 }} border={on ? c.limeText : 'transparent'}>
-          <Row between>
-            <View style={{ flex: 1 }}>
-              <Txt w={700} size={13}>
-                {title}
-              </Txt>
-              <Txt size={11} muted>
-                {n(sub)}
-              </Txt>
-              {note ? (
-                <Txt size={11} lime>
-                  {n(note)}
+  const priceCard = (on: boolean, onPress: (() => void) | undefined, title: string, sub: string | null, id: string, per: string, note?: string, badge?: string) => {
+    const has = !!prod(id);
+    return (
+      <Press onPress={onPress} role="radio" state={{ selected: on }} accessibilityLabel={`${title}, ${has ? `${prod(id)!.displayPrice} ${per}` : priceOf(id)}`}>
+        <View>
+          <Card padV={12} padH={14} style={{ borderWidth: 2 }} border={on ? c.limeText : 'transparent'}>
+            <Row between>
+              <View style={{ flex: 1 }}>
+                <Txt w={700} size={13}>
+                  {title}
                 </Txt>
-              ) : null}
-            </View>
-            <View>
-              <Txt v="num" size={18} align="end">
-                {n(price)}
+                {sub ? (
+                  <Txt size={11} muted>
+                    {n(sub)}
+                  </Txt>
+                ) : null}
+                {note ? (
+                  <Txt size={11} lime>
+                    {n(note)}
+                  </Txt>
+                ) : null}
+              </View>
+              <View style={{ alignItems: d.alignEnd }}>
+                {has ? (
+                  <Txt v="num" size={18} align="end">
+                    {iso(prod(id)!.displayPrice)}
+                  </Txt>
+                ) : store === 'loading' ? (
+                  <ActivityIndicator color={c.muted} />
+                ) : (
+                  <Txt size={11} muted align="end">
+                    {L('unavailable')}
+                  </Txt>
+                )}
+                {has ? (
+                  <Txt size={11} muted align="end">
+                    {per}
+                  </Txt>
+                ) : null}
+              </View>
+            </Row>
+          </Card>
+          {badge ? (
+            <View style={{ position: 'absolute', top: -sc(9), [d.end]: sc(12), backgroundColor: c.lime, borderRadius: 999, paddingVertical: sc(3), paddingHorizontal: sc(9) }}>
+              <Txt w={700} size={10} color={c.onLime}>
+                {n(badge)}
               </Txt>
-              <Txt size={11} muted align="end">
-                {per}
-              </Txt>
             </View>
-          </Row>
-        </Card>
-        {badge ? (
-          <View style={{ position: 'absolute', top: -sc(9), [d.end]: sc(12), backgroundColor: c.lime, borderRadius: 999, paddingVertical: sc(3), paddingHorizontal: sc(9) }}>
-            <Txt w={700} size={10} color={c.onLime}>
-              {n(badge)}
-            </Txt>
-          </View>
-        ) : null}
-      </View>
-    </Press>
-  );
+          ) : null}
+        </View>
+      </Press>
+    );
+  };
 
-  const hima = pack === 'hima';
   // a subscription of this tab's kind: the other kind can still be bought
   const mine = subs.find((x) => x.kind === pack) ?? null;
-  const yearPrice = prices[SKU.selfYearly];
-  const monthPrice = prices[SKU.selfMonthly];
-  // "save" and "a month" are worked out from the real store prices when Apple gives them
-  const num = (p?: string) => (p ? Number(p.replace(/[^\d.,]/g, '').replace(/,(?=\d{3}\b)/g, '').replace(',', '.')) : NaN);
-  const saving = yearPrice && monthPrice ? Math.round((1 - num(yearPrice) / (num(monthPrice) * 12)) * 100) : 48;
+  const yearP = prod(SKU.selfYearly);
+  const monthP = prod(SKU.selfMonthly);
+  // "save x%" and "x a month" only from the real store prices (same currency), never a fixed number
+  const saving = yearP?.price && monthP?.price ? Math.round((1 - yearP.price / (monthP.price * 12)) * 100) : null;
+  const perMonthOfYear = (() => {
+    if (!yearP?.price || !yearP.currency) return null;
+    try {
+      return new Intl.NumberFormat(ar ? 'ar-EG-u-nu-latn' : 'en-US', { style: 'currency', currency: yearP.currency }).format(Math.floor((yearP.price / 12) * 100) / 100);
+    } catch {
+      return null;
+    }
+  })();
   const features = hima ? (['h1', 'h2', 'h3', 'h4'] as const) : (['s1', 's2', 's3', 's4'] as const);
+  const perOf = (id: string) => L(id === SKU.hima1 || id === SKU.selfMonthly ? 'per1' : id === SKU.hima3 ? 'per3' : id === SKU.hima6 ? 'per6' : 'perYear');
+  // the chosen price and its terms, right above the buy button
+  const summary = prod(sku) ? (trial ? L('summaryTrial', `${iso(prod(sku)!.displayPrice)} ${perOf(sku)}`, trial) : L('summary', `${iso(prod(sku)!.displayPrice)} ${perOf(sku)}`)) : null;
+  const legalLink = (label: string, onPress: () => void) => (
+    <Press onPress={onPress} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: sc(6) }} role="link">
+      <Txt size={11} w={600} muted align="center" style={{ textDecorationLine: 'underline' }}>
+        {label}
+      </Txt>
+    </Press>
+  );
 
   return (
     <Screen
       gap={12}
       footer={
-        <View style={{ gap: sc(10) }}>
+        <View style={{ gap: sc(6) }}>
+          {!mine && summary ? (
+            <Txt size={12} w={700} align="center">
+              {n(summary)}
+            </Txt>
+          ) : null}
+          {!mine && store === 'none' ? (
+            <Press onPress={loadStore} style={{ minHeight: 44, justifyContent: 'center' }}>
+              <Txt size={12} w={700} color={c.orange} align="center">
+                {L('retry')}
+              </Txt>
+            </Press>
+          ) : null}
           {mine ? (
-            <Btn title={L('manage')} onPress={() => manageSubscription().then((ok) => !ok && showToast(L('soon')))} />
+            <Btn title={L('manage')} onPress={manage} />
           ) : (
             <Btn
-              title={busy ? L('wait') : hima ? L('joinHima') : L(canTrial ? 'trial' : plan === 'yearly' ? 'subYearly' : 'subMonthly')}
-              onPress={() => !busy && pay(hima ? himaSku : plan === 'yearly' ? SKU.selfYearly : SKU.selfMonthly)}
+              title={busy ? L('wait') : hima ? L('joinHima') : trial ? L('trial') : L(plan === 'yearly' ? 'subYearly' : 'subMonthly')}
+              onPress={() => !busy && pay(sku)}
             />
           )}
-          <Txt size={9} muted align="center" style={{ lineHeight: sc(13) }}>
+          <Txt size={11} muted align="center" style={{ lineHeight: sc(15) }}>
             {L('apple')}
           </Txt>
-          <Press onPress={() => Linking.openURL('https://www.apple.com/legal/internet-services/itunes/dev/stdeula/')}>
-            <Txt size={10.5} w={600} muted align="center" style={{ textDecorationLine: 'underline' }}>
-              {L('eula')}
-            </Txt>
-          </Press>
-          <Press onPress={() => router.push('/legal' as never)}>
-            <Txt size={10.5} w={600} muted align="center" style={{ textDecorationLine: 'underline' }}>
-              {L('terms')}
-            </Txt>
-          </Press>
+          <Row gap={4} style={{ justifyContent: 'center', flexWrap: 'wrap' }}>
+            {legalLink(L('eula'), () => Linking.openURL('https://www.apple.com/legal/internet-services/itunes/dev/stdeula/'))}
+            {legalLink(L('terms'), () => router.push('/legal' as never))}
+          </Row>
         </View>
       }
     >
       <Row between style={{ marginTop: sc(8) }}>
         {gated ? (
-          <Press onPress={() => signOut().then(() => router.replace('/welcome' as never))}>
-            <Txt size={11} muted>
+          <Press onPress={() => signOut().then(() => router.replace('/welcome' as never))} style={{ minHeight: 44, justifyContent: 'center' }}>
+            <Txt size={12} w={600} muted>
               {L('signOut')}
             </Txt>
           </Press>
         ) : (
-          <IconBtn name="close" onPress={goBack} label="close" />
+          <IconBtn name="close" onPress={goBack} />
         )}
-        <Press onPress={doRestore}>
-          <Txt size={11} muted>
+        <Press onPress={doRestore} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <Txt size={12} w={600} muted>
             {L('restore')}
           </Txt>
         </Press>
@@ -301,7 +411,7 @@ export default function Pro() {
       </Rise>
 
       {/* the two packages */}
-      <View style={{ flexDirection: d.row, padding: 4, borderRadius: 999, backgroundColor: c.panel2 }}>
+      <View style={{ flexDirection: d.row, padding: 2, borderRadius: 999, backgroundColor: c.panel2 }}>
         {tab('hima')}
         {tab('self')}
       </View>
@@ -309,7 +419,7 @@ export default function Pro() {
       <Rise key={pack} i={1} style={{ gap: sc(10) }}>
         <Txt size={12.5} muted style={{ lineHeight: sc(19) }}>
           {hima ? L('himaSub') : L('selfSub')}
-          {gated ? `\n\n${L(hima ? 'gateHima' : 'gateSelf')}` : ''}
+          {gated ? `\n\n${hima ? L('gateHima') : trialOf(SKU.selfYearly) ? L('gateSelf', undefined, trialOf(SKU.selfYearly)) : L('gateSelfNoTrial')}` : ''}
         </Txt>
         {features.map((k) => (
           <Row key={k}>
@@ -321,39 +431,7 @@ export default function Pro() {
         ))}
       </Rise>
 
-      {hima ? (
-        <View style={{ gap: sc(8), marginTop: sc(4) }}>
-          <Row between>
-            <Txt w={800} size={14}>
-              {L('results')}
-            </Txt>
-            <Txt size={11} w={700} color={c.limeText}>
-              {L('resultsWeeks')}
-            </Txt>
-          </Row>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -sc(18) }} contentContainerStyle={{ paddingHorizontal: sc(18), gap: sc(10) }}>
-            {RESULTS.map((src, i) => (
-              <View key={i} style={{ width: sc(230), height: sc(230), borderRadius: sc(16), overflow: 'hidden', backgroundColor: c.panel2 }}>
-                <Image source={src} style={{ width: '100%', height: '100%' }} resizeMode="cover" accessibilityLabel={`${L('before')} / ${L('after')}`} />
-                <View style={{ position: 'absolute', top: sc(8), left: sc(8), paddingHorizontal: sc(8), paddingVertical: sc(3), borderRadius: 999, backgroundColor: 'rgba(3,10,13,0.72)' }}>
-                  <Txt size={10} w={700} color="#F4F1EA">
-                    {L('before')}
-                  </Txt>
-                </View>
-                <View style={{ position: 'absolute', top: sc(8), right: sc(8), paddingHorizontal: sc(8), paddingVertical: sc(3), borderRadius: 999, backgroundColor: '#FC931F' }}>
-                  <Txt size={10} w={800} color="#030A0D">
-                    {L('after')}
-                  </Txt>
-                </View>
-              </View>
-            ))}
-          </ScrollView>
-          <Txt size={10.5} muted style={{ lineHeight: sc(15) }}>
-            {L('resultsNote')}
-          </Txt>
-        </View>
-      ) : null}
-
+      {/* the plans first, so the price is seen before the photos */}
       <View style={{ gap: sc(12), marginTop: sc(6) }}>
         {mine ? (
           <Card padV={12} padH={14} style={{ borderWidth: 2 }} border={c.limeText}>
@@ -369,17 +447,85 @@ export default function Pro() {
         ) : null}
         {hima ? (
           <>
-            {priceCard(months === 1, () => setMonths(1), L('months1'), L('monthlyD'), price(SKU.hima1, '$89'), L('per1'))}
-            {priceCard(months === 3, () => setMonths(3), L('months3'), L('renew3'), price(SKU.hima3, '$199'), L('per3'), undefined, L('popular'))}
-            {priceCard(months === 6, () => setMonths(6), L('months6'), L('renew6'), price(SKU.hima6, '$349'), L('per6'), undefined, L('best'))}
+            {priceCard(months === 1, () => setMonths(1), L('months1'), L('monthlyD'), SKU.hima1, L('per1'))}
+            {priceCard(months === 3, () => setMonths(3), L('months3'), L('renew3'), SKU.hima3, L('per3'), undefined, L('popular'))}
+            {priceCard(months === 6, () => setMonths(6), L('months6'), L('renew6'), SKU.hima6, L('per6'), undefined, L('best'))}
           </>
         ) : (
           <>
-            {priceCard(plan === 'yearly', () => setPlan('yearly'), L('yearly'), L(canTrial ? 'yearlyD' : 'yearlyNoTrial', price(SKU.selfYearly, '$39.99')), price(SKU.selfYearly, '$39.99'), L('perYear'), yearPrice ? undefined : L('yearlyEq', '$3.33'), Number.isFinite(saving) && saving > 0 ? L('save', String(saving)) : undefined)}
-            {priceCard(plan === 'monthly', () => setPlan('monthly'), L('monthly'), canTrial ? L('monthlyTrialD', price(SKU.selfMonthly, '$6.99')) : L('monthlyD'), price(SKU.selfMonthly, '$6.99'), L('perMonth'))}
+            {priceCard(
+              plan === 'yearly',
+              () => setPlan('yearly'),
+              L('yearly'),
+              yearP ? (trialOf(SKU.selfYearly) ? L('yearlyD', iso(yearP.displayPrice), trialOf(SKU.selfYearly)) : L('yearlyNoTrial', iso(yearP.displayPrice))) : null,
+              SKU.selfYearly,
+              L('perYear'),
+              perMonthOfYear ? L('yearlyEq', iso(perMonthOfYear)) : undefined,
+              saving != null && saving > 0 ? L('save', String(saving)) : undefined,
+            )}
+            {priceCard(
+              plan === 'monthly',
+              () => setPlan('monthly'),
+              L('monthly'),
+              monthP ? (trialOf(SKU.selfMonthly) ? L('monthlyTrialD', iso(monthP.displayPrice), trialOf(SKU.selfMonthly)) : L('monthlyD')) : null,
+              SKU.selfMonthly,
+              L('perMonth'),
+            )}
           </>
         )}
       </View>
+
+      {hima ? (
+        <View style={{ gap: sc(8), marginTop: sc(4) }}>
+          <Row between>
+            <Txt w={800} size={14}>
+              {L('results')}
+            </Txt>
+            <Txt size={11} w={700} color={c.limeText}>
+              {L('resultsWeeks')}
+            </Txt>
+          </Row>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -sc(18) }} contentContainerStyle={{ paddingHorizontal: sc(18), gap: sc(10) }}>
+            {RESULTS.map((src, i) => (
+              <View key={i} style={{ width: sc(230), height: sc(230), borderRadius: sc(16), overflow: 'hidden', backgroundColor: c.panel2 }}>
+                <Image source={src} style={{ width: '100%', height: '100%' }} resizeMode="cover" accessibilityLabel={`${L('before')} / ${L('after')}`} />
+                <View style={{ position: 'absolute', top: sc(8), left: sc(8), paddingHorizontal: sc(8), paddingVertical: sc(3), borderRadius: 999, backgroundColor: 'rgba(2,12,15,0.72)' }}>
+                  <Txt size={10} w={700} color="#F5F5F0">
+                    {L('before')}
+                  </Txt>
+                </View>
+                <View style={{ position: 'absolute', top: sc(8), right: sc(8), paddingHorizontal: sc(8), paddingVertical: sc(3), borderRadius: 999, backgroundColor: '#FC931F' }}>
+                  <Txt size={10} w={800} color="#020C0F">
+                    {L('after')}
+                  </Txt>
+                </View>
+              </View>
+            ))}
+          </ScrollView>
+          <Txt size={11} muted style={{ lineHeight: sc(15) }}>
+            {L('resultsNote')}
+          </Txt>
+        </View>
+      ) : null}
+
+      {gated ? (
+        // Apple: an account made in the app can be deleted from inside it, also from this page
+        <Card padV={6} padH={12} style={{ marginTop: sc(10) }}>
+          <Press onPress={deleteAccount} accessibilityLabel={L('deleteAcc')} style={{ minHeight: 44, justifyContent: 'center' }}>
+            <Row>
+              <Icon name="trash" size={sc(16)} color={c.red} />
+              <Txt w={700} size={13} color={c.red} style={{ flex: 1 }}>
+                {L(confirmDelete ? 'deleteConfirm' : 'deleteAcc')}
+              </Txt>
+              {deleting ? <ActivityIndicator color={c.red} /> : null}
+            </Row>
+          </Press>
+          <Txt size={11} muted style={{ lineHeight: sc(15) }}>
+            {L('deleteNote')}
+          </Txt>
+          {legalLink(L('manage'), manage)}
+        </Card>
+      ) : null}
     </Screen>
   );
 }

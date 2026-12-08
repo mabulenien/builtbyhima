@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef } from 'react';
-import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, StyleProp, StyleSheet, View, ViewProps, ViewStyle } from 'react-native';
+import { AccessibilityInfo, AccessibilityRole, AccessibilityState, Animated, Easing, Image, Insets, Platform, Pressable, StyleProp, StyleSheet, View, ViewProps, ViewStyle } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { useApp, useDir } from '../state/app';
@@ -51,6 +51,9 @@ export function Press({
   disabled,
   accessibilityLabel,
   onLongPress,
+  hitSlop = 8,
+  role = 'button',
+  state,
 }: {
   onPress?: () => void;
   onLongPress?: () => void;
@@ -59,14 +62,19 @@ export function Press({
   haptic?: boolean;
   disabled?: boolean;
   accessibilityLabel?: string;
+  /** extra touch area around the control (Apple asks for at least 44 pt) */
+  hitSlop?: number | Insets;
+  role?: AccessibilityRole;
+  state?: AccessibilityState;
 }) {
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={role}
       accessibilityLabel={accessibilityLabel}
+      accessibilityState={state}
       disabled={disabled}
       // Apple asks for touch targets of at least 44 pt; this widens small controls
-      hitSlop={8}
+      hitSlop={hitSlop}
       onPress={() => {
         if (haptic) tap();
         onPress?.();
@@ -253,7 +261,7 @@ export function Pill({
           borderRadius: 999,
           paddingVertical: sc(big ? 6 : 3),
           paddingHorizontal: sc(big ? 11 : 9),
-          backgroundColor: solid ? c.lime : warn ? 'rgba(255,122,61,0.16)' : lime ? c.limeSoft : c.panel2,
+          backgroundColor: solid ? c.lime : warn ? 'rgba(252,147,31,0.16)' : lime ? c.limeSoft : c.panel2,
           alignSelf: 'flex-start',
         },
         style,
@@ -265,7 +273,14 @@ export function Pill({
       </Txt>
     </View>
   );
-  return onPress ? <Press onPress={onPress}>{content}</Press> : content;
+  // a small pill is ~20-26 pt tall: the touch area grows to at least 44 pt around it
+  return onPress ? (
+    <Press onPress={onPress} hitSlop={{ top: big ? 10 : 12, bottom: big ? 10 : 12, left: 8, right: 8 }}>
+      {content}
+    </Press>
+  ) : (
+    content
+  );
 }
 
 /** Progress bar that fills in when it appears. */
@@ -346,8 +361,9 @@ export function Ring({
   );
 }
 
-export function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
-  const { c, rtl } = useApp();
+/** On/off switch. `label` says what it switches (read by VoiceOver with its on/off state). */
+export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label?: string }) {
+  const { c, rtl, lang } = useApp();
   const anim = useRef(new Animated.Value(on ? 1 : 0)).current;
   useEffect(() => {
     Animated.timing(anim, { toValue: on ? 1 : 0, duration: 180, useNativeDriver: false }).start();
@@ -356,7 +372,13 @@ export function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) =
   const h = sc(24);
   const k = h - 4;
   return (
-    <Press onPress={() => onChange(!on)} accessibilityLabel={on ? 'on' : 'off'}>
+    <Press
+      onPress={() => onChange(!on)}
+      role="switch"
+      state={{ checked: on }}
+      accessibilityLabel={label ?? (lang === 'ar' ? (on ? 'مفعّل' : 'غير مفعّل') : on ? 'On' : 'Off')}
+      hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
+    >
       <View style={{ width: w, height: h, borderRadius: h / 2, backgroundColor: on ? c.lime : c.line, justifyContent: 'center', transform: rtl ? [{ scaleX: -1 }] : [] }}>
         <Animated.View
           style={{
@@ -382,8 +404,9 @@ export function Seg<T extends string>({ options, value, onChange }: { options: {
       {options.map((o) => {
         const on = o.value === value;
         return (
-          <Press key={o.value} onPress={() => onChange(o.value)}>
-            <View style={{ paddingVertical: sc(5), paddingHorizontal: sc(10), borderRadius: 999, backgroundColor: on ? c.fg : 'transparent' }}>
+          <Press key={o.value} onPress={() => onChange(o.value)} role="tab" state={{ selected: on }} accessibilityLabel={o.label}>
+            {/* 38 + the 3 pt padding on each side = a 44 pt tall control */}
+            <View style={{ minHeight: 38, justifyContent: 'center', paddingHorizontal: sc(12), borderRadius: 999, backgroundColor: on ? c.fg : 'transparent' }}>
               <Txt w={700} size={10.5} color={on ? c.bg : c.muted}>
                 {o.label}
               </Txt>
@@ -404,6 +427,22 @@ const ICON_LABEL: Partial<Record<IconName, [string, string]>> = {
   plus: ['Add', 'إضافة'],
   share: ['Share', 'مشاركة'],
   train: ['Training', 'التمرين'],
+  trash: ['Delete', 'حذف'],
+  cam: ['Camera', 'الكاميرا'],
+  search: ['Search', 'بحث'],
+  swap: ['Swap', 'تبديل'],
+  refresh: ['Refresh', 'تحديث'],
+  send: ['Send', 'إرسال'],
+  mic: ['Record voice note', 'تسجيل رسالة صوتية'],
+  play: ['Play', 'تشغيل'],
+  pause: ['Pause', 'إيقاف مؤقت'],
+  flag: ['Report', 'إبلاغ'],
+  ban: ['Block', 'حظر'],
+  calendar: ['Calendar', 'التقويم'],
+  chev: ['Open', 'فتح'],
+  check: ['Done', 'تم'],
+  scan: ['Scan', 'مسح'],
+  heart: ['Health', 'الصحة'],
 };
 
 /** Round glass icon button (back, bell, swap). */
@@ -412,7 +451,7 @@ export function IconBtn({ name, onPress, mirror, label }: { name: IconName; onPr
   const d = useDir();
   const size = sc(38);
   return (
-    <Press onPress={onPress} accessibilityLabel={label ?? ICON_LABEL[name]?.[lang === 'ar' ? 1 : 0] ?? name}>
+    <Press onPress={onPress} accessibilityLabel={label ?? ICON_LABEL[name]?.[lang === 'ar' ? 1 : 0]}>
       <View
         style={{
           width: size,
@@ -469,7 +508,7 @@ export function Avatar({ size = 34, onPress, of }: { name?: string; size?: numbe
 
 /** Small lime check circle (done) or empty ring (not done). */
 export function CheckDot({ done, size = 22, onPress }: { done: boolean; size?: number; onPress?: () => void }) {
-  const { c } = useApp();
+  const { c, lang } = useApp();
   const s = sc(size);
   const dot = (
     <View
@@ -487,7 +526,13 @@ export function CheckDot({ done, size = 22, onPress }: { done: boolean; size?: n
       {done ? <Icon name="check" size={s * 0.6} color={c.onLime} /> : null}
     </View>
   );
-  return onPress ? <Press onPress={onPress}>{dot}</Press> : dot;
+  return onPress ? (
+    <Press onPress={onPress} role="checkbox" state={{ checked: done }} accessibilityLabel={lang === 'ar' ? (done ? 'تم' : 'لم يتم') : done ? 'Done' : 'Not done'}>
+      {dot}
+    </Press>
+  ) : (
+    dot
+  );
 }
 
 /** Fades and slides children up when the screen opens (staggered by index). */

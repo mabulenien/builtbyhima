@@ -672,7 +672,7 @@ function SwapSheet({
   onClose: () => void;
   onPick: (i: number) => void;
 }) {
-  const { c, lang } = useApp();
+  const { c, lang, coached } = useApp();
   const d = useDir();
   const insets = useSafeAreaInsets();
   const ar = lang === "ar";
@@ -719,9 +719,13 @@ function SwapSheet({
             {ar ? "اختر وجبة أخرى" : "Pick another dish"}
           </Txt>
           <Txt size={12} muted>
-            {ar
-              ? "كلها من خطة مدربك وبنفس الهدف تقريباً. التبديل لليوم فقط."
-              : "All from your coach's plan, about the same targets. The swap is for today only."}
+            {coached
+              ? ar
+                ? "كلها من خطة مدربك وبنفس الهدف تقريباً. التبديل لليوم فقط."
+                : "All from your coach's plan, about the same targets. The swap is for today only."
+              : ar
+                ? "كلها من خطتك وبنفس الهدف تقريباً. التبديل لليوم فقط."
+                : "All from your meal plan, about the same targets. The swap is for today only."}
           </Txt>
           <ScrollView contentContainerStyle={{ gap: sc(8) }}>
             {meal?.alts.map((a, i) => {

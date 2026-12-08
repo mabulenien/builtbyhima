@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { TextInput, View } from 'react-native';
 
 import { Icon } from '../components/Icon';
@@ -23,6 +23,11 @@ export default function Water() {
   const { c, t, n, set, waterLog, waterMl, waterGoal, lang, showToast } = useApp();
   const d = useDir();
   const [custom, setCustom] = useState('');
+  // the newest list, also between fast taps before the screen re-renders, so no tap overwrites another
+  const logRef = useRef(waterLog);
+  useEffect(() => {
+    logRef.current = waterLog;
+  }, [waterLog]);
 
   const litres = (ml: number) => (ml / 1000).toFixed(ml % 1000 === 0 ? 0 : ml % 100 === 0 ? 1 : 2);
   const left = Math.max(0, waterGoal - waterMl);
@@ -34,13 +39,21 @@ export default function Water() {
     const now = new Date();
     // 24-hour time (no AM/PM needed, same in both languages)
     const at = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    const wasBelow = waterMl < waterGoal;
+    const cur = logRef.current;
+    const before = cur.reduce((sum, e) => sum + e.ml, 0);
+    const wasBelow = before < waterGoal;
     const amount = Math.round(ml);
-    set({ waterLog: [...waterLog, { id: `w${Date.now()}`, ml: amount, at }] });
-    if (wasBelow && waterMl + amount >= waterGoal) success();
+    const next = [...cur, { id: `w${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, ml: amount, at }];
+    logRef.current = next;
+    set({ waterLog: next });
+    if (wasBelow && before + amount >= waterGoal) success();
     else thud();
   };
-  const remove = (id: string) => set({ waterLog: waterLog.filter((e) => e.id !== id) });
+  const remove = (id: string) => {
+    const next = logRef.current.filter((e) => e.id !== id);
+    logRef.current = next;
+    set({ waterLog: next });
+  };
   const addCustom = () => {
     const ml = parseInt(custom, 10) || 0;
     add(ml);

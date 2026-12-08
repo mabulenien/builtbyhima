@@ -1,4 +1,4 @@
-// Deletes the signed-in user's account for good: their check-in photos and voice notes,
+// Deletes the signed-in user's account for good: all their files in every storage bucket,
 // then the login itself. Every table row (profile, plans, check-ins, sets,
 // health data) is removed with it (on delete cascade). Apple requires this.
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -22,41 +22,51 @@ Deno.serve(async (req) => {
   if (whoErr || !who?.user) return json({ error: 'not_signed_in' }, 401);
   const uid = who.user.id;
 
-  // photos live in checkin-photos/<uid>/<checkin id>/<front|side|back>.jpg
-  const bucket = admin.storage.from('checkin-photos');
-  const { data: folders } = await bucket.list(uid, { limit: 1000 });
-  const paths: string[] = [];
-  for (const f of folders ?? []) {
-    const { data: files } = await bucket.list(`${uid}/${f.name}`, { limit: 100 });
-    if (files && files.length) for (const file of files) paths.push(`${uid}/${f.name}/${file.name}`);
-    else paths.push(`${uid}/${f.name}`);
-  }
-  if (paths.length) {
-    const { error } = await bucket.remove(paths);
-    if (error) return json({ error: 'photos' }, 500);
+  // Every file of this person in every storage bucket: check-in photos (checkin-photos/<uid>/<checkin>/...),
+  // community wall photos (community-photos/<uid>/...), chat photos and voice notes (chat-photos/<uid>/...,
+  // voice-notes/<uid>/...) and any InBody upload or future bucket that keeps files under <uid>/.
+  // All buckets are swept (not a fixed list), so a new bucket can't be forgotten.
+  const { data: buckets, error: bucketsErr } = await admin.storage.listBuckets();
+  if (bucketsErr) return json({ error: 'storage' }, 500);
+  for (const b of buckets ?? []) {
+    const err = await removeFolder(admin, b.id, uid);
+    if (err) return json({ error: 'storage', bucket: b.id }, 500);
   }
 
-  // voice notes of this person's chat live in voice-notes/<uid>/<file>
-  const voice = admin.storage.from('voice-notes');
-  for (;;) {
-    const { data: notes } = await voice.list(uid, { limit: 1000 });
-    if (!notes?.length) break;
-    const { error } = await voice.remove(notes.map((f) => `${uid}/${f.name}`));
-    if (error) return json({ error: 'voice' }, 500);
-    if (notes.length < 1000) break;
-  }
-
-  // before/after pictures shared on the community wall: community-photos/<uid>/<file>
-  const wall = admin.storage.from('community-photos');
-  for (;;) {
-    const { data: pics } = await wall.list(uid, { limit: 1000 });
-    if (!pics?.length) break;
-    const { error } = await wall.remove(pics.map((f) => `${uid}/${f.name}`));
-    if (error) return json({ error: 'community' }, 500);
-    if (pics.length < 1000) break;
-  }
+  // TODO(owner): Sign in with Apple token revocation (Apple guideline 5.1.1(v)).
+  // When the person signed up with Apple, Apple asks apps to revoke the user's token on delete:
+  // POST https://appleid.apple.com/auth/revoke with client_id=com.builtbyhima.app, a client_secret JWT
+  // signed with the Sign in with Apple key (.p8, Key ID, Team ID L5HAR7YT93) and the user's refresh token.
+  // Needs from the owner: the .p8 key + Key ID as function secrets (APPLE_SIWA_KEY, APPLE_SIWA_KEY_ID),
+  // and the Apple refresh token saved at sign-in. Until then this step is skipped.
 
   const { error } = await admin.auth.admin.deleteUser(uid);
   if (error) return json({ error: 'failed' }, 500);
   return json({ ok: true });
 });
+
+type Admin = ReturnType<typeof createClient>;
+
+/** Removes every file under <prefix>/ in a bucket, going into sub-folders. Returns an error text or null. */
+async function removeFolder(admin: Admin, bucket: string, prefix: string, depth = 0): Promise<string | null> {
+  if (depth > 5) return null;
+  const store = admin.storage.from(bucket);
+  for (let round = 0; round < 50; round++) {
+    const { data: items, error } = await store.list(prefix, { limit: 1000 });
+    if (error) return error.message;
+    if (!items?.length) return null;
+    // files have an id; folders don't
+    const files = items.filter((x) => x.id).map((x) => `${prefix}/${x.name}`);
+    const folders = items.filter((x) => !x.id).map((x) => `${prefix}/${x.name}`);
+    for (const f of folders) {
+      const err = await removeFolder(admin, bucket, f, depth + 1);
+      if (err) return err;
+    }
+    if (files.length) {
+      const { error: rmErr } = await store.remove(files);
+      if (rmErr) return rmErr.message;
+    }
+    if (items.length < 1000) return null;
+  }
+  return null;
+}

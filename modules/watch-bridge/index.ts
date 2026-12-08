@@ -9,9 +9,66 @@ type Bridge = {
   watchReady(): boolean;
   sendLive?(json: string): void;
   lastWatchLive?(): string;
-  addListener(event: 'onWatchSets' | 'onWatchLive' | 'onWatchAction', cb: (e: { json: string }) => void): Sub;
+  /** a set / action message is handled: the native inbox lets it go */
+  ackWatch?(key: string): void;
+  /** a listener for this kind just started: send everything of it still waiting */
+  drainWatch?(kind: 'sets' | 'action'): void;
+  addListener(event: 'onWatchSets' | 'onWatchLive' | 'onWatchAction', cb: (e: { json: string; key?: string }) => void): Sub;
 };
 const native = Platform.OS === 'ios' ? requireOptionalNativeModule<Bridge>('WatchBridge') : null;
+
+function ack(key?: string) {
+  if (!key) return;
+  try {
+    native?.ackWatch?.(key);
+  } catch {
+    // never break the app for the watch
+  }
+}
+
+/** Messages kept by the native side until acked: each is handled once per run, acked when the handler is done
+ * (a handler that fails leaves it there for the next launch). */
+function listenKept<T>(event: 'onWatchSets' | 'onWatchAction', kind: 'sets' | 'action', cb: (v: T) => void | Promise<unknown>): () => void {
+  if (!native?.addListener) return () => {};
+  const seen = new Set<string>();
+  try {
+    const sub = native.addListener(event, (e) => {
+      if (e.key) {
+        if (seen.has(e.key)) return;
+        seen.add(e.key);
+      }
+      let parsed: T;
+      try {
+        parsed = JSON.parse(e.json) as T;
+      } catch {
+        ack(e.key); // a broken message never gets better
+        return;
+      }
+      let done: void | Promise<unknown>;
+      try {
+        done = cb(parsed);
+      } catch {
+        if (e.key) seen.delete(e.key);
+        return;
+      }
+      Promise.resolve(done).then(
+        () => ack(e.key),
+        () => {
+          if (e.key) seen.delete(e.key);
+        },
+      );
+    });
+    // an event sent before this listener existed was dropped: ask for what is still waiting
+    try {
+      native.drainWatch?.(kind);
+    } catch {
+      // older native build
+    }
+    return () => sub.remove();
+  } catch {
+    return () => {};
+  }
+}
 
 /** All the sets of one exercise done on the watch, and the set numbers just unticked (removed). */
 export type WatchSets = { date: string; dayId: string; exerciseId: string; sets: { set_no: number; kg: number; reps: number }[]; removed?: number[] };
@@ -34,21 +91,10 @@ export function sendTodayToWatch(json: string) {
   }
 }
 
-/** Calls back with the sets of one exercise each time they change on the watch. */
-export function onWatchSets(cb: (s: WatchSets) => void): () => void {
-  if (!native?.addListener) return () => {};
-  try {
-    const sub = native.addListener('onWatchSets', (e) => {
-      try {
-        cb(JSON.parse(e.json));
-      } catch {
-        // ignore a broken message
-      }
-    });
-    return () => sub.remove();
-  } catch {
-    return () => {};
-  }
+/** Calls back with the sets of one exercise each time they change on the watch. Return a promise that
+ * settles when they are saved: until then the message stays waiting on the native side. */
+export function onWatchSets(cb: (s: WatchSets) => void | Promise<unknown>): () => void {
+  return listenKept<WatchSets>('onWatchSets', 'sets', cb);
 }
 
 /** The running workout as both sides see it. Times are epoch milliseconds. */
@@ -68,8 +114,11 @@ export type LiveState = {
   hrOnly?: boolean;
   /** the cardio at the end of the workout started (epoch ms; 0 = not yet) */
   cardioStart?: number;
-  /** when the workout started (epoch ms) */
+  /** when the workout started (epoch ms): the first set ticked */
   startedAt?: number;
+  /** set numbers unticked on the side that sent this, per exercise id: the other side drops them
+   * (both sides merge the sets lists by set number, so a missing set alone does not mean it was unticked) */
+  removed?: Record<string, number[]>;
 };
 
 export function sendLiveToWatch(s: LiveState) {
@@ -109,18 +158,7 @@ export function onWatchLive(cb: (s: LiveState) => void): () => void {
 /** A button pressed on a BBH reminder on the watch (the watch passes it to the phone). */
 export type WatchAction = { id: string; action: string; category: string; at: number; mealId?: string; url?: string };
 
-export function onWatchAction(cb: (a: WatchAction) => void): () => void {
-  if (!native?.addListener) return () => {};
-  try {
-    const sub = native.addListener('onWatchAction', (e) => {
-      try {
-        cb(JSON.parse(e.json));
-      } catch {
-        // ignore a broken message
-      }
-    });
-    return () => sub.remove();
-  } catch {
-    return () => {};
-  }
+/** Return a promise that settles when the action is done (and its id remembered): until then it stays waiting natively. */
+export function onWatchAction(cb: (a: WatchAction) => void | Promise<unknown>): () => void {
+  return listenKept<WatchAction>('onWatchAction', 'action', cb);
 }

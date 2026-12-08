@@ -35,9 +35,20 @@ export default function CheckIn() {
   const [photos, setPhotos] = useState<Partial<Record<PhotoPos, string>>>({});
   const [scores, setScores] = useState({ energy: 3, sleep: 3, hunger: 3, stress: 3 });
   const [busy, setBusy] = useState(false);
+  // measurements typed outside 20–200 cm: shown under the box, and the check-in waits until they are fixed
+  const [bad, setBad] = useState<Record<string, boolean>>({});
+  const markBad = (k: string) => (b: boolean) => setBad((x) => (x[k] === b ? x : { ...x, [k]: b }));
 
   // the Navy estimate needs every measurement typed in; without them there is no body fat from it
-  const navyBf = waist != null && neck != null && (sex !== 'female' || hips != null) ? navyBodyFat({ sex, height, waist, neck, hips: hips ?? 0 }) : null;
+  // (the neck must be smaller than the waist, or the formula gives nonsense)
+  const neckTooBig = waist != null && neck != null && neck >= waist;
+  const navyBf = waist != null && neck != null && !neckTooBig && (sex !== 'female' || hips != null) ? navyBodyFat({ sex, height, waist, neck, hips: hips ?? 0 }) : null;
+  const ar = app.lang === 'ar';
+  // the first check-in has no last week to compare with
+  const first = data.checkins.length === 0;
+  const same = Math.abs(weight - prevWeight) < 0.05;
+  // today's day name (day.0 = Saturday), so a check-in on another day is not titled with the planned day
+  const todayIdx = (new Date().getDay() + 1) % 7;
   // a real InBody scan from the last 7 days is the other way to get body fat
   const ib = useInbody(data.session?.user.id ?? null);
   const lastScan = ib.sample ? undefined : ib.scans[ib.scans.length - 1];
@@ -49,7 +60,7 @@ export default function CheckIn() {
   const bf: number | null = fromScan ? inbodyBf! : navyBf;
   const prevBf = prev?.body_fat_pct ?? null;
   const dw = weight - prevWeight;
-  const arrow = (v: number) => (v <= 0 ? '▼' : '▲');
+  const arrow = (v: number) => (Math.abs(v) < 0.05 ? '' : v < 0 ? '▼ ' : '▲ ');
 
   const takePhoto = async (key: PhotoPos) => {
     const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.8, allowsEditing: false };
@@ -72,6 +83,7 @@ export default function CheckIn() {
 
   const send = async () => {
     if (busy) return;
+    if (Object.values(bad).some(Boolean)) return showToast(ar ? 'صحّح القياسات المظللة أولًا.' : 'Fix the measurements marked in orange first.');
     setBusy(true);
     const err = await data.addCheckin(
       // empty measurements and body fat are saved as nothing (the columns allow null)
@@ -101,7 +113,7 @@ export default function CheckIn() {
       // on their own: it is saved privately and the app gives the feedback
       set({ weight, lastCheckin: { weight, bf: bf ?? app.lastCheckin?.bf ?? 0 } });
       const diff = Math.abs(dw).toFixed(1);
-      if (!err) showToast(t(Math.abs(dw) < 0.05 ? 'ci.fbSame' : dw < 0 ? 'ci.fbDown' : 'ci.fbUp', { n: diff }));
+      if (!err) showToast(first ? t('ci.saved') : t(same ? 'ci.fbSame' : dw < 0 ? 'ci.fbDown' : 'ci.fbUp', { n: diff }));
     }
     goBack();
   };
@@ -169,6 +181,8 @@ export default function CheckIn() {
 
   return (
     <Screen
+      // extra room under the last row, so on small phones nothing ends right at the pinned button
+      style={{ paddingBottom: sc(28) }}
       footer={
         busy ? (
           <View style={{ paddingVertical: sc(14), alignItems: 'center', gap: sc(6) }}>
@@ -185,10 +199,11 @@ export default function CheckIn() {
       <Row between>
         <IconBtn name="back" mirror onPress={goBack} label={t('common.back')} />
         <Txt v="display" size={17}>
-          {t('ci.title', { day: t(`dayFull.${checkinDay}` as StringKey) })}
+          {t('ci.title', { day: t(`dayFull.${todayIdx}` as StringKey) })}
         </Txt>
+        {/* the program week belongs to a coaching package; on your own there is none */}
         <Txt size={11} muted style={{ minWidth: sc(38) }} align="end">
-          {t('ci.week', { n: data.program.week })}
+          {coached ? t('ci.week', { n: data.program.week }) : ''}
         </Txt>
       </Row>
 
@@ -204,9 +219,12 @@ export default function CheckIn() {
             <View style={{ marginVertical: sc(6), alignItems: 'flex-start' }}>
               <NumField label={t('ci.weight')} value={weight} step={0.1} min={30} max={300} size={22} noButtons onChange={setWeight} />
             </View>
-            <Txt size={11} lime={dw <= 0} color={dw > 0 ? c.orange : undefined}>
-              {arrow(dw)} {t('ci.thisWeek', { n: Math.abs(dw).toFixed(1) })}
-            </Txt>
+            {first ? null : (
+              <Txt size={11} lime={!same && dw < 0} color={same ? c.muted : dw > 0 ? c.orange : undefined}>
+                {arrow(dw)}
+                {t('ci.thisWeek', { n: Math.abs(dw).toFixed(1) })}
+              </Txt>
+            )}
           </Card>
           <Card pad={10} style={{ flex: 1 }}>
             <Label>{t(fromScan ? 'ci.bfScan' : 'ci.bf')}</Label>
@@ -218,8 +236,9 @@ export default function CheckIn() {
               </Txt>
             </Txt>
             {prevBf != null && bf != null ? (
-              <Txt size={11} lime={bf - prevBf <= 0} color={bf - prevBf > 0 ? c.orange : undefined}>
-                {arrow(bf - prevBf)} {n(Math.abs(bf - prevBf).toFixed(1))}
+              <Txt size={11} lime={bf - prevBf <= -0.05} color={bf - prevBf >= 0.05 ? c.orange : Math.abs(bf - prevBf) < 0.05 ? c.muted : undefined}>
+                {arrow(bf - prevBf)}
+                {n(Math.abs(bf - prevBf).toFixed(1))}
               </Txt>
             ) : null}
             <Row gap={4} style={{ marginTop: sc(2) }}>
@@ -250,13 +269,18 @@ export default function CheckIn() {
 
       <Rise i={1}>
         <Card padV={4} padH={12}>
-          <Measure label={t('ci.waist')} value={waist} hint={prev?.waist_cm} onChange={setWaist} />
+          <Measure label={t('ci.waist')} value={waist} hint={prev?.waist_cm} onChange={setWaist} onBad={markBad('waist')} />
           <Divider />
-          <Measure label={t('ci.neck')} value={neck} hint={prev?.neck_cm} onChange={setNeck} />
+          <Measure label={t('ci.neck')} value={neck} hint={prev?.neck_cm} onChange={setNeck} onBad={markBad('neck')} />
+          {neckTooBig ? (
+            <Txt size={11} color={c.orange} style={{ paddingBottom: sc(6) }}>
+              {ar ? 'يجب أن يكون محيط الرقبة أصغر من محيط الخصر لحساب نسبة الدهون.' : 'Your neck must be smaller than your waist to work out body fat.'}
+            </Txt>
+          ) : null}
           {sex === 'female' ? (
             <>
               <Divider />
-              <Measure label={t('ci.hips')} value={hips} hint={prev?.hips_cm} onChange={setHips} />
+              <Measure label={t('ci.hips')} value={hips} hint={prev?.hips_cm} onChange={setHips} onBad={markBad('hips')} />
             </>
           ) : null}
         </Card>
@@ -300,30 +324,48 @@ export default function CheckIn() {
   );
 }
 
-/** A measurement box that starts empty: last week's number is only a grey hint; empty = not saved. */
-function Measure({ label, value, hint, onChange }: { label: string; value: number | null; hint?: number | null; onChange: (v: number | null) => void }) {
-  const { t, c } = useApp();
+/** A measurement box that starts empty: last week's number is only a grey hint; empty = not saved.
+ * A number outside 20–200 cm is not saved, and the box says so under it. */
+function Measure({ label, value, hint, onChange, onBad }: { label: string; value: number | null; hint?: number | null; onChange: (v: number | null) => void; onBad: (bad: boolean) => void }) {
+  const { t, c, lang } = useApp();
   const [text, setText] = useState(value == null ? '' : String(value));
+  const typed = parseFloat(latinDigits(text).replace(/[,٫]/g, '.').replace(/[^0-9.]/g, ''));
+  const bad = text.trim() !== '' && !(Number.isFinite(typed) && typed >= 20 && typed <= 200);
   return (
-    <Row between style={{ paddingVertical: sc(6) }}>
-      <Txt size={13} muted>
-        {label} · {t('common.cm')}
-      </Txt>
-      <TextInput
-        value={text}
-        onChangeText={(x) => {
-          setText(x);
-          const v = parseFloat(latinDigits(x).replace(/[^0-9.]/g, ''));
-          onChange(Number.isFinite(v) && v >= 20 && v <= 200 ? Math.round(v * 10) / 10 : null);
-        }}
-        placeholder={hint != null ? String(Number(hint)) : '–'}
-        placeholderTextColor={c.muted}
-        keyboardType="decimal-pad"
-        returnKeyType="done"
-        maxLength={5}
-        accessibilityLabel={label}
-        style={{ fontFamily: 'Oswald_600SemiBold', fontSize: sc(15), color: c.fg, minWidth: sc(76), minHeight: 44, textAlign: 'center', borderRadius: sc(10), borderWidth: 1, borderColor: c.line, backgroundColor: c.panel2 }}
-      />
-    </Row>
+    <View style={{ paddingVertical: sc(6), gap: sc(4) }}>
+      <Row between>
+        <Txt size={13} muted style={{ flex: 1 }} numberOfLines={1}>
+          {label}
+        </Txt>
+        {/* "cm" sits inside the box as a suffix, so a long label never wraps */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', width: sc(112), minHeight: 44, borderRadius: sc(10), borderWidth: 1, borderColor: bad ? c.orange : c.line, backgroundColor: c.panel2, paddingHorizontal: sc(8) }}>
+          <TextInput
+            value={text}
+            onChangeText={(x) => {
+              setText(x);
+              const v = parseFloat(latinDigits(x).replace(/[,٫]/g, '.').replace(/[^0-9.]/g, ''));
+              const ok = Number.isFinite(v) && v >= 20 && v <= 200;
+              onChange(ok ? Math.round(v * 10) / 10 : null);
+              onBad(x.trim() !== '' && !ok);
+            }}
+            placeholder={hint != null ? String(Number(hint)) : '–'}
+            placeholderTextColor={c.muted}
+            keyboardType="decimal-pad"
+            returnKeyType="done"
+            maxLength={5}
+            accessibilityLabel={label}
+            style={{ flex: 1, width: '100%', minWidth: 0, fontFamily: 'Oswald_600SemiBold', fontSize: sc(15), color: c.fg, minHeight: 44, textAlign: 'center' }}
+          />
+          <Txt size={11} muted>
+            {t('common.cm')}
+          </Txt>
+        </View>
+      </Row>
+      {bad ? (
+        <Txt size={11} color={c.orange}>
+          {lang === 'ar' ? 'أدخل قياسًا من 20 إلى 200 سم.' : 'Enter a measurement between 20 and 200 cm.'}
+        </Txt>
+      ) : null}
+    </View>
   );
 }

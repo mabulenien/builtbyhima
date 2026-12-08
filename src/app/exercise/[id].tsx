@@ -20,6 +20,7 @@ import { dayList, useData } from '../../state/data';
 import { sc } from '../../theme/scale';
 import { getLive, isTimed, publishLive, setOpenExercise, setRestText, subscribeLive, workoutDate } from '../../state/live';
 import { latinDigits } from '../../lib/digits';
+import { supabase } from '../../lib/supabase';
 
 const DEFAULT_REST = 90;
 
@@ -59,6 +60,13 @@ function arCount(v: string | number, f: ArForms) {
 
 type SetRow = { kg: string; reps: string; done: boolean };
 
+/** a weight as typed: digits and one decimal point only ("1e5" -> "15", "abc12" -> "12", "2,5" -> "2.5") */
+const cleanKg = (v: string) => {
+  const s = latinDigits(v).replace(/[,٫]/g, '.').replace(/[^0-9.]/g, '');
+  const dot = s.indexOf('.');
+  return (dot < 0 ? s : s.slice(0, dot + 1) + s.slice(dot + 1).replace(/\./g, '')).slice(0, 6);
+};
+
 // what was typed and ticked in this workout, per exercise, so Back / Next / a refresh never lose it.
 // Keyed by the day the workout started (yyyy-mm-dd), so a workout that runs past midnight keeps its sets.
 const drafts = new Map<string, SetRow[]>();
@@ -76,6 +84,13 @@ AsyncStorage.getItem(DRAFTS)
     for (const [k, v] of Object.entries(saved)) if (fresh(k) && !drafts.has(k)) drafts.set(k, v);
   })
   .catch(() => {});
+// signed out (or moved to another phone): the next person must not see these sets
+supabase.auth.onAuthStateChange((ev) => {
+  if (ev !== 'SIGNED_OUT') return;
+  drafts.clear();
+  if (saveTimer) clearTimeout(saveTimer);
+  AsyncStorage.removeItem(DRAFTS).catch(() => {});
+});
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 const saveDrafts = () => {
   if (saveTimer) clearTimeout(saveTimer);
@@ -230,7 +245,7 @@ export default function ExerciseScreen() {
   const doneSets = (rs: SetRow[]) =>
     rs
       .map((r, i) => ({ set_no: i + 1, kg: ex.bodyweight ? 0 : parseFloat(r.kg) || 0, reps: parseInt(r.reps, 10) || 0, done: r.done }))
-      .filter((r) => r.done && r.reps > 0)
+      .filter((r) => r.done && r.reps > 0 && r.reps <= 999 && r.kg >= 0 && r.kg <= 999)
       .map(({ done: _d, ...r }) => r);
   const toggle = (i: number) => {
     const row = rows[i];
@@ -240,6 +255,9 @@ export default function ExerciseScreen() {
     // a set is only ticked with its reps (or seconds), and with a weight unless it is a bodyweight move
     if (done && reps <= 0) return showToast(t(timed ? 'ex.needSec' : 'ex.needReps'));
     if (done && !ex.bodyweight && !(kg > 0)) return showToast(t('ex.needKg'));
+    // nothing a person can lift or repeat in one set: keep typos like 99999 out of the log
+    if (done && !ex.bodyweight && kg > 999) return showToast(lang === 'ar' ? 'الوزن من 0 إلى 999 كجم.' : 'Weight must be 0–999 kg.');
+    if (done && reps > 999) return showToast(lang === 'ar' ? (timed ? 'الثواني من 1 إلى 999.' : 'التكرارات من 1 إلى 999.') : timed ? 'Seconds must be 1–999.' : 'Reps must be 1–999.');
     const nextRows = rows.map((r, j) => (j === i ? { ...r, done } : r));
     setRows(nextRows);
     // every ticked set is saved the moment it is ticked (kept on the phone if there is no signal);
@@ -261,16 +279,16 @@ export default function ExerciseScreen() {
     const done = doneSets(rows);
     if (done.length) logSets(planDay?.id, ex.id, done, { date: day0 });
     if (isLast) {
-      // the cardio is the last part of the workout: its own screen, then the report
-      if (planDay && planDay.cardio?.minutes > 0) {
+      // the workout is done once at least one set of it is logged ("done today" follows the logged sets)
+      const any = done.length > 0 || list.some((e) => todaySets(e.id, day0).length > 0 || (drafts.get(`${day0}|${e.id}`) ?? []).some((r) => r.done));
+      // the cardio is the last part of the workout: its own screen, then the report (only after real sets)
+      if (any && planDay && planDay.cardio?.minutes > 0) {
         publishLive({ current: 'cardio', cardioStart: Date.now(), restEnd: 0, restTotal: 0 });
         router.push(`/cardio-run?day=${planDay.id}&ex=${ex.id}` as never);
         return;
       }
       const startedAt = getLive().startedAt;
       publishLive({ active: false, current: '', restEnd: 0, restTotal: 0 });
-      // the workout is done once at least one set of it is logged ("done today" follows the logged sets)
-      const any = done.length > 0 || list.some((e) => todaySets(e.id, day0).length > 0 || (drafts.get(`${day0}|${e.id}`) ?? []).some((r) => r.done));
       // close the exercise screens, so Back from the Win Shot (or here) goes to the tabs
       const stacked = router.canDismiss();
       if (stacked) router.dismissAll();
@@ -296,6 +314,8 @@ export default function ExerciseScreen() {
 
   return (
     <Screen
+      // extra room under the set table, so on small phones the last set never ends at the pinned buttons
+      style={{ paddingBottom: sc(28) }}
       footer={
         <View style={{ gap: sc(10) }}>
           {rest > 0 || best ? (
@@ -480,8 +500,9 @@ export default function ExerciseScreen() {
                   ) : (
                   <TextInput
                     value={r.kg}
-                    onChangeText={(v) => edit(i, { kg: latinDigits(v) })}
+                    onChangeText={(v) => edit(i, { kg: cleanKg(v) })}
                     keyboardType="decimal-pad"
+                    maxLength={6}
                     selectTextOnFocus
                     editable={!r.done}
                     style={[cell, { borderRadius: 7, borderWidth: 1, borderColor: isActive ? c.limeText : 'transparent' }]}
@@ -491,8 +512,9 @@ export default function ExerciseScreen() {
                 <View style={{ width: sc(48), paddingHorizontal: sc(4) }}>
                   <TextInput
                     value={r.reps}
-                    onChangeText={(v) => edit(i, { reps: latinDigits(v).replace(/[^0-9]/g, '') })}
+                    onChangeText={(v) => edit(i, { reps: latinDigits(v).replace(/[^0-9]/g, '').slice(0, 3) })}
                     keyboardType="number-pad"
+                    maxLength={3}
                     selectTextOnFocus
                     editable={!r.done}
                     style={[cell, { borderRadius: 7, borderWidth: 1, borderColor: 'transparent' }]}

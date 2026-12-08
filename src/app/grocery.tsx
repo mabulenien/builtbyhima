@@ -15,11 +15,55 @@ import {
   Row,
   thud,
 } from "../components/ui";
-import { groupNames, weeklyGrocery } from "../data/grocery";
+import { GroceryItem, GroupId, groupNames, weeklyGrocery } from "../data/grocery";
 import { goBack } from "../data/nav";
 import { useApp, useDir } from "../state/app";
 import { useData } from "../state/data";
 import { sc } from "../theme/scale";
+
+/** grams in an amount like "780 g" / "1.2 kg" / "780 جم" (null when it is not a weight) */
+function grams(a: string) {
+  const m = a.match(/^(\d+(?:\.\d+)?)\s*(g|kg|جم|كجم)$/);
+  return m ? parseFloat(m[1]) * (/k|ك/.test(m[2]) ? 1000 : 1) : null;
+}
+/** meals counted in an amount like "7 meals" / "7 وجبات" / "وجبتان" (null when it is not a meal count) */
+function mealsIn(a: string) {
+  if (a === "وجبة واحدة") return 1;
+  if (a === "وجبتان") return 2;
+  const m = a.match(/^(\d+)\s*(meals?|وجبات|وجبة)$/);
+  return m ? parseInt(m[1], 10) : null;
+}
+const gramText = (g: number, ar: boolean) =>
+  g >= 1000 ? `${Math.round(g / 100) / 10} ${ar ? "كجم" : "kg"}` : `${Math.round(g)} ${ar ? "جم" : "g"}`;
+/** "for 7 meals": an item with no amount is something to have at home for that many meals */
+const forMeals = (k: number, ar: boolean) =>
+  ar ? (k === 1 ? "لوجبة واحدة" : k === 2 ? "لوجبتين" : k % 100 >= 3 && k % 100 <= 10 ? `لـ ${k} وجبات` : `لـ ${k} وجبة`) : `for ${k} ${k === 1 ? "meal" : "meals"}`;
+// fruit eaten whole: one per meal, so it is a count ("× 7"), not "7 meals"
+const COUNTED = /apple|banana|orange|pear|peach|kiwi|تفاح|موز|برتقال|كمثرى|خوخ|كيوي/i;
+const RICE = /rice|basmati|أرز|رز/i;
+
+/** The list as shown: every kind of rice as one line, whole fruit counted, other no-amount items "for N meals". */
+function tidy(groups: { group: GroupId; items: GroceryItem[] }[], ar: boolean) {
+  return groups.map((g) => {
+    let items = g.items.map((it) => {
+      const k = mealsIn(it.amount);
+      if (k == null) return it;
+      return { ...it, amount: COUNTED.test(it.key) || COUNTED.test(it.name) ? `× ${k}` : forMeals(k, ar) };
+    });
+    const rice = g.group === "carbs" ? items.filter((it) => RICE.test(it.key) || RICE.test(it.name)) : [];
+    if (rice.length > 1) {
+      const g0 = rice.reduce((a, it) => a + (grams(it.amount) ?? 0), 0);
+      const merged: GroceryItem = {
+        key: rice.map((it) => it.key).join("+"),
+        name: ar ? "أرز (كل الأنواع في خطتك)" : "Rice (all kinds in your plan)",
+        amount: g0 > 0 ? gramText(g0, ar) : rice[0].amount,
+        group: g.group,
+      };
+      items = [merged, ...items.filter((it) => !rice.includes(it))];
+    }
+    return { ...g, items };
+  });
+}
 
 /** Saturday that starts this week, as the key the ticks belong to. */
 function weekKey() {
@@ -43,7 +87,7 @@ export default function Grocery() {
   const list =
     grocery.week === wk ? grocery : { week: wk, done: {}, mine: grocery.mine };
   const groups = useMemo(
-    () => weeklyGrocery(planMeals.meals, lang),
+    () => tidy(weeklyGrocery(planMeals.meals, lang), lang === "ar"),
     [planMeals.meals, lang],
   );
   const all = [

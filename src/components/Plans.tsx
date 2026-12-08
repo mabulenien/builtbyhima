@@ -2,25 +2,21 @@ import { router } from 'expo-router';
 import React from 'react';
 import { View } from 'react-native';
 
-import { StringKey } from '../i18n/strings';
 import { useB } from '../i18n/build';
 import { useApp, useDir } from '../state/app';
 import { sc } from '../theme/scale';
 import { Icon } from './Icon';
 import { Screen } from './Screen';
 import { Label, Txt } from './Txt';
-import { Btn, Card, Pill, Rise, Row, success } from './ui';
-
-const PROGRAMS = ['p1', 'p2', 'p3', 'p4'] as const;
+import { Btn, Card, Rise, Row } from './ui';
 
 // "Train on my own": this tab replaces the coach chat. The person picks the
 // program they run, and can move up to coaching with Hima from here.
 // On top are the two guided builders ("coach yourself"): build my workout, build my meals.
 export function Plans() {
-  const { c, t, program, set, showToast } = useApp();
+  const { c, t } = useApp();
   const b = useB();
   const d = useDir();
-  const current = (PROGRAMS as readonly string[]).includes(program) ? program : 'p1';
 
   return (
     <Screen tabs>
@@ -66,49 +62,8 @@ export function Plans() {
         ))}
       </Rise>
 
-      <Rise i={1}>
-        <Card highlight>
-          <Row between>
-            <Label lime>{t('plans.current')}</Label>
-            <Pill lime>{t('plans.active')}</Pill>
-          </Row>
-          <Txt v="display" size={20} style={{ marginTop: sc(5) }}>
-            {t(`plans.${current}` as StringKey)}
-          </Txt>
-          <Txt size={11} muted style={{ marginTop: sc(2) }}>
-            {t(`plans.${current}.d` as StringKey)}
-          </Txt>
-        </Card>
-      </Rise>
-
-      <Rise i={2} style={{ gap: sc(8) }}>
-        <Label>{t('plans.library')}</Label>
-        {PROGRAMS.filter((p) => p !== current).map((p) => (
-          <Card key={p} pad={12}>
-            <Row between>
-              <View style={{ flex: 1 }}>
-                <Txt w={800} size={14}>
-                  {t(`plans.${p}` as StringKey)}
-                </Txt>
-                <Txt size={11} muted>
-                  {t(`plans.${p}.d` as StringKey)}
-                </Txt>
-              </View>
-              <Btn
-                small
-                ghost
-                title={t('plans.start')}
-                onPress={() => {
-                  success();
-                  set({ program: p });
-                  showToast(t('plans.switched'));
-                }}
-              />
-            </Row>
-          </Card>
-        ))}
-      </Rise>
-
+      {/* the ready-made "Programs by Hima" only changed a label and never the plan itself: hidden until
+          picking one really switches the workout */}
       <Rise i={3}>
         <Card>
           <Txt v="display" size={18}>

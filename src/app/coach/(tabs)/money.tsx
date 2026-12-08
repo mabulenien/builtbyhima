@@ -6,7 +6,7 @@ import { Initials, shortDate } from '../../../components/CoachUI';
 import { ActionBtn, BarChart, Cols, DashHeader, DashPage, Empty, Kpi, Panel, SplitBar, Tag, TileGrid, useWide } from '../../../components/Dash';
 import { Txt } from '../../../components/Txt';
 import { Divider, IconBtn, Pill, Press, Rise, Row, Seg } from '../../../components/ui';
-import { byClient, byMonth, change, currenciesOf, MONTHS_AR, MONTHS_EN, Currency, expected, METHODS, money, monthlyRun, monthToDate, monthTotal, Payment, renewalRate, renewals, totals, yearTotal } from '../../../data/money';
+import { byClient, byMonth, change, currenciesOf, MONTHS_AR, MONTHS_EN, Currency, expected, METHODS, money, monthlyRun, monthToDate, monthTotal, Payment, renewalRate, renewals, renewalsIn, totals, yearTotal } from '../../../data/money';
 import { pkg } from '../../../data/coach';
 import { METHOD_KEY, useK } from '../../../i18n/coach';
 import { useApp, useDir } from '../../../state/app';
@@ -20,7 +20,7 @@ export default function CoachMoney() {
   const d = useDir();
   const k = useK();
   const wide = useWide();
-  const { rows, payments, loaded, refresh, client, setPaymentStatus } = useCoach();
+  const { rows, payments, loaded, refresh, client, setPaymentStatus, renewOnPaid } = useCoach();
   useFocusEffect(
     useCallback(() => {
       refresh();
@@ -37,9 +37,11 @@ export default function CoachMoney() {
   const lastMonth = monthTotal(payments, cur, 1);
   const year = yearTotal(payments, cur);
   const run = monthlyRun(rows, pays)[cur] ?? 0;
-  const due = useMemo(() => renewals(rows, pays, 30), [rows, pays]);
+  // renewals, pending money and package counts are all for the currency picked at the top
+  const dueAll = useMemo(() => renewals(rows, pays, 30), [rows, pays]);
+  const due = renewalsIn(dueAll, cur, curs[0] ?? 'EGP');
   const dueMoney = expected(due)[cur] ?? 0;
-  const pending = payments.filter((p) => p.status === 'pending');
+  const pending = payments.filter((p) => p.status === 'pending' && p.currency === cur);
   const pendingMoney = pending.filter((p) => p.currency === cur).reduce((a, p) => a + p.amount, 0);
   const rate = renewalRate(rows, pays);
   const chart = byMonth(payments, cur, 12);
@@ -48,7 +50,7 @@ export default function CoachMoney() {
   const ltv = useMemo(
     () =>
       rows
-        .map((r) => ({ r, v: (pays[r.id] ?? []).filter((p) => p.status === 'paid' && p.currency === cur).reduce((a, p) => a + p.amount, 0), count: (pays[r.id] ?? []).filter((p) => p.status === 'paid').length }))
+        .map((r) => ({ r, v: (pays[r.id] ?? []).filter((p) => p.status === 'paid' && p.currency === cur).reduce((a, p) => a + p.amount, 0), count: (pays[r.id] ?? []).filter((p) => p.status === 'paid' && p.currency === cur).length }))
         .filter((x) => x.v > 0)
         .sort((a, b) => b.v - a.v)
         .slice(0, 6),
@@ -60,7 +62,8 @@ export default function CoachMoney() {
   const markPaid = async (p: Payment) => {
     // a payment for the next package: once it is confirmed, the next package is booked in
     const who = client(p.client_id);
-    const renew = !!who && !!p.package_weeks && (pkg(who).state === 'ending' || pkg(who).state === 'ended' || pkg(who).state === 'none');
+    // (what was chosen when it was recorded, or, recorded elsewhere, when the package is ending)
+    const renew = !!who && !!p.package_weeks && (renewOnPaid(p.id) || pkg(who).state === 'ending' || pkg(who).state === 'ended' || pkg(who).state === 'none');
     if (await setPaymentStatus(p.id, 'paid', renew)) showToast(k('markedPaid'));
   };
 
@@ -106,7 +109,7 @@ export default function CoachMoney() {
   );
 
   const history = (
-    <Panel title={k('payments')} right={<Txt size={11} muted>{k('nPayments', { n: n(payments.length) })}</Txt>} flush>
+    <Panel title={k('payments')} right={<Pill onPress={() => router.push('/coach/payments' as never)}>{`${k('seeAll')} · ${n(payments.length)}`}</Pill>} flush>
       {payments.length ? (
         <View style={{ paddingHorizontal: sc(14), paddingBottom: sc(6) }}>
           {payments.slice(0, wide ? 14 : 8).map((p, i) => {
@@ -115,6 +118,8 @@ export default function CoachMoney() {
               <View key={p.id}>
                 {i > 0 ? <Divider /> : null}
                 <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10), paddingVertical: sc(9) }}>
+                  <Press onPress={() => router.push(`/coach/payment?edit=${p.id}` as never)} style={{ flex: 1 }} accessibilityLabel={k('editPayment')}>
+                  <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10) }}>
                   <Initials name={who?.full_name ?? '?'} size={30} />
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Txt w={700} size={12.5} numberOfLines={1}>
@@ -124,6 +129,8 @@ export default function CoachMoney() {
                       {`${n(shortDate(p.paid_on, lang))} · ${k(METHOD_KEY[p.method])}${p.package_weeks ? ` · ${k('nWeeks', { n: n(p.package_weeks) })}` : ''}`}
                     </Txt>
                   </View>
+                  </View>
+                  </Press>
                   <View style={{ alignItems: d.end === 'right' ? 'flex-end' : 'flex-start', gap: 3 }}>
                     <Txt w={800} size={12.5} latin color={p.status === 'refunded' ? c.muted : c.fg} style={p.status === 'refunded' ? { textDecorationLine: 'line-through' } : undefined}>
                       {money(p.amount, p.currency, n)}

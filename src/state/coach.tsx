@@ -10,6 +10,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { File } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { AppState, Platform } from "react-native";
@@ -47,12 +48,13 @@ type Ctx = {
   refresh: () => Promise<void>;
   client: (id: string) => ClientRow | undefined;
   loadClient: (id: string) => Promise<ClientDetail | null>;
-  /** save the coach's reply (may be empty) and mark the check-in as reviewed */
+  /** save the coach's reply (may be empty) and mark the check-in as reviewed; `again` = editing a reply already sent */
   review: (
     clientId: string,
     checkinId: string,
     reply: string,
     asMessage: string,
+    again?: boolean,
   ) => Promise<boolean>;
   savePackage: (
     clientId: string,
@@ -61,17 +63,35 @@ type Ctx = {
   saveNotes: (clientId: string, body: string) => Promise<boolean>;
   saveWorkout: (clientId: string, days: PlanDay[]) => Promise<string | null>;
   saveMeals: (clientId: string, plan: MealPlan) => Promise<string | null>;
-  /** record a payment; with `renew` the client's package starts again on the payment day */
+  /**
+   * record a payment; with `renew` the client's package starts again on the payment day.
+   * A pending payment only remembers the wish: the package starts when it is marked paid.
+   */
   addPayment: (
     p: Omit<Payment, "id" | "created_at">,
     renew: boolean,
   ) => Promise<boolean>;
-  /** with `renew` a payment marked paid also starts the client's next package */
+  /** with `renew` a payment marked paid also starts the client's next package (left out: what was chosen when it was recorded) */
   setPaymentStatus: (
     id: string,
     status: Payment["status"],
     renew?: boolean,
   ) => Promise<boolean>;
+  /** change a recorded payment (amount, currency, method, day, status, note) */
+  updatePayment: (
+    id: string,
+    p: Partial<Pick<Payment, "amount" | "currency" | "method" | "paid_on" | "status" | "note">>,
+    renew?: boolean,
+  ) => Promise<boolean>;
+  /** a pending payment that should start the next package once it is paid */
+  renewOnPaid: (id: string) => boolean;
+  /** reported community posts not reviewed yet (0 when there are none or it cannot be read) */
+  reports: number;
+  refreshReports: () => Promise<void>;
+  /** preview only: the sample reported post was kept or removed */
+  closeDemoReport: () => void;
+  /** preview only: the sample reported post is still waiting */
+  demoReportOpen: boolean;
   deletePayment: (id: string) => Promise<boolean>;
   /** the conversation was opened: its unread count is now 0 */
   seen: (clientId: string) => void;
@@ -87,6 +107,54 @@ export type WeighIn = {
 };
 
 const CoachContext = createContext<Ctx | null>(null);
+
+/** Pending payments recorded with "start the package again" on (kept on this phone). */
+const RENEW_KEY = "bbh:renew-on-paid";
+
+/** Reported posts are counted over the same window on Today, in the menu and on the list. */
+export const REPORT_WINDOW_DAYS = 30;
+/** Fallback for a server without reviewed_at: post id -> when the coach kept it (this phone only). */
+export const REPORTS_KEPT_KEY = "bbh:reports-kept";
+export type ReportRow = { post_id: string; reason: string; created_at: string; reviewed_at?: string | null };
+
+/** Read the kept-posts fallback (old format: a list of ids, kept "forever"). */
+export async function keptPosts(): Promise<Record<string, string>> {
+  try {
+    const v = JSON.parse((await AsyncStorage.getItem(REPORTS_KEPT_KEY)) ?? "{}");
+    if (Array.isArray(v)) return Object.fromEntries(v.map((id: string) => [id, "9999"]));
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * The reports in the window that still need the coach: not reviewed on the server, or (an
+ * older server without reviewed_at) made after the coach last kept that post on this phone.
+ */
+export async function openReports(): Promise<ReportRow[]> {
+  const since = new Date(Date.now() - REPORT_WINDOW_DAYS * 86400000).toISOString();
+  const withReview = await supabase
+    .from("community_reports")
+    .select("post_id, reason, created_at, reviewed_at")
+    .gte("created_at", since)
+    .is("reviewed_at", null)
+    .order("created_at", { ascending: false })
+    .limit(500);
+  if (!withReview.error) return (withReview.data ?? []) as ReportRow[];
+  const plain = await supabase
+    .from("community_reports")
+    .select("post_id, reason, created_at")
+    .gte("created_at", since)
+    .order("created_at", { ascending: false })
+    .limit(500);
+  if (plain.error) return [];
+  const kept = await keptPosts();
+  return ((plain.data ?? []) as ReportRow[]).filter((r) => !kept[r.post_id] || r.created_at > kept[r.post_id]);
+}
+
+/** A sample reported post, so the coach can see the review screen in the preview. */
+export const DEMO_REPORT_ID = "demo-report-1";
 
 const sortPays = (list: Payment[]) =>
   [...list].sort(
@@ -132,6 +200,42 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
   const [loaded, setLoaded] = useState(false);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [weights, setWeights] = useState<Record<string, WeighIn[]>>({});
+  const [reports, setReports] = useState(0);
+  const [renewIds, setRenewIds] = useState<Record<string, true>>({});
+  const demoReportOpen = useRef(true);
+  useEffect(() => {
+    AsyncStorage.getItem(RENEW_KEY).then(
+      (v) => {
+        try {
+          setRenewIds(v ? JSON.parse(v) : {});
+        } catch {}
+      },
+      () => {},
+    );
+  }, []);
+  const setRenewId = useCallback((id: string, on: boolean) => {
+    setRenewIds((cur) => {
+      if (!!cur[id] === on) return cur;
+      const next = { ...cur };
+      if (on) next[id] = true;
+      else delete next[id];
+      AsyncStorage.setItem(RENEW_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  }, []);
+
+  const refreshReports = useCallback(async () => {
+    if (demo) {
+      setReports(demoReportOpen.current ? 1 : 0);
+      return;
+    }
+    if (!uid || !isCoach) return setReports(0);
+    try {
+      setReports(new Set((await openReports()).map((r) => r.post_id)).size);
+    } catch {
+      setReports(0);
+    }
+  }, [demo, uid, isCoach]);
   const demoStore = useRef<{
     rows: ClientRow[];
     detail: Record<string, ClientDetail>;
@@ -141,11 +245,19 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
   const refresh = useCallback(async () => {
     if (demo) {
       if (!demoStore.current) {
-        const r = demoRows(app.lang);
+        const base = demoRows(app.lang);
+        const pays = sortPays(demoPayments(base));
+        // a client joined before their first payment
+        const r = base.map((row) => {
+          const first = pays.filter((p) => p.client_id === row.id).map((p) => p.paid_on).sort()[0];
+          return first && first < row.created_at.slice(0, 10)
+            ? { ...row, created_at: new Date(`${first}T09:00:00`).toISOString() }
+            : row;
+        });
         demoStore.current = {
           rows: r,
           detail: {},
-          payments: sortPays(demoPayments(r)),
+          payments: pays,
         };
       }
       const store = demoStore.current;
@@ -187,6 +299,8 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       setPayments(
         ((p.data ?? []) as Payment[]).map((x) => ({
           ...x,
+          // a former client whose account was deleted: the payment stays, without a client
+          client_id: x.client_id ?? "",
           amount: Number(x.amount),
         })),
       );
@@ -214,6 +328,9 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
     setLoaded(false);
     refresh();
   }, [refresh]);
+  useEffect(() => {
+    refreshReports();
+  }, [refreshReports]);
 
   // stay fresh: when the app comes back to the front, and when any message arrives
   useEffect(() => {
@@ -321,6 +438,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       checkinId: string,
       reply: string,
       asMessage: string,
+      again = false,
     ) => {
       const now = new Date().toISOString();
       const row = client(clientId);
@@ -329,14 +447,14 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
         if (d)
           d.checkins = d.checkins.map((x) =>
             x.id === checkinId
-              ? { ...x, coach_reply: reply || x.coach_reply, reviewed_at: now }
+              ? { ...x, coach_reply: reply || x.coach_reply, reviewed_at: again ? x.reviewed_at ?? now : now }
               : x,
           );
       } else {
         const { error } = await supabase
           .from("checkins")
           .update({
-            reviewed_at: now,
+            ...(again ? {} : { reviewed_at: now }),
             ...(reply ? { coach_reply: reply } : {}),
           })
           .eq("id", checkinId);
@@ -353,7 +471,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       }
       if (row)
         patch(clientId, {
-          to_review: Math.max(0, row.to_review - 1),
+          to_review: again ? row.to_review : Math.max(0, row.to_review - 1),
           ...(reply
             ? {
                 last_message: asMessage,
@@ -411,7 +529,8 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
         const d = demoStore.current?.detail[clientId];
         if (d) d.workout = { days };
       } else {
-        const body = { title: "Plan by Hima", days: clean, start_date: ymd(new Date()) };
+        // the plan's start day is set once, when it is made; editing it later keeps the client's week count
+        const body = { title: "Plan by Hima", days: clean };
         const upd = await supabase
           .from("workout_plans")
           .update(body)
@@ -422,7 +541,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
         if (!upd.data?.length) {
           const ins = await supabase
             .from("workout_plans")
-            .insert({ client_id: clientId, ...body });
+            .insert({ client_id: clientId, ...body, start_date: ymd(new Date()) });
           if (ins.error) return "failed";
         }
       }
@@ -487,7 +606,9 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       setPayments(next);
       if (demoStore.current) demoStore.current.payments = next;
       const who = client(p.client_id);
-      if (renew && p.package_weeks && who)
+      // money that has not arrived does not start a package: remember the wish until it is paid
+      if (renew && saved.status === "pending") setRenewId(saved.id, true);
+      if (renew && saved.status === "paid" && p.package_weeks && who)
         await savePackage(p.client_id, {
           name: p.package_name || who.package_name || "Coaching",
           weeks: p.package_weeks,
@@ -496,33 +617,45 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       return true;
     };
 
-    const setPaymentStatus = async (
+    const updatePayment = async (
       id: string,
-      st: Payment["status"],
+      change: Partial<Pick<Payment, "amount" | "currency" | "method" | "paid_on" | "status" | "note">>,
       renew?: boolean,
     ) => {
       const pay = payments.find((x) => x.id === id);
+      if (!pay) return false;
       if (!demo) {
         const { error } = await supabase
           .from("payments")
-          .update({ status: st })
+          .update(change)
           .eq("id", id);
         if (error) return false;
       }
-      const next = payments.map((x) =>
-        x.id === id ? { ...x, status: st } : x,
-      );
+      const updated = { ...pay, ...change };
+      const next = sortPays(payments.map((x) => (x.id === id ? updated : x)));
       setPayments(next);
       if (demoStore.current) demoStore.current.payments = next;
-      const who = pay ? client(pay.client_id) : undefined;
-      if (renew && st === "paid" && pay?.package_weeks && who)
+      // a pending payment arriving: start the next package if that was asked for when it was recorded
+      const becamePaid = pay.status !== "paid" && updated.status === "paid";
+      const wanted = renew ?? !!renewIds[id];
+      const who = client(pay.client_id);
+      if (becamePaid && wanted && pay.package_weeks && who)
         await savePackage(who.id, {
           name: pay.package_name || who.package_name || "Coaching",
           weeks: pay.package_weeks,
-          start: renewStart(who, pay.paid_on),
+          start: renewStart(who, updated.paid_on),
         });
+      if (updated.status === "pending") {
+        if (renew !== undefined) setRenewId(id, renew);
+      } else setRenewId(id, false);
       return true;
     };
+
+    const setPaymentStatus = (
+      id: string,
+      st: Payment["status"],
+      renew?: boolean,
+    ) => updatePayment(id, { status: st }, renew);
 
     const deletePayment = async (id: string) => {
       if (!demo) {
@@ -532,8 +665,11 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       const next = payments.filter((x) => x.id !== id);
       setPayments(next);
       if (demoStore.current) demoStore.current.payments = next;
+      setRenewId(id, false);
       return true;
     };
+
+    const renewOnPaid = (id: string) => !!renewIds[id];
 
     const seen = (clientId: string) => {
       if (client(clientId)?.unread) patch(clientId, { unread: 0 });
@@ -562,11 +698,22 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       saveMeals,
       addPayment,
       setPaymentStatus,
+      updatePayment,
+      renewOnPaid,
       deletePayment,
+      reports,
+      refreshReports: async () => {
+        await refreshReports();
+      },
+      closeDemoReport: () => {
+        demoReportOpen.current = false;
+        setReports(0);
+      },
+      demoReportOpen: demo && demoReportOpen.current && reports > 0,
       seen,
       touched,
     };
-  }, [rows, payments, weights, loaded, demo, isCoach, refresh, patch]);
+  }, [rows, payments, weights, loaded, demo, isCoach, refresh, patch, renewIds, setRenewId, reports, refreshReports]);
 
   return (
     <CoachContext.Provider value={value}>{children}</CoachContext.Provider>

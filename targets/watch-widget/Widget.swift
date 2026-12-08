@@ -64,8 +64,8 @@ struct BBHEntry: TimelineEntry {
     e.streak = d?.integer(forKey: "w.streak") ?? 0
     e.sex = d?.string(forKey: "w.sex") ?? "m"
     guard d?.string(forKey: "w.date") == today else {
-      e.fresh = false
-      return e
+      // the app has not run yet today: take today from the week it saved (no sets, water or meals yet)
+      return fromWeek(e, d, today)
     }
     e.title = d?.string(forKey: "w.title") ?? ""
     e.rest = d?.bool(forKey: "w.rest") ?? false
@@ -91,6 +91,49 @@ struct BBHEntry: TimelineEntry {
     e.back = d?.bool(forKey: "w.back") ?? false
     return e
   }
+
+  /// Today's plan from the week the watch app saved ("w.days", keyed by date).
+  private static func fromWeek(_ base: BBHEntry, _ d: UserDefaults?, _ today: String) -> BBHEntry {
+    var e = base
+    guard let days = d?.dictionary(forKey: "w.days"), let v = days[today] as? [String: Any] else {
+      e.fresh = false
+      return e
+    }
+    e.title = (v["title"] as? String) ?? ""
+    e.rest = (v["rest"] as? Bool) ?? false
+    e.total = (v["total"] as? Int) ?? 0
+    e.exercises = (v["exercises"] as? Int) ?? 0
+    e.minutes = (v["minutes"] as? Int) ?? 0
+    let lit = (v["lit"] as? String) ?? ""
+    e.lit = Set(lit.split(separator: ",").map(String.init))
+    e.back = (v["back"] as? Bool) ?? false
+    e.waterGoal = d?.integer(forKey: "w.waterGoal") ?? 0
+    // the streak saved yesterday may have counted yesterday's sets: it is still the streak going into today
+    return e
+  }
+}
+
+/// An Arabic count with its noun in the right form (MSA, Western digits).
+private func arCount(_ n: Int, one: String, two: String, few: String, many: String, zero: String) -> String {
+  let h = n % 100
+  if n == 1 { return one }
+  if n == 2 { return two }
+  if (3...10).contains(h) { return "\(n) \(few)" }
+  if h >= 11 { return "\(n) \(many)" }
+  return "\(n) \(zero)"
+}
+
+private func arSets(_ n: Int) -> String {
+  arCount(n, one: "مجموعة واحدة", two: "مجموعتان", few: "مجموعات", many: "مجموعةً", zero: "مجموعة")
+}
+
+/// After "من" (of): genitive, "2 من مجموعتين"
+private func arSetsOf(_ n: Int) -> String {
+  arCount(n, one: "مجموعة واحدة", two: "مجموعتين", few: "مجموعات", many: "مجموعةً", zero: "مجموعة")
+}
+
+private func arStreak(_ n: Int) -> String {
+  arCount(n, one: "يوم واحد متتالٍ", two: "يومان متتاليان", few: "أيام متتالية", many: "يومًا متتاليًا", zero: "يوم متتالٍ")
 }
 
 struct BBHProvider: TimelineProvider {
@@ -106,7 +149,10 @@ struct BBHProvider: TimelineProvider {
     if let end = now.restEnd, end > .now { entries.append(.load(at: end.addingTimeInterval(1))) }
     let midnight = Calendar.current.nextDate(after: .now, matching: DateComponents(hour: 0, minute: 2), matchingPolicy: .nextTime)
       ?? .now.addingTimeInterval(3600)
-    completion(Timeline(entries: entries, policy: .after(midnight)))
+    // just after midnight the next day shows by itself (from the saved week), even if nothing reloads us
+    let next = BBHEntry.load(at: midnight)
+    if next.date > (entries.last?.date ?? .now) { entries.append(next) }
+    completion(Timeline(entries: entries, policy: .after(midnight.addingTimeInterval(60))))
   }
 }
 
@@ -195,13 +241,20 @@ struct TodayCard: View {
           .font(.system(size: 16, weight: .heavy, design: .rounded)).foregroundStyle(cream)
           .lineLimit(1).minimumScaleFactor(0.7)
         Bar(value: e.progress, color: lime)
-        Text(e.done > 0 ? e.t("\(e.done) of \(e.total) sets", "\(e.done) من \(e.total) جولة")
-                        : e.t("\(e.exercises) exercises, \(e.minutes) min", "\(e.exercises) تمارين، \(e.minutes) د"))
+        Text(workoutLine)
           .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(muted).lineLimit(1)
       }
       Spacer(minLength: 0)
       Figure(e: e)
     }
+  }
+
+  private var workoutLine: String {
+    if e.done > 0 {
+      let ar: String = "\(e.done) من " + arSetsOf(e.total)
+      return e.t("\(e.done) of \(e.total) sets", ar)
+    }
+    return e.t("\(e.exercises) exercises, \(e.minutes) min", "\(e.exercises) تمارين، \(e.minutes) د")
   }
 
   private func restCard(_ end: Date) -> some View {
@@ -240,7 +293,7 @@ struct TodayCard: View {
         Text(e.title).font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(cream).lineLimit(1).minimumScaleFactor(0.7)
         HStack(spacing: 3) {
           Image(systemName: "flame.fill").foregroundStyle(orange)
-          Text(e.t("\(e.streak) day streak", "\(e.streak) يوم متتالي")).foregroundStyle(cream)
+          Text(e.t("\(e.streak) day streak", arStreak(e.streak))).foregroundStyle(cream)
         }
         .font(.system(size: 12, weight: .bold, design: .rounded))
       }
@@ -294,7 +347,7 @@ struct DayCard: View {
       .tint(lime)
       .widgetAccentable()
       VStack(alignment: .leading, spacing: 1) {
-        row("dumbbell.fill", lime, e.rest ? e.t("Rest day", "يوم راحة") : e.t("\(e.done)/\(e.total) sets", "\(e.done)/\(e.total) جولة"))
+        row("dumbbell.fill", lime, e.rest ? e.t("Rest day", "يوم راحة") : e.t("\(e.done)/\(e.total) sets", "\(e.done)/\(e.total) مجموعات"))
         row("fork.knife", peach, e.t("\(e.mealsDone)/\(e.mealsAll) meals", "\(e.mealsDone)/\(e.mealsAll) وجبات"))
         row("drop.fill", blue, e.t("\(liters(e.water))/\(liters(e.waterGoal)) L", "\(liters(e.water))/\(liters(e.waterGoal)) لتر"))
       }
@@ -441,7 +494,11 @@ struct InlineLine: View {
 // MARK: the widgets
 
 private extension View {
-  func bbhBackground() -> some View { containerBackground(.black.gradient, for: .widget) }
+  /// Also Western digits everywhere (an Arabic watch would show Arabic-Indic digits in numbers and timers).
+  func bbhBackground() -> some View {
+    containerBackground(.black.gradient, for: .widget)
+      .environment(\.locale, Locale(identifier: "en_US"))
+  }
 }
 
 /// Today's workout: the plan, the live rest, done, or rest day.

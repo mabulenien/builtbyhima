@@ -25,6 +25,8 @@ export default function CoachCheckin() {
   const [detail, setDetail] = useState<ClientDetail | null>(null);
   const [reply, setReply] = useState('');
   const [busy, setBusy] = useState(false);
+  // a reply already sent can be changed (the corrected one is sent to the client again)
+  const [editing, setEditing] = useState(false);
   const { loadClient } = coach;
   useEffect(() => {
     let live = true;
@@ -43,11 +45,22 @@ export default function CoachCheckin() {
     if (busy || !x) return;
     setBusy(true);
     const text = reply.trim();
-    const ok = await coach.review(clientId, x.id, text, `${k('replyPrefix')}${text}`);
+    const again = !!x.reviewed_at;
+    if (again && (!text || text === (x.coach_reply ?? ''))) {
+      setBusy(false);
+      setEditing(false);
+      return;
+    }
+    const ok = await coach.review(clientId, x.id, text, `${k(again ? 'replyEditedPrefix' : 'replyPrefix')}${text}`, again);
     setBusy(false);
     if (!ok) return showToast(k('failed'));
     success();
     showToast(text ? k('replySent') : k('saved'));
+    if (again) {
+      setEditing(false);
+      setDetail((d) => (d ? { ...d, checkins: d.checkins.map((y) => (y.id === x.id ? { ...y, coach_reply: text } : y)) } : d));
+      return;
+    }
     goBack();
   };
 
@@ -86,7 +99,16 @@ export default function CoachCheckin() {
   );
 
   return (
-    <Screen gap={14} footer={x && !x.reviewed_at ? <Btn title={busy ? '…' : reply.trim() ? k('sendReply') : k('markReviewed')} onPress={send} /> : undefined}>
+    <Screen
+      gap={14}
+      footer={
+        x && !x.reviewed_at ? (
+          <Btn title={busy ? '…' : reply.trim() ? k('sendReply') : k('markReviewed')} onPress={send} />
+        ) : x && editing ? (
+          <Btn title={busy ? '…' : k('saveReply')} onPress={send} ghost={!reply.trim() || reply.trim() === (x.coach_reply ?? '')} />
+        ) : undefined
+      }
+    >
       <Rise i={0}>
         <Row gap={10}>
           <IconBtn name="back" mirror onPress={goBack} label="back" />
@@ -175,8 +197,20 @@ export default function CoachCheckin() {
           </Rise>
 
           <Rise i={5} style={{ gap: sc(8) }}>
-            <Label>{k('yourReply')}</Label>
-            {x.reviewed_at ? (
+            <Row between>
+              <Label>{k('yourReply')}</Label>
+              {x.reviewed_at && !editing ? (
+                <Pill
+                  onPress={() => {
+                    setReply(x.coach_reply ?? '');
+                    setEditing(true);
+                  }}
+                >
+                  {k('editReply')}
+                </Pill>
+              ) : null}
+            </Row>
+            {x.reviewed_at && !editing ? (
               x.coach_reply ? (
                 <Card highlight>
                   <Txt size={13} style={{ lineHeight: sc(20) }}>

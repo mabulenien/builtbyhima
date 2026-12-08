@@ -2,7 +2,7 @@
 // renewals coming up, and sample payments that match the sample clients.
 // Each currency is kept apart (EGP clients and Gulf clients paying in USD are never mixed).
 
-import { ClientRow, DAY_MS, daysSince, pkg, ymd } from './coach';
+import { ARCHIVE_DAYS, ClientRow, DAY_MS, daysSince, pkg, ymd } from './coach';
 
 export const CURRENCIES = ['EGP', 'USD', 'SAR', 'AED', 'KWD', 'QAR', 'BHD', 'OMR'] as const;
 export type Currency = (typeof CURRENCIES)[number];
@@ -33,18 +33,23 @@ export const change = (now: number, prev: number) => (prev > 0 ? (now - prev) / 
 
 const SYMBOL: Partial<Record<Currency, string>> = { USD: '$' };
 
-/** 3,000 EGP / $199 / 1,250 SAR. Whole numbers, thousands grouped. */
+/** Currencies split in 1000 (fils / baisa): amounts keep 3 decimals. */
+export const DECIMALS3: readonly Currency[] = ['KWD', 'BHD', 'OMR'];
+export const decimalsOf = (cur: Currency) => (DECIMALS3.includes(cur) ? 3 : 0);
+
+/** 3,000 EGP / $199 / 1,250 SAR / 45.500 KWD. Thousands grouped; KWD, BHD and OMR keep 3 decimals. */
 export function money(v: number, cur: Currency, n: (s: string | number) => string = String, compact = false) {
-  const round = Math.round(v);
+  const dec = decimalsOf(cur);
+  const round = dec ? Math.round(v * 1000) / 1000 : Math.round(v);
   let body: string;
   if (compact && Math.abs(round) >= 10000) body = `${(round / 1000).toFixed(Math.abs(round) >= 100000 ? 0 : 1).replace(/\.0$/, '')}k`;
-  else body = round.toLocaleString('en-US');
+  else body = round.toLocaleString('en-US', { minimumFractionDigits: compact ? 0 : dec, maximumFractionDigits: dec });
   const sym = SYMBOL[cur];
   // kept left-to-right inside Arabic text, so it always reads "3,000 EGP"
   return sym ? `\u2066${sym}${n(body)}\u2069` : `\u2066${n(body)} ${cur}\u2069`;
 }
 
-const monthKey = (s: string) => s.slice(0, 7);
+export const monthKey = (s: string) => s.slice(0, 7);
 const keyOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 
 /** Only money that came in (refunds and pending payments do not count). */
@@ -60,7 +65,8 @@ export function totals(list: Payment[], test: (p: Payment) => boolean = () => tr
 /** The currencies that appear, most money first. */
 export function currenciesOf(list: Payment[]): Currency[] {
   const t = totals(list);
-  const seen = Object.keys(t) as Currency[];
+  // every currency used (a pending or refunded one too), most money first
+  const seen = [...new Set(list.map((p) => p.currency))];
   return seen.sort((a, b) => (t[b] ?? 0) - (t[a] ?? 0));
 }
 
@@ -137,7 +143,7 @@ export function monthlyRun(rows: ClientRow[], pays: Record<string, Payment[]>) {
 export type Renewal = { row: ClientRow; endsOn: string; daysLeft: number; overdue: boolean; expect: Payment | null; paid: boolean };
 
 /**
- * Packages that end in the next `within` days, or ended in the last 60 days with no new payment.
+ * Packages that end in the next `within` days, or ended in the last 30 days with no new payment.
  * A client who already paid after their package started again is not listed.
  */
 export function renewals(rows: ClientRow[], pays: Record<string, Payment[]>, within = 30): Renewal[] {
@@ -145,19 +151,28 @@ export function renewals(rows: ClientRow[], pays: Record<string, Payment[]>, wit
   for (const r of rows) {
     if (!r.package_start || !r.package_weeks) continue;
     const p = pkg(r);
+    // renewed early: the next package is booked and has not started yet, nothing is due
+    if (p.startsIn > 0) continue;
     const end = new Date(new Date(r.package_start).getTime() + r.package_weeks * 7 * DAY_MS);
     const endsOn = ymd(end);
     const overdue = p.state === 'ended';
-    if (overdue && daysSince(endsOn) > 60) continue;
+    if (overdue && daysSince(endsOn) > ARCHIVE_DAYS) continue; // a past client by now
     if (!overdue && p.daysLeft > within) continue;
     const mine = pays[r.id] ?? [];
     // already paid for the next package: a payment made after this package started
+    // (a package booked to start later is skipped above, so its early payment is not mistaken for this one)
     const paid = mine.some((x) => counted(x) && x.paid_on > r.package_start!);
     if (paid) continue;
     out.push({ row: r, endsOn, daysLeft: overdue ? -daysSince(endsOn) : p.daysLeft, overdue, expect: lastPaid(mine), paid });
   }
   return out.sort((a, b) => a.daysLeft - b.daysLeft);
 }
+
+/**
+ * The renewals that belong to one currency (what the client paid last time). Clients with no
+ * payment yet are counted under the main currency, so they are never lost.
+ */
+export const renewalsIn = (list: Renewal[], cur: Currency, main: Currency) => list.filter((x) => (x.expect ? x.expect.currency === cur : cur === main));
 
 /** Expected from the renewals list, per currency. */
 export function expected(list: Renewal[]) {
@@ -215,6 +230,6 @@ export function demoPayments(rows: ClientRow[]): Payment[] {
   });
   // one bank transfer still waiting to clear
   const pendingFor = rows[2];
-  if (pendingFor) out.push({ id: 'demo-pending', client_id: pendingFor.id, amount: 3000, currency: 'EGP', method: 'bank', status: 'pending', paid_on: agoDay(1), package_name: pendingFor.package_name, package_weeks: 12, note: 'Transfer sent, waiting for the bank', created_at: new Date().toISOString() });
+  if (pendingFor) out.push({ id: 'demo-pending', client_id: pendingFor.id, amount: 3000, currency: 'EGP', method: 'bank', status: 'pending', paid_on: agoDay(1), package_name: pendingFor.package_name, package_weeks: 12, note: pendingFor.lang === 'ar' ? 'أُرسل التحويل، بانتظار البنك' : 'Transfer sent, waiting for the bank', created_at: new Date().toISOString() });
   return out;
 }

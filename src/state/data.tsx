@@ -212,15 +212,30 @@ async function flushOutbox() {
   if (done.length) await editBox(OUTBOX_DEL, readDeletes, [], done);
   const rows = await readOutbox();
   if (!rows.length) return;
-  const r = await supabase
-    .from('set_logs')
-    .upsert(rows, { onConflict: 'client_id,performed_on,exercise_id,set_no' })
-    .then(
-      (x) => !x.error,
-      () => false,
-    );
-  // only the rows sent: a set ticked meanwhile stays waiting
-  if (r) await editBox(OUTBOX, readOutbox, [], rows);
+  // 'ok' = saved; 'bad' = the server refused the row itself (4xx other than login / rate limit): it will never go up,
+  // so it is dropped instead of blocking every set after it; 'retry' = offline or a server hiccup
+  const send = (batch: OutRow[]) =>
+    supabase
+      .from('set_logs')
+      .upsert(batch, { onConflict: 'client_id,performed_on,exercise_id,set_no' })
+      .then(
+        (x): 'ok' | 'bad' | 'retry' => (!x.error ? 'ok' : x.status >= 400 && x.status < 500 && ![401, 403, 408, 429].includes(x.status) ? 'bad' : 'retry'),
+        () => 'retry' as const,
+      );
+  // one exercise at a time; when an exercise is refused, its sets go one by one so only the bad set is dropped
+  const groups = new Map<string, OutRow[]>();
+  for (const r of rows) {
+    const k = `${r.client_id}|${r.performed_on}|${r.exercise_id}`;
+    groups.set(k, [...(groups.get(k) ?? []), r]);
+  }
+  const gone: OutRow[] = [];
+  for (const g of groups.values()) {
+    const res = await send(g);
+    if (res === 'ok') gone.push(...g);
+    else if (res === 'bad') for (const r of g) if ((await send([r])) !== 'retry') gone.push(r);
+  }
+  // only the rows sent (or refused for good): a set ticked meanwhile stays waiting
+  if (gone.length) await editBox(OUTBOX, readOutbox, [], gone);
 }
 const DAY = 86400000;
 
@@ -605,6 +620,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     if (uid) await AsyncStorage.removeItem(`${CACHE}:${uid}`).catch(() => {});
+    await AsyncStorage.multiRemove(['bbh:set-drafts', 'bbh:supps']).catch(() => {});
     await forgetPushToken();
     await supabase.auth.signOut().catch(() => {});
     setSession(null);
@@ -621,7 +637,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     let live = true;
     const check = async () => {
       if ((await checkThisDevice()) === 'other' && live) {
-        await AsyncStorage.removeItem(`${CACHE}:${uid}`).catch(() => {});
+        await AsyncStorage.multiRemove([`${CACHE}:${uid}`, 'bbh:set-drafts', 'bbh:supps']).catch(() => {});
         await forgetPushToken();
         await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
         setSession(null);
@@ -666,11 +682,23 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     async (c: NewCheckin, photos: Partial<Record<PhotoPos, string>>) => {
       const uid = await currentUid();
       if (!uid) return 'not_signed_in';
-      const { data: row, error } = await supabase
+      // one check-in a day: sending again the same day corrects that day's row instead of adding another
+      const date = ymd(new Date());
+      const { data: same } = await supabase
         .from('checkins')
-        .insert({ client_id: uid, checkin_date: ymd(new Date()), ...c })
         .select('id')
-        .single();
+        .eq('client_id', uid)
+        .eq('checkin_date', date)
+        .order('created_at', { ascending: false })
+        .limit(1);
+      const prev = same?.[0]?.id as string | undefined;
+      const { data: row, error } = prev
+        ? await supabase.from('checkins').update({ ...c }).eq('id', prev).select('id').single()
+        : await supabase
+            .from('checkins')
+            .insert({ client_id: uid, checkin_date: date, ...c })
+            .select('id')
+            .single();
       if (error || !row) return 'failed';
       const paths: Partial<Record<string, string>> = {};
       try {

@@ -15,7 +15,7 @@ import Svg, {
 import { Icon } from "../../components/Icon";
 import { Mannequin } from "../../components/Mannequin";
 import { Screen } from "../../components/Screen";
-import { Label, Txt } from "../../components/Txt";
+import { iso, Label, signedIso, Txt } from "../../components/Txt";
 import { Btn, Card, IconBtn, Pill, Rise, Row } from "../../components/ui";
 import { useApp } from "../../state/app";
 import { useData } from "../../state/data";
@@ -36,11 +36,8 @@ export default function Progress() {
   }, [params.view]);
   const current = weights[weights.length - 1];
   const lost = weights[0] - current;
-  const signed = (v: number, digits = 1) =>
-    `${v > 0 ? "+" : v < 0 ? "-" : ""}${Math.abs(v).toFixed(digits)}`;
   // a signed number with its unit, kept left-to-right and on one line (the "+" stays before the number in Arabic)
-  const sgn = (v: number, unit: string, digits = 1) =>
-    `\u2066${signed(v, digits)}\u2069\u00A0${unit}`;
+  const sgn = (v: number, unit: string, digits = 1) => signedIso(v, digits, unit);
   // the weight change is good news when it goes the way of the goal (down when cutting, up when building)
   const wantDown = weights[0] > goalWeight;
   const change = current - weights[0];
@@ -112,9 +109,10 @@ export default function Progress() {
   const mid = (top + bottom) / 2;
 
   return (
-    <Screen tabs>
+    <Screen>
       <Rise i={0}>
         <Row between>
+          {/* Progress opens from Home as its own page: back arrow, no tab bar (see (tabs)/_layout.tsx) */}
           <Row gap={10}>
             <IconBtn
               name="back"
@@ -140,10 +138,12 @@ export default function Progress() {
           }}
         >
           {(["me", "community"] as const).map((k) => (
-            <Press key={k} style={{ flex: 1 }} onPress={() => setView(k)}>
+            <Press key={k} style={{ flex: 1 }} onPress={() => setView(k)} role="tab" state={{ selected: view === k }}>
               <View
                 style={{
-                  paddingVertical: sc(9),
+                  minHeight: 38,
+                  justifyContent: "center",
+                  paddingVertical: sc(6),
                   borderRadius: 999,
                   alignItems: "center",
                   backgroundColor: view === k ? c.lime : "transparent",
@@ -294,30 +294,16 @@ export default function Progress() {
             <Row gap={8} align="stretch">
               <Card pad={10} style={{ flex: 1 }}>
                 <Label>{t("pr.waist")}</Label>
-                <Txt
-                  v="num"
-                  size={18}
-                  lime={waistD == null || waistD <= 0}
-                  color={waistD != null && waistD > 0 ? c.orange : undefined}
-                >
-                  {waistD == null ? "–" : sgn(waistD, t("common.cm"))}
-                </Txt>
+                <Tile value={waistD} unit={t("common.cm")} />
               </Card>
               <Card pad={10} style={{ flex: 1 }}>
                 <Label>{t("pr.bf")}</Label>
-                <Txt
-                  v="num"
-                  size={18}
-                  lime={bfD == null || bfD <= 0}
-                  color={bfD != null && bfD > 0 ? c.orange : undefined}
-                >
-                  {bfD == null ? "–" : sgn(bfD, "%")}
-                </Txt>
+                <Tile value={bfD} unit="%" />
               </Card>
               <Card pad={10} style={{ flex: 1 }}>
                 <Label>{t("pr.logged")}</Label>
-                <Txt v="num" size={18}>
-                  {`\u2066${loggedWeeks}/${program.week}\u2069`}
+                <Txt v="num" size={18} numberOfLines={1}>
+                  {iso(`${loggedWeeks}/${program.week}`)}
                 </Txt>
               </Card>
             </Row>
@@ -569,7 +555,8 @@ function BeforeAfter() {
             />
           )}
         </Animated.View>
-        <Pill lime style={{ position: "absolute", right: sc(6), top: sc(6) }}>
+        {/* sits on the dark photo: a solid pill reads in both themes (the light theme's text lime is too dark here) */}
+        <Pill solid style={{ position: "absolute", right: sc(6), top: sc(6) }}>
           {wk(wB)}
         </Pill>
       </Animated.View>
@@ -613,5 +600,26 @@ function BeforeAfter() {
       </Txt>
     ) : null}
     </View>
+  );
+}
+
+/** A small progress tile value: the signed change and its unit, always on one line (it shrinks to fit
+ * a narrow tile rather than wrapping "سم" onto its own line). Down is good, up is orange. */
+function Tile({ value, unit }: { value: number | null | undefined; unit: string }) {
+  const { c } = useApp();
+  if (value == null)
+    return (
+      <Txt v="num" size={18}>
+        –
+      </Txt>
+    );
+  const color = value > 0 ? c.orange : c.limeText;
+  return (
+    <Txt v="num" size={18} color={color} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+      {signedIso(value, 1)}
+      <Txt size={11} w={700} color={color}>
+        {`\u00A0${unit}`}
+      </Txt>
+    </Txt>
   );
 }

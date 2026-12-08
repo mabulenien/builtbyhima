@@ -1,10 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '../data/nav';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { TextInput, View } from 'react-native';
 
 import { Icon } from '../components/Icon';
-import { NumField } from '../components/NumField';
 import { Screen } from '../components/Screen';
 import { Label, Txt } from '../components/Txt';
 import { Bar, Btn, Card, IconBtn, Press, Rise, Row, success } from '../components/ui';
@@ -12,6 +11,7 @@ import { StringKey } from '../i18n/strings';
 import { Goal, useApp, useDir } from '../state/app';
 import { useData } from '../state/data';
 import { sc } from '../theme/scale';
+import { latinDigits } from '../lib/digits';
 
 const TOTAL = 5;
 
@@ -47,14 +47,23 @@ export default function Onboarding() {
 
   const data = useData();
   const [saving, setSaving] = useState(false);
+  const ar = app.lang === 'ar';
+  // a typed number outside the allowed range is pulled back in: say so, never change it silently
+  const clamped = (label: string, v: number, min: number, max: number) =>
+    app.showToast(ar ? `${label}: يُقبل من ${min} إلى ${max}، فضُبط على ${v}.` : `${label} must be ${min}–${max}, so it was set to ${v}.`);
 
   const next = async () => {
-    if (step === 1 && !v.name.trim()) return app.showToast(t('ob.name.ph'));
+    if (step === 1 && !v.name.trim()) return app.showToast(ar ? 'اكتب اسمك' : 'Type your name');
     if (step === 1 && !picked.sex) return app.showToast(t('ob.pick'));
     if (step === 2 && !picked.goal) return app.showToast(t('ob.pick'));
     if (step === 3 && !picked.how) return app.showToast(t('ob.pick'));
     if (step === 4 && !picked.day) return app.showToast(t('ob.pick'));
     if (step === 5 && !(picked.weight && picked.height)) return app.showToast(t('ob.body.need'));
+    // the goal weight must go the way the goal does
+    if (step === 5 && v.goal === 'fat' && !(v.goalWeight < v.weight))
+      return app.showToast(ar ? 'لخسارة الدهون، اجعل الوزن المستهدف أقل من وزنك الحالي.' : 'To lose fat, set a goal weight below your current weight.');
+    if (step === 5 && v.goal === 'muscle' && v.goalWeight < v.weight)
+      return app.showToast(ar ? 'لبناء العضل، اجعل الوزن المستهدف مساويًا لوزنك الحالي أو أعلى منه.' : 'To build muscle, set a goal weight at or above your current weight.');
     if (step < TOTAL) return setStep(step + 1);
     if (edit && !data.session) {
       set(draft);
@@ -131,6 +140,7 @@ export default function Onboarding() {
               <TextInput
                 value={v.name}
                 onChangeText={(x) => put({ name: x })}
+                maxLength={40}
                 placeholder={t('ob.name.ph')}
                 placeholderTextColor={c.muted}
                 autoFocus
@@ -210,10 +220,10 @@ export default function Onboarding() {
             </Txt>
             {/* My details: the weight comes from check-ins, so it is not edited here */}
             {edit ? null : (
-              <Stepper label={t('ob.body.weight')} unit={t('common.kg')} value={v.weight} step={0.5} min={30} max={300} onChange={(w) => (pick('weight'), put({ weight: w, ...(picked.goalW ? {} : { goalWeight: Math.round((v.goal === 'fat' ? w * 0.92 : v.goal === 'muscle' ? w + 4 : w) * 2) / 2 }) }))} />
+              <Stepper label={t('ob.body.weight')} unit={t('common.kg')} value={v.weight} set={!!picked.weight} ph={v.sex === 'female' ? 65 : 80} onClamp={clamped} step={0.5} min={30} max={300} onChange={(w) => (pick('weight'), put({ weight: w, ...(picked.goalW ? {} : { goalWeight: Math.round((v.goal === 'fat' ? w * 0.92 : v.goal === 'muscle' ? w + 4 : w) * 2) / 2 }) }))} />
             )}
-            <Stepper label={t('ob.body.height')} unit={t('common.cm')} value={v.height} step={1} min={120} max={230} onChange={(h) => (pick('height'), put({ height: h }))} />
-            <Stepper label={t('ob.body.goal')} unit={t('common.kg')} value={v.goalWeight} step={0.5} min={30} max={300} onChange={(g) => (pick('goalW'), put({ goalWeight: g }))} />
+            <Stepper label={t('ob.body.height')} unit={t('common.cm')} value={v.height} set={!!picked.height} ph={v.sex === 'female' ? 163 : 175} onClamp={clamped} step={1} min={120} max={230} onChange={(h) => (pick('height'), put({ height: h }))} />
+            <Stepper label={t('ob.body.goal')} unit={t('common.kg')} value={v.goalWeight} set={!!(picked.goalW || picked.weight)} ph={v.sex === 'female' ? 60 : 75} onClamp={clamped} step={0.5} min={30} max={300} onChange={(g) => (pick('goalW'), put({ goalWeight: g }))} />
           </>
         )}
       </Rise>
@@ -248,7 +258,43 @@ function Choice({ on, onPress, title, sub, check }: { on: boolean; onPress: () =
   );
 }
 
-function Stepper({ label, unit, value, step, min, max, onChange }: { label: string; unit: string; value: number; step: number; min: number; max: number; onChange: (v: number) => void }) {
+/** A body number that starts EMPTY (a grey example in it) until the person types or taps it:
+ * a filled-in sample value that is then refused is confusing. Out-of-range numbers are pulled in with a message. */
+function Stepper(p: { label: string; unit: string; value: number; set: boolean; ph: number; step: number; min: number; max: number; onChange: (v: number) => void; onClamp: (label: string, v: number, min: number, max: number) => void }) {
+  const { label, unit, value, set, ph, step, min, max, onChange, onClamp } = p;
+  const { c } = useApp();
+  const show = (v: number) => String(Math.round(v * 10) / 10);
+  const [text, setText] = useState(set ? show(value) : '');
+  const [focused, setFocused] = useState(false);
+  useEffect(() => {
+    if (!focused) setText(set ? show(value) : '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, set, focused]);
+  const clamp = (v: number) => Math.min(max, Math.max(min, Math.round(v * 10) / 10));
+  const commit = () => {
+    setFocused(false);
+    if (!text) return;
+    const parsed = parseFloat(text);
+    if (!Number.isFinite(parsed)) return setText(set ? show(value) : '');
+    const v = clamp(parsed);
+    if (parsed < min || parsed > max) onClamp(label, v, min, max);
+    onChange(v);
+    setText(show(v));
+  };
+  const nudge = (delta: number) => {
+    const v = clamp((set ? value : ph) + (set ? delta : 0));
+    onChange(v);
+    setText(show(v));
+  };
+  const btn = (delta: number, sign: string) => (
+    <Press onPress={() => nudge(delta)} accessibilityLabel={`${label} ${sign}`}>
+      <View style={{ width: sc(32), height: sc(32), borderRadius: sc(16), backgroundColor: c.panel2, alignItems: 'center', justifyContent: 'center' }}>
+        <Txt v="num" latin size={15} align="center">
+          {sign}
+        </Txt>
+      </View>
+    </Press>
+  );
   return (
     <Card>
       <Row between>
@@ -258,7 +304,45 @@ function Stepper({ label, unit, value, step, min, max, onChange }: { label: stri
             {unit}
           </Txt>
         </View>
-        <NumField label={label} value={value} step={step} min={min} max={max} onChange={onChange} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: sc(8) }}>
+          {btn(-step, '−')}
+          <TextInput
+            value={text}
+            placeholder={show(ph)}
+            placeholderTextColor={c.muted}
+            onChangeText={(x) => {
+              // digits and (for weights) one decimal place only
+              let cleaned = latinDigits(x).replace(/[,٫]/g, '.').replace(/[^0-9.]/g, '');
+              const dot = cleaned.indexOf('.');
+              if (dot >= 0) cleaned = step < 1 ? cleaned.slice(0, dot + 1) + cleaned.slice(dot + 1).replace(/\./g, '').slice(0, 1) : cleaned.slice(0, dot);
+              setText(cleaned);
+              const parsed = parseFloat(cleaned);
+              if (Number.isFinite(parsed) && parsed >= min && parsed <= max) onChange(Math.round(parsed * 10) / 10);
+            }}
+            onFocus={() => setFocused(true)}
+            onBlur={commit}
+            onSubmitEditing={commit}
+            keyboardType={step < 1 ? 'decimal-pad' : 'number-pad'}
+            returnKeyType="done"
+            selectTextOnFocus
+            maxLength={5}
+            accessibilityLabel={label}
+            style={{
+              fontFamily: 'Oswald_600SemiBold',
+              fontSize: sc(24),
+              color: c.fg,
+              width: sc(74),
+              textAlign: 'center',
+              paddingVertical: sc(4),
+              paddingHorizontal: sc(6),
+              borderRadius: sc(10),
+              borderWidth: 1,
+              borderColor: focused ? c.limeText : c.line,
+              backgroundColor: c.panel2,
+            }}
+          />
+          {btn(step, '+')}
+        </View>
       </Row>
     </Card>
   );

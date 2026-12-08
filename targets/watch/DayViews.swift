@@ -114,7 +114,9 @@ struct DayRingPage: View {
     let workoutLine: String = {
       if store.day?.rest ?? false { return store.t("Rest day", "يوم راحة") }
       let done = (st?.workoutDone ?? false) || (store.totalSets > 0 && store.totalDone >= store.totalSets)
-      return done ? store.t("Done", "تم") : store.t("\(store.totalDone) of \(store.totalSets) sets", "\(store.totalDone) من \(store.totalSets) جولة")
+      if done { return store.t("Done", "تم") }
+      let ar: String = "\(store.totalDone) من " + arSetsOf(store.totalSets)
+      return store.t("\(store.totalDone) of \(store.totalSets) sets", ar)
     }()
     let waterLine = st.map { store.t("\(liters($0.waterMl)) of \(liters($0.waterGoal)) L", "\(liters($0.waterMl)) من \(liters($0.waterGoal)) لتر") } ?? "–"
     ScrollView {
@@ -171,42 +173,56 @@ func liters(_ ml: Int) -> String { String(format: "%.1f", Double(ml) / 1000) }
 
 struct WaterPage: View {
   @EnvironmentObject var store: Store
+  /// 40/41 mm and smaller: a smaller ring so the buttons fit
+  private var small: Bool { WKInterfaceDevice.current().screenBounds.height < 230 }
 
   var body: some View {
     let ml = store.stats?.waterMl ?? 0
     let goal = max(1, store.stats?.waterGoal ?? 3000)
     let glasses = max(0, Int(ceil(Double(goal - ml) / 250)))
-    VStack(spacing: 6) {
+    let ring: CGFloat = small ? fs(70) : fs(88)
+    let buttonH: CGFloat = small ? 34 : 40
+    VStack(spacing: small ? 3 : 6) {
       pageTitle(store.t("Water", "الماء"), "drop.fill", .bbhBlue)
         .frame(maxWidth: .infinity, alignment: .leading)
       ZStack {
         BigRing(progress: Double(ml) / Double(goal), color: .bbhBlue, width: 8)
         VStack(spacing: -2) {
-          Text(liters(ml)).font(.system(size: fs(30), weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+          Text(liters(ml)).font(.system(size: fs(small ? 24 : 30), weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+            .lineLimit(1).minimumScaleFactor(0.7)
             .contentTransition(.numericText())
           Text(store.t("of \(liters(goal)) L", "من \(liters(goal)) لتر")).font(.system(size: fs(10), weight: .semibold, design: .rounded))
             .foregroundStyle(Color.bbhMuted)
         }
       }
-      .frame(width: fs(88), height: fs(88))
-      Text(glasses == 0 ? store.t("Goal reached", "وصلت للهدف") : store.t("\(glasses) glasses left", "باقي \(glasses) أكواب"))
+      .frame(width: ring, height: ring)
+      Text(glassesLine(glasses))
         .font(.system(size: fs(11), weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhMuted)
+        .lineLimit(1).minimumScaleFactor(0.7)
       Spacer(minLength: 0)
       HStack(spacing: 6) {
         Button { store.addWater(250) } label: {
           Text(store.t("+250 ml", "+250 مل")).font(.system(size: fs(14), weight: .bold, design: .rounded)).foregroundStyle(.black)
-            .frame(maxWidth: .infinity, minHeight: 40).background(Capsule().fill(Color.bbhBlue))
+            .frame(maxWidth: .infinity, minHeight: buttonH).background(Capsule().fill(Color.bbhBlue))
         }
         .buttonStyle(.plain)
         .doubleTapAction()
         Button { store.addWater(500) } label: {
           Text("+500").font(.system(size: fs(13), weight: .bold, design: .rounded)).foregroundStyle(Color.bbhCream)
-            .frame(width: fs(58), height: 40).background(Capsule().fill(Color.bbhCard))
+            .frame(width: fs(58), height: buttonH).background(Capsule().fill(Color.bbhCard))
         }
         .buttonStyle(.plain)
       }
     }
     .padding(.horizontal, 6)
+  }
+}
+
+extension WaterPage {
+  fileprivate func glassesLine(_ glasses: Int) -> String {
+    if glasses == 0 { return store.t("Goal reached", "وصلت للهدف") }
+    let ar: String = "بقي " + arCups(glasses)
+    return store.t("\(glasses) glasses left", ar)
   }
 }
 
@@ -230,7 +246,7 @@ struct MealsPage: View {
             .lineLimit(2).minimumScaleFactor(0.7)
           Text(store.t("\(m.kcal) kcal · \(m.protein) g protein", "\(m.kcal) سعرة · \(m.protein) جم بروتين"))
             .font(.system(size: fs(11), design: .rounded)).foregroundStyle(Color.bbhMuted)
-          PrimaryButton(title: store.t("I ate it", "أكلتها"), icon: "checkmark", doubleTap: true) { store.ateMeal(m) }
+          PrimaryButton(title: store.t("I ate it", "تناولتها"), icon: "checkmark", doubleTap: true) { store.ateMeal(m) }
             .padding(.vertical, 4)
         } else {
           Label(store.t("All meals done today", "أنهيت وجبات اليوم"), systemImage: "checkmark.seal.fill")
@@ -304,7 +320,7 @@ struct HimaPage: View {
       ("A 10-minute walk after eating helps your blood sugar.", "مشي 10 دقائق بعد الأكل يساعد سكر الدم."),
       ("Sleep 7 hours tonight. Muscles grow while you sleep.", "نم 7 ساعات الليلة. العضلات تنمو وأنت نائم."),
       ("Write tomorrow's meals tonight. Fewer choices, better choices.", "اكتب وجبات الغد الليلة. اختيارات أقل، قرارات أفضل."),
-      ("Last time's weight is your target. One more rep counts.", "وزن المرة السابقة هو هدفك. عدّة واحدة إضافية تُحسب."),
+      ("Last time's weight is your target. One more rep counts.", "وزن المرة السابقة هو هدفك. تكرار واحد إضافي يُحتسب."),
       ("Keep a bottle of water in sight. You drink what you see.", "ضع زجاجة ماء أمامك. تشرب ما تراه."),
     ]
     let day = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 0
@@ -324,18 +340,10 @@ final class DayHealth: ObservableObject {
   @Published var restingAvg = 0
   @Published var asked = false
 
-  private var types: Set<HKObjectType> {
-    var s = Set<HKObjectType>()
-    for id in [HKQuantityTypeIdentifier.stepCount, .restingHeartRate, .heartRate, .activeEnergyBurned] {
-      if let t = HKQuantityType.quantityType(forIdentifier: id) { s.insert(t) }
-    }
-    if let sl = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) { s.insert(sl) }
-    return s
-  }
-
   func load() {
     guard HKHealthStore.isHealthDataAvailable() else { return }
-    health.requestAuthorization(toShare: [HKObjectType.workoutType()], read: types) { [weak self] _, _ in
+    // the same single request as the workout (see HealthAccess): one question for everything
+    HealthAccess.request { [weak self] _ in
       DispatchQueue.main.async { self?.asked = true }
       self?.read()
     }
@@ -494,7 +502,7 @@ struct ProgressDayPage: View {
             Image(systemName: "flame.fill").font(.system(size: fs(11))).foregroundStyle(Color.bbhOrange)
             Text("\(st?.streak ?? 0)").font(.system(size: fs(20), weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhOrange)
           }
-          Text(store.t("day streak", "يوم متتالي")).font(.system(size: fs(9), design: .rounded)).foregroundStyle(Color.bbhMuted)
+          Text(store.t("day streak", "أيام متتالية")).font(.system(size: fs(9), design: .rounded)).foregroundStyle(Color.bbhMuted)
         }
         .padding(8).frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.bbhCard))

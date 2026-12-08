@@ -1,6 +1,7 @@
 // The running workout, shared live between the iPhone app and the Apple Watch app:
 // which exercise is open, the sets ticked, and one rest timer. Either side can change it;
-// the newest change wins. When rest ends the phone rings (a local notification with sound,
+// the newest change wins for the rest timer and the open exercise; the sets of both sides are merged by
+// set number (a set is only dropped when the side that unticked it says so). When rest ends the phone rings (a local notification with sound,
 // also when it is locked or the app is closed) and the watch taps the wrist.
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
@@ -13,6 +14,11 @@ const REST_ID = 'live:rest';
 const blank = (): LiveState => ({ from: 'phone', at: 0, date: ymd(new Date()), dayId: '', active: false, current: '', sets: {}, restEnd: 0, restTotal: 0 });
 
 let state: LiveState = blank();
+type SetRow = { set_no: number; kg: number; reps: number };
+type SetMap = Record<string, SetRow[]>;
+/** set numbers unticked on the phone (and not ticked again), per exercise id: sent with every change, so a
+ * message the watch missed is made good by the next one */
+let myRemoved: Record<string, number[]> = {};
 const listeners = new Set<(s: LiveState, fromWatch: boolean, hrOnly: boolean) => void>();
 let restText = { title: 'Rest is over 💪', body: 'Time for your next set.' };
 
@@ -27,11 +33,50 @@ export function setRestText(title: string, body: string) {
 }
 
 /** A workout still running (changed in the last 3 hours) keeps the day it started on, also after
- * midnight: its sets count for that day and nothing resets mid-workout. Otherwise a new day starts clean. */
+ * midnight: its sets count for that day and nothing resets mid-workout. Otherwise a new day starts clean.
+ * A workout with no change for 3 hours is over: the next one starts its own clock (the report's minutes). */
 const STILL_RUNNING = 3 * 3600 * 1000;
 export function getLive(): LiveState {
-  if (state.date !== ymd(new Date()) && !(state.active && Date.now() - state.at < STILL_RUNNING)) state = blank();
+  const idle = state.at > 0 && Date.now() - state.at > STILL_RUNNING;
+  if (state.date !== ymd(new Date()) && !(state.active && !idle)) {
+    state = blank();
+    myRemoved = {};
+    heart = [];
+  } else if (idle && (state.active || state.startedAt)) {
+    state = { ...state, active: false, current: '', restEnd: 0, restTotal: 0, cardioStart: 0, startedAt: undefined };
+    heart = [];
+  }
   return state;
+}
+
+/** One exercise's sets from both sides, by set number. Only the numbers in removed go. */
+export function mergeSetLists(mine: SetRow[] = [], theirs: SetRow[] = [], removed: number[] = []): SetRow[] {
+  const gone = new Set(removed.map(Number));
+  const byNo = new Map<number, SetRow>();
+  for (const x of mine) if (!gone.has(Number(x.set_no))) byNo.set(Number(x.set_no), x);
+  for (const x of theirs) if (Number(x.set_no) > 0) byNo.set(Number(x.set_no), x);
+  return Array.from(byNo.values()).sort((a, b) => a.set_no - b.set_no);
+}
+
+function mergeSets(mine: SetMap, theirs: SetMap = {}, removed: Record<string, number[]> = {}): SetMap {
+  const out: SetMap = { ...mine };
+  const ids = Array.from(new Set([...Object.keys(theirs), ...Object.keys(removed)]));
+  for (const id of ids) out[id] = mergeSetLists(mine[id], theirs[id], removed[id]);
+  return out;
+}
+
+const countSets = (m: SetMap) => Object.values(m).reduce((a, l) => a + (l?.length ?? 0), 0);
+
+/** myRemoved without the numbers that are ticked again, and without empty lists */
+function pruneRemoved(sets: SetMap): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  for (const [id, list] of Object.entries(myRemoved)) {
+    const have = new Set((sets[id] ?? []).map((x) => Number(x.set_no)));
+    const left = list.filter((n) => !have.has(n));
+    if (left.length) out[id] = left;
+  }
+  myRemoved = out;
+  return out;
 }
 
 /** The day the running workout started (today when none is running): the date its sets are saved on. */
@@ -65,14 +110,30 @@ function emit(fromWatch: boolean, hrOnly = false) {
 }
 
 /** Change the running workout from the phone and tell the watch. */
-export function publishLive(patch: Partial<Omit<LiveState, 'from' | 'at'>>) {
+export function publishLive(patch: Partial<Omit<LiveState, 'from' | 'at' | 'removed'>>) {
   const cur = getLive();
-  state = { ...cur, ...patch, from: 'phone', at: Date.now(), date: cur.date };
-  // the workout's start time, for the report at the end
-  if (patch.active && !cur.active) {
-    state.startedAt = Date.now();
+  let sets = cur.sets;
+  if (patch.sets && patch.current === undefined) {
+    // a set ticked or unticked on the phone: this list is the phone's own, and a number that left it was unticked here
+    for (const [id, list] of Object.entries(patch.sets)) {
+      const now = new Set((list ?? []).map((x) => Number(x.set_no)));
+      const gone = (cur.sets[id] ?? []).map((x) => Number(x.set_no)).filter((n) => !now.has(n));
+      if (gone.length) myRemoved[id] = Array.from(new Set([...(myRemoved[id] ?? []), ...gone]));
+    }
+    sets = { ...cur.sets, ...patch.sets };
+  } else if (patch.sets) {
+    // an exercise screen opening: its list may not have the watch's newest sets yet, so nothing is dropped
+    sets = mergeSets(cur.sets, patch.sets);
+  }
+  const removed = pruneRemoved(sets);
+  const starting = !!patch.active && !cur.active;
+  state = { ...cur, ...patch, sets, removed, from: 'phone', at: Date.now(), date: cur.date };
+  // the report's minutes count from the first set ticked, not from opening an exercise
+  if (starting) {
+    state.startedAt = undefined;
     heart = [];
   }
+  if (state.active && !state.startedAt && patch.current === undefined && countSets(sets) > countSets(cur.sets)) state.startedAt = Date.now();
   scheduleRest(state.restEnd);
   sendLiveToWatch(state);
   emit(false);
@@ -96,16 +157,24 @@ function fromWatch(s: LiveState) {
     return;
   }
   if (s.at <= state.at) return;
-  if (s.hr && s.hr > 0) heart.push(s.hr);
   const cur = getLive();
-  // the watch dates its workout by its own clock: past midnight it still joins the workout running here
+  // the watch dates its workout by the day it started: past midnight it still joins the workout running here
   if (s.date !== ymd(new Date()) && s.date !== cur.date) return;
+  const starting = !!s.active && !cur.active;
+  if (starting) heart = [];
+  if (s.hr && s.hr > 0) heart.push(s.hr);
+  // never replaced: a set ticked here that the watch had not seen yet stays; only the watch's unticks go
+  const sets = mergeSets(cur.sets, s.sets ?? {}, s.removed ?? {});
+  const removed = pruneRemoved(sets);
   state = {
     ...s,
     date: cur.active ? cur.date : s.date,
-    sets: { ...cur.sets, ...s.sets },
-    startedAt: cur.startedAt ?? (s.active ? Date.now() : undefined),
+    sets,
+    removed,
+    startedAt: starting ? undefined : cur.startedAt,
   };
+  // the report's minutes count from the first set ticked
+  if (state.active && !state.startedAt && countSets(sets) > countSets(cur.sets)) state.startedAt = Date.now();
   scheduleRest(state.restEnd);
   emit(true);
 }

@@ -10,12 +10,11 @@ import { Txt } from '../../../components/Txt';
 import { Bar, Card, Divider, IconBtn, Pill, Press, Rise, Row, Seg } from '../../../components/ui';
 import { adherence, ClientRow, daysSince, Flag, flags, status, todo } from '../../../data/coach';
 import { longDate } from '../../../data/date';
-import { byClient, byMonth, change, currenciesOf, Currency, expected, money, MONTHS_AR, MONTHS_EN, monthToDate, monthTotal, renewals } from '../../../data/money';
+import { byClient, byMonth, change, currenciesOf, Currency, expected, money, MONTHS_AR, MONTHS_EN, monthToDate, monthTotal, renewals, renewalsIn } from '../../../data/money';
 import { goalProgress } from '../../../data/progress';
 import { useK } from '../../../i18n/coach';
 import { useApp, useDir } from '../../../state/app';
 import { useCoach } from '../../../state/coach';
-import { reportedCount } from '../reports';
 import { sc } from '../../../theme/scale';
 
 /** Where a reason takes the coach: the chat for messages, the client page for the rest. */
@@ -27,13 +26,12 @@ export default function CoachToday() {
   const d = useDir();
   const k = useK();
   const wide = useWide();
-  const { rows, payments, weights, loaded, demo, refresh } = useCoach();
-  const [reports, setReports] = useState(0);
+  const { rows, payments, weights, loaded, demo, refresh, reports, refreshReports } = useCoach();
   useFocusEffect(
     useCallback(() => {
       refresh();
-      if (!demo) reportedCount().then(setReports, () => setReports(0));
-    }, [refresh, demo]),
+      refreshReports();
+    }, [refresh, refreshReports]),
   );
 
   const curs = currenciesOf(payments);
@@ -45,8 +43,9 @@ export default function CoachToday() {
   const list = todo(rows);
   const toReview = rows.reduce((a, r) => a + r.to_review, 0);
   const unread = rows.reduce((a, r) => a + r.unread, 0);
-  const active = rows.filter((r) => r.onboarded);
-  const withPkg = rows.filter((r) => r.package_start && r.package_weeks && daysSince(r.package_start) <= r.package_weeks * 7);
+  const withPkg = useMemo(() => rows.filter((r) => r.package_start && r.package_weeks && daysSince(r.package_start) <= r.package_weeks * 7), [rows]);
+  // "this week" is out of the active clients (the number on the Active clients tile)
+  const active = useMemo(() => withPkg.filter((r) => r.onboarded), [withPkg]);
   const newThisMonth = rows.filter((r) => daysSince(r.created_at) < new Date().getDate()).length;
   const inWeek = active.filter((r) => r.last_checkin && daysSince(r.last_checkin) < 7).length;
   const withPlan = active.map(adherence).filter((x): x is number => x != null);
@@ -58,7 +57,8 @@ export default function CoachToday() {
   const thisMonth = monthTotal(payments, cur, 0);
   const lastMonth = monthTotal(payments, cur, 1);
   const chart = byMonth(payments, cur, 6);
-  const due = useMemo(() => renewals(rows, pays, 30), [rows, pays]);
+  const dueAll = useMemo(() => renewals(rows, pays, 30), [rows, pays]);
+  const due = renewalsIn(dueAll, cur, curs[0] ?? 'EGP');
   const dueMoney = expected(due)[cur] ?? 0;
 
   const top = useMemo(
@@ -134,7 +134,7 @@ export default function CoachToday() {
   const revenue = (
     <Panel
       title={k('revenue6')}
-      right={curs.length > 1 ? <Seg options={curs.slice(0, 3).map((x) => ({ value: x, label: x }))} value={cur} onChange={(v) => setCur(v)} /> : <Pill onPress={() => router.navigate('/coach/money')}>{k('openMoney')}</Pill>}
+      right={curs.length > 1 ? <Seg options={curs.map((x) => ({ value: x, label: x }))} value={cur} onChange={(v) => setCur(v)} /> : <Pill onPress={() => router.navigate('/coach/money')}>{k('openMoney')}</Pill>}
     >
       <Row gap={8} align="flex-end">
         <Txt v="num" size={22}>
@@ -245,6 +245,7 @@ export default function CoachToday() {
           ) : (
             <>
               <IconBtn name="plus" onPress={() => router.push('/coach/payment' as never)} label={k('recordPayment')} />
+              <IconBtn name="flag" onPress={() => router.push('/coach/reports' as never)} label={k('reportsNav')} />
               <IconBtn name="train" onPress={toClientView} label={k('myTraining')} />
               <IconBtn name="me" onPress={() => router.push('/profile')} label="profile" />
             </>
@@ -258,7 +259,7 @@ export default function CoachToday() {
             <Row gap={8}>
               <Icon name="flag" size={sc(15)} color={c.orange} />
               <Txt size={12.5} w={700} style={{ flex: 1 }}>
-                {lang === 'ar' ? `منشورات مُبلّغ عنها: ${n(reports)}` : `Reported posts to review: ${reports}`}
+                {k('reportsBanner', { n: n(reports) })}
               </Txt>
               <Icon name="chev" size={sc(14)} color={c.muted} />
             </Row>

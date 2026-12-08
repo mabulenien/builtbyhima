@@ -1,4 +1,6 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
+import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { ActivityIndicator, Platform, View } from 'react-native';
@@ -43,6 +45,12 @@ export default function Profile() {
 
   const leave = () => {
     app.reset();
+    // this person's typed sets and supplements must not show for the next one on this phone
+    AsyncStorage.multiRemove(['bbh:set-drafts', 'bbh:supps']).catch(() => {});
+    if (Platform.OS !== 'web')
+      Notifications.getAllScheduledNotificationsAsync()
+        .then((all) => Promise.all(all.filter((x) => x.identifier.startsWith('supp:')).map((x) => Notifications.cancelScheduledNotificationAsync(x.identifier))))
+        .catch(() => {});
     router.dismissAll();
     router.replace('/welcome');
   };

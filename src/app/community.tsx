@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { Image, TextInput, View } from "react-native";
+import { Image, Linking, TextInput, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 
 import { Icon, IconName } from "../components/Icon";
@@ -26,6 +26,7 @@ import {
   useCommunity,
 } from "../data/community";
 import { goBack } from "../data/nav";
+import { supportMailto } from "./legal";
 import { useL } from "../i18n/local";
 import { useApp, useDir } from "../state/app";
 import { useData } from "../state/data";
@@ -90,10 +91,11 @@ const W = {
     "من Apple Watch أو Apple Health أو Health Connect",
   ],
   rules: [
-    "Community rules: be respectful, no nudity, no hate or spam, only your own photos. Reported posts are hidden and reviewed within 24 hours, and accounts that break the rules are removed.",
-    "قواعد المجتمع: الاحترام، لا عُري، لا كراهية أو رسائل مزعجة، وصورك فقط. تُخفى المنشورات المُبلَّغ عنها وتُراجع خلال 24 ساعة، ويُحذف الحساب المخالف.",
+    "Community rules: be respectful, no nudity, no hate or spam, only your own photos. A reported post is hidden for everyone right away until we review it (within 24 hours), and accounts that break the rules are removed. Posts from people you block are hidden from you.",
+    "قواعد المجتمع: الاحترام، لا عُري، لا كراهية أو رسائل مزعجة، وصورك فقط. يُخفى المنشور المُبلَّغ عنه عن الجميع فوراً إلى أن نراجعه (خلال 24 ساعة)، ويُحذف الحساب المخالف. ولا تظهر لك منشورات من تحظرهم.",
   ],
   join: ["Agree and join", "أوافق وأنضم"],
+  contact: ["Contact us / Report a problem", "تواصل معنا / أبلغ عن مشكلة"],
   signIn: [
     "Sign in to join the community.",
     "سجّل الدخول للانضمام إلى المجتمع.",
@@ -427,6 +429,8 @@ function Board({ cm }: { cm: CM }) {
                       w={800}
                       size={12}
                       numberOfLines={1}
+                      autoDir
+                      align="center"
                       style={{ marginTop: sc(9) }}
                     >
                       {r.me ? L("you") : r.display_name}
@@ -496,6 +500,8 @@ function Board({ cm }: { cm: CM }) {
                   size={13}
                   style={{ flex: 1 }}
                   numberOfLines={1}
+                  autoDir
+                  align="start"
                 >
                   {r.me ? L("you") : r.display_name}
                 </Txt>
@@ -672,7 +678,7 @@ function PostCard({ p, cm }: { p: Post; cm: CM }) {
       <View style={{ flexDirection: d.row, alignItems: "center", gap: sc(10) }}>
         <Initials name={p.name} size={36} />
         <View style={{ flex: 1 }}>
-          <Txt w={800} size={13.5}>
+          <Txt w={800} size={13.5} autoDir align="start">
             {p.name}
           </Txt>
           <Txt size={10.5} muted>
@@ -762,7 +768,7 @@ function PostCard({ p, cm }: { p: Post; cm: CM }) {
       ) : null}
 
       {p.caption ? (
-        <Txt size={13} style={{ marginTop: sc(10), lineHeight: sc(19) }}>
+        <Txt size={13} autoDir style={{ marginTop: sc(10), lineHeight: sc(19) }}>
           {p.caption}
         </Txt>
       ) : null}
@@ -1069,7 +1075,7 @@ function Join({
             <Txt w={700} size={13} style={{ flex: 1 }}>
               {L("shareProgress")}
             </Txt>
-            <Toggle on={sp} onChange={setSp} />
+            <Toggle on={sp} onChange={setSp} label={L("shareProgress")} />
           </Row>
           <Row between style={{ marginTop: sc(12) }}>
             <View style={{ flex: 1 }}>
@@ -1080,7 +1086,7 @@ function Join({
                 {L("shareHealthD")}
               </Txt>
             </View>
-            <Toggle on={sh} onChange={setSh} />
+            <Toggle on={sh} onChange={setSh} label={L("shareHealth")} />
           </Row>
         </Card>
       </Rise>
@@ -1092,6 +1098,15 @@ function Join({
         >
           {L("rules")}
         </Txt>
+        <Press
+          onPress={() => Linking.openURL(supportMailto("Community"))}
+          accessibilityLabel={L("contact")}
+          style={{ minHeight: 44, justifyContent: "center" }}
+        >
+          <Txt size={11.5} w={700} lime style={{ paddingHorizontal: sc(4), textDecorationLine: "underline" }}>
+            {L("contact")}
+          </Txt>
+        </Press>
       </Rise>
     </Screen>
   );

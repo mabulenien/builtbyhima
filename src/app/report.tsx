@@ -43,6 +43,13 @@ export default function Report() {
   const hr = heartReadings();
   const avgHr = hr.length ? Math.round(hr.reduce((a, b) => a + b, 0) / hr.length) : 0;
   const title = planDay ? planDay[lang] : t('report.title');
+  // nothing logged (no sets, no cardio): a plain summary, no "Workout done" and no "0 kg lifted"
+  const empty = sets === 0 && !cardioDone;
+  const ar = lang === 'ar';
+  // sets are "مجموعة" in Arabic, with the noun agreeing with the number; "1 set" in English
+  const setsLabel = (k: number) => (ar ? (k === 2 ? 'مجموعتان' : k % 100 >= 3 && k % 100 <= 10 ? 'مجموعات' : 'مجموعة') : k === 1 ? 'set' : 'sets');
+  const setsCount = (k: number) =>
+    ar ? (k === 1 ? 'مجموعة واحدة' : k === 2 ? 'مجموعتان' : k % 100 >= 3 && k % 100 <= 10 ? `${k} مجموعات` : k % 100 >= 11 ? `${k} مجموعةً` : `${k} مجموعة`) : `${k} ${k === 1 ? 'set' : 'sets'}`;
 
   const stat = (value: string, label: string, accent?: boolean) => (
     <Card style={{ flex: 1 }} padV={12} padH={12}>
@@ -60,16 +67,16 @@ export default function Report() {
       gap={14}
       footer={
         <View style={{ gap: sc(10) }}>
-          <Btn title={t('report.share')} onPress={() => router.replace('/story?done=1' as never)} />
-          <Btn ghost title={t('report.done')} onPress={() => router.replace('/(tabs)' as never)} />
+          {empty ? null : <Btn title={t('report.share')} onPress={() => router.replace('/story?done=1' as never)} />}
+          <Btn ghost={!empty} title={t('report.done')} onPress={() => router.replace('/(tabs)' as never)} />
         </View>
       }
     >
       <Rise>
         <Row gap={8} style={{ marginTop: sc(8) }}>
-          <Icon name="check" size={sc(18)} color={c.limeText} />
-          <Txt w={700} size={13} lime>
-            {t('report.kicker')}
+          {empty ? null : <Icon name="check" size={sc(18)} color={c.limeText} />}
+          <Txt w={700} size={13} lime={!empty} muted={empty}>
+            {empty ? (ar ? 'لم تُسجَّل أي مجموعة في هذا التمرين' : 'No sets were logged in this workout') : t('report.kicker')}
           </Txt>
         </Row>
         <Txt v="display" size={30} style={{ marginTop: sc(4) }}>
@@ -78,13 +85,15 @@ export default function Report() {
       </Rise>
       <Rise i={1} style={{ gap: sc(8) }}>
         <Row gap={8}>
-          {stat(lifted.toLocaleString('en-US'), t('report.lifted'))}
+          {lifted > 0 ? stat(lifted.toLocaleString('en-US'), t('report.lifted')) : null}
           {stat(minutes ? String(minutes) : '–', t('report.minutes'))}
         </Row>
-        <Row gap={8}>
-          {stat(String(sets), t('report.sets'))}
-          {stat(String(records), t('report.records'), records > 0)}
-        </Row>
+        {sets > 0 ? (
+          <Row gap={8}>
+            {stat(String(sets), setsLabel(sets))}
+            {stat(String(records), t('report.records'), records > 0)}
+          </Row>
+        ) : null}
         {avgHr || cardioDone ? (
           <Row gap={8}>
             {avgHr ? stat(String(avgHr), t('report.avgHr')) : null}
@@ -102,7 +111,7 @@ export default function Report() {
                   {lang === 'ar' ? r.e.ar : r.e.en}
                 </Txt>
                 <Txt size={11.5} muted>
-                  {t('report.row', { s: n(r.sets.length), kg: n(Math.round(r.volume)) })}
+                  {n(`${setsCount(r.sets.length)}${r.volume > 0 ? ` · ${Math.round(r.volume)} ${t('common.kg')}` : ''}`)}
                 </Txt>
               </View>
               {r.top.kg > 0 ? (

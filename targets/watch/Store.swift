@@ -136,10 +136,12 @@ struct WStats: Codable, Hashable {
   /// check-in weekday, written out ("Friday")
   let checkin: String
   let workoutDone: Bool
+  /// ids of the watch's water / meal taps the phone has already counted
+  let acks: [String]
 
   enum CodingKeys: String, CodingKey {
     case streak, trainedWeek, planWeek, trainedToday, weightStart, weightNow, weightGoal, kcalEaten, kcalTarget, waterMl, waterGoal,
-      meals, word, checkin, workoutDone
+      meals, word, checkin, workoutDone, acks
   }
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -158,6 +160,7 @@ struct WStats: Codable, Hashable {
     word = (try? c.decode(String.self, forKey: .word)) ?? ""
     checkin = (try? c.decode(String.self, forKey: .checkin)) ?? ""
     workoutDone = c.bool(.workoutDone)
+    acks = (try? c.decodeIfPresent([String].self, forKey: .acks)) ?? []
   }
 }
 
@@ -206,8 +209,10 @@ struct WLive: Decodable {
   let restEnd: Double
   let restTotal: Int
   let cardioStart: Double
+  /// set numbers unticked on the other side, per exercise id (the sets list alone can't say a set went)
+  let removed: [String: [Int]]
 
-  enum CodingKeys: String, CodingKey { case from, at, date, dayId, active, current, sets, restEnd, restTotal, cardioStart }
+  enum CodingKeys: String, CodingKey { case from, at, date, dayId, active, current, sets, restEnd, restTotal, cardioStart, removed }
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     from = c.str(.from) ?? ""
@@ -220,6 +225,7 @@ struct WLive: Decodable {
     restEnd = c.num(.restEnd) ?? 0
     restTotal = c.int(.restTotal, 0)
     cardioStart = c.num(.cardioStart) ?? 0
+    removed = (try? c.decodeIfPresent([String: [Int]].self, forKey: .removed)) ?? [:]
   }
 }
 
@@ -285,6 +291,22 @@ struct WRecord: Hashable {
   let more: Double
 }
 
+/// A water or meal tap on the watch the phone has not counted yet (shown on top of the phone's numbers).
+struct WPending {
+  let id: String
+  let water: Int
+  let mealId: String?
+  let at: Date
+}
+
+/// Today's muscles for one day of the plan (for the BBH figure).
+func dayMuscles(_ day: WDay) -> Set<String> {
+  if let m = day.muscles, !m.isEmpty { return Set(m) }
+  var m = Set<String>()
+  for e in day.exercises { m.formUnion(e.muscles.map { Set($0) } ?? musclesFrom(e.name)) }
+  return m.isEmpty ? musclesFrom(day.title) : m
+}
+
 /// The parts of the BBH figure that can light up.
 let frontMuscles: Set<String> = ["chest", "abs", "quads", "delts", "arms", "calves"]
 let backMuscles: Set<String> = ["back", "glutes", "hams", "delts", "arms", "calves"]
@@ -325,7 +347,34 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   @Published var stats: WStats?
   @Published var sex: String = "m"
   /// the user started or joined today's workout on the watch
-  @Published var inWorkout = false
+  @Published var inWorkout = false {
+    didSet {
+      guard oldValue != inWorkout else { return }
+      if inWorkout {
+        // the workout keeps the day it started on, also past midnight
+        workoutDate = Store.today
+        workoutStartMs = Date().timeIntervalSince1970 * 1000
+        lastActivity = Date()
+        armIdleCheck()
+      } else {
+        workoutDate = ""
+        idleTimer?.invalidate()
+        idleTimer = nil
+      }
+      saveWorkout()
+    }
+  }
+  /// the day the running workout started (yyyy-MM-dd), "" when none runs
+  private(set) var workoutDate = ""
+  /// when the running workout started on the watch (epoch ms)
+  private(set) var workoutStartMs: Double = 0
+  /// the date the watch's messages carry: the workout's day while one runs, else today
+  var liveDate: String { inWorkout && !workoutDate.isEmpty ? workoutDate : Store.today }
+  /// set numbers unticked on the watch and not ticked again, per exercise key (sent with the live state)
+  private var removedLive: [String: [Int]] = [:]
+  /// water and meal taps waiting for the phone to count them
+  private var pending: [WPending] = []
+  private var idleTimer: Timer?
   /// the phone has a workout open right now, and which exercise
   @Published var phoneActive = false
   @Published var phoneCurrent = ""
@@ -355,13 +404,18 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   /// ends the Health workout on the watch (set by WorkoutManager): a running workout keeps the app on screen
   var endHealthWorkout: (() -> Void)?
   /// last time a set, rest or exercise changed: a forgotten workout ends by itself
-  var lastActivity = Date()
+  var lastActivity = Date() {
+    didSet { UserDefaults.standard.set(lastActivity.timeIntervalSince1970, forKey: "bbh.lastActivity") }
+  }
 
   private let dayKey = "bbh.day"
   private let weekKey = "bbh.week"
   private let syncKey = "bbh.sync"
   private let logKey = "bbh.log"
   private let logDateKey = "bbh.logDate"
+  private let swapsKey = "bbh.swaps"
+  private let liveAtKey = "bbh.liveAt"
+  private let workoutKey = "bbh.workout"
   private var restTimer: Timer?
 
   override init() {
@@ -374,10 +428,18 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
       sex = v.sex == "f" ? "f" : "m"
     }
     lastSync = d.object(forKey: syncKey) as? Date
+    liveAt = d.double(forKey: liveAtKey)
+    // a workout that was running when the app was closed carries on (the idle check ends a forgotten one)
+    restoreWorkout(force: false)
     pickToday()
-    if d.string(forKey: logDateKey) == Store.today,
-       let data = d.data(forKey: logKey), let v = try? JSONDecoder().decode([String: [WSet]].self, from: data) {
-      log = v.mapValues(numbered)
+    let logDate = d.string(forKey: logDateKey)
+    if logDate == Store.today || (inWorkout && logDate == workoutDate) {
+      if let data = d.data(forKey: logKey), let v = try? JSONDecoder().decode([String: [WSet]].self, from: data) {
+        log = v.mapValues(numbered)
+      }
+      if let data = d.data(forKey: swapsKey), let v = try? JSONDecoder().decode([String: WAlt].self, from: data) {
+        swaps = v
+      }
     }
     if WCSession.isSupported() {
       WCSession.default.delegate = self
@@ -394,7 +456,12 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   }
 
   /// The phone sent this plan on an earlier day: it is not today's workout.
-  var isStale: Bool { day.map { $0.date != Store.today } ?? false }
+  /// (A workout running past midnight keeps its day: not stale.)
+  var isStale: Bool {
+    guard let d = day else { return false }
+    if inWorkout && d.date == workoutDate { return false }
+    return d.date != Store.today
+  }
 
   var isArabic: Bool {
     if let l = day?.lang { return l == "ar" }
@@ -406,15 +473,22 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   // MARK: sets
 
   /// Clears yesterday's ticks when the date changes while the app stays open.
+  /// (Never while a workout runs: one that goes past midnight keeps its day and its sets.)
   func rollDay() {
+    if inWorkout { return }
     pickToday()
     if UserDefaults.standard.string(forKey: logDateKey) != Store.today && !log.isEmpty {
       log = [:]
+      swaps = [:]
+      removedLive = [:]
       save()
     }
   }
 
-  func setsDone(_ e: WExercise) -> Int { min(log[e.id]?.count ?? 0, e.sets) }
+  /// The id the sets of this exercise are kept and sent under: the exercise really done (a swap) or the planned one.
+  func key(_ e: WExercise) -> String { swaps[e.id]?.id ?? e.id }
+
+  func setsDone(_ e: WExercise) -> Int { min(log[key(e)]?.count ?? 0, e.sets) }
 
   var totalSets: Int { day?.exercises.reduce(0) { $0 + $1.sets } ?? 0 }
   var totalDone: Int { day?.exercises.reduce(0) { $0 + setsDone($1) } ?? 0 }
@@ -423,10 +497,7 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   /// Today's muscles for the BBH figure.
   var litMuscles: Set<String> {
     guard let day else { return [] }
-    if let m = day.muscles, !m.isEmpty { return Set(m) }
-    var m = Set<String>()
-    for e in day.exercises { m.formUnion(e.muscles.map { Set($0) } ?? musclesFrom(e.name)) }
-    return m.isEmpty ? musclesFrom(day.title) : m
+    return dayMuscles(day)
   }
 
   /// Show the back of the figure when today is mostly back, glutes and hamstrings.
@@ -444,13 +515,34 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
 
   func displayName(_ e: WExercise) -> String { swaps[e.id]?.name ?? e.name }
 
+  /// Machine busy: the sets go under the other exercise from now on. The sets already done move with it,
+  /// and the phone is told the exercise left has none (so nothing is logged twice).
   func swap(_ e: WExercise, to alt: WAlt?) {
+    let from = key(e)
     if let alt { swaps[e.id] = alt } else { swaps[e.id] = nil }
+    let to = key(e)
+    guard from != to else { return }
+    let moved = log[from] ?? []
+    let nos = moved.map(\.setNo)
+    log[from] = nil
+    // the live state tells the phone these numbers left the old id (its copy is merged, not replaced)
+    removedLive[from] = nos.isEmpty ? nil : nos
+    if !moved.isEmpty {
+      log[to] = moved
+      if let r = removedLive[to] { removedLive[to] = r.filter { !nos.contains($0) } }
+    }
+    kgPick[e.id] = nil
+    repsPick[e.id] = nil
+    lastActivity = Date()
+    save()
+    sendSets(id: from, removed: nos)
+    if !moved.isEmpty { sendSets(id: to) }
+    if inWorkout { publishLive() }
   }
 
   func reps(_ e: WExercise) -> Int {
     if let r = repsPick[e.id] { return r }
-    if let done = log[e.id]?.last { return done.reps }
+    if let done = log[key(e)]?.last { return done.reps }
     return e.targetReps
   }
 
@@ -465,7 +557,7 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   /// Weight for the next set: what was picked on the watch, else last time's weight for that set.
   func kg(_ e: WExercise) -> Double {
     if let k = kgPick[e.id] { return k }
-    if let done = log[e.id]?.last { return done.kg }
+    if let done = log[key(e)]?.last { return done.kg }
     let n = setsDone(e)
     let last = e.last ?? []
     if n < last.count { return last[n].kg }
@@ -480,7 +572,8 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
 
   func tick(_ e: WExercise) {
     guard setsDone(e) < e.sets else { return }
-    var sets = log[e.id] ?? []
+    let k = key(e)
+    var sets = log[k] ?? []
     // the first set number not done yet (the phone may have ticked a later one)
     let taken = Set(sets.map(\.setNo))
     let no = (1...max(e.sets, sets.count + 1)).first { !taken.contains($0) } ?? sets.count + 1
@@ -488,13 +581,14 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
     let r = reps(e)
     let before = lastTime(e)
     sets.append(WSet(setNo: no, kg: w, reps: r))
-    log[e.id] = numbered(sets)
+    log[k] = numbered(sets)
+    if let gone = removedLive[k] { removedLive[k] = gone.filter { $0 != no } }
     lastActivity = Date()
     save()
     sendToPhone(e)
     // beat last time: more weight, or the same weight for more reps
     if let l = before, l.kg > 0, w > 0, swaps[e.id] == nil, w > l.kg || (w == l.kg && r > l.reps) {
-      record = WRecord(name: e.name, kg: w, reps: r, more: max(0, w - l.kg))
+      record = WRecord(name: displayName(e), kg: w, reps: r, more: max(0, w - l.kg))
       recordsToday += 1
       WKInterfaceDevice.current().play(.success)
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { WKInterfaceDevice.current().play(.success) }
@@ -509,9 +603,10 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   /// Reps left in the tank for the last set of this exercise.
   func setEffort(_ e: WExercise, _ rir: Int) {
     effortFor = nil
-    guard var sets = log[e.id], !sets.isEmpty else { return }
+    let k = key(e)
+    guard var sets = log[k], !sets.isEmpty else { return }
     sets[sets.count - 1].rir = rir
-    log[e.id] = sets
+    log[k] = sets
     // 3 or more reps left: the next set goes up 2.5 kg (0 left keeps the weight)
     if rir >= 3 && !e.isBodyweight && setsDone(e) < e.sets { kgPick[e.id] = kg(e) + 2.5 }
     save()
@@ -519,10 +614,15 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   }
 
   func untick(_ e: WExercise) {
-    guard var sets = log[e.id], !sets.isEmpty else { return }
+    let k = key(e)
+    guard var sets = log[k], !sets.isEmpty else { return }
     // the highest set number goes (it is deleted on the phone too)
     let gone = sets.removeLast()
-    log[e.id] = sets
+    log[k] = sets
+    var r = removedLive[k] ?? []
+    if !r.contains(gone.setNo) { r.append(gone.setNo) }
+    removedLive[k] = r
+    lastActivity = Date()
     save()
     sendToPhone(e, removed: [gone.setNo])
     clearRest()
@@ -532,8 +632,74 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   private func save() {
     let d = UserDefaults.standard
     if let data = try? JSONEncoder().encode(log) { d.set(data, forKey: logKey) }
-    d.set(Store.today, forKey: logDateKey)
+    if let data = try? JSONEncoder().encode(swaps) { d.set(data, forKey: swapsKey) }
+    // a workout past midnight: its sets belong to the day it started
+    d.set(liveDate, forKey: logDateKey)
     saveForWidget()
+  }
+
+  // MARK: the running workout, kept across app launches
+
+  private func saveWorkout() {
+    let w: [String: Any] = ["on": inWorkout, "date": workoutDate, "start": workoutStartMs, "current": currentId]
+    UserDefaults.standard.set(w, forKey: workoutKey)
+  }
+
+  /// Picks up the workout that was running before the app was closed. force: Health recovered its workout session.
+  func restoreWorkout(force: Bool) {
+    let d = UserDefaults.standard
+    guard !inWorkout, let w = d.dictionary(forKey: workoutKey), (w["on"] as? Bool) == true else { return }
+    let last = d.double(forKey: "bbh.lastActivity")
+    let recent = last > 0 && Date().timeIntervalSince1970 - last < 30 * 60
+    guard force || recent else { return }
+    let date = (w["date"] as? String) ?? Store.today
+    let start = (w["start"] as? Double) ?? Date().timeIntervalSince1970 * 1000
+    inWorkout = true
+    // the didSet above dates it now: put back the real start
+    workoutDate = date.isEmpty ? Store.today : date
+    workoutStartMs = start
+    if last > 0 { lastActivity = Date(timeIntervalSince1970: last) }
+    currentId = (w["current"] as? String) ?? ""
+    saveWorkout()
+    armIdleCheck()
+    if path.isEmpty {
+      if currentId == "cardio" {
+        path = [.workout, .cardio]
+      } else if let e = exercise(currentId) {
+        path = [.workout, .exercise(e)]
+      } else if day != nil {
+        path = [.workout]
+      }
+    }
+  }
+
+  /// A workout left open (no set, rest or exercise change for 30 min, or past 3 hours) ends by itself,
+  /// with or without a Health workout, so the app stops coming back to the screen. The cardio is never "idle".
+  private func armIdleCheck() {
+    idleTimer?.invalidate()
+    let t = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
+      self?.idleTick()
+    }
+    RunLoop.main.add(t, forMode: .common)
+    idleTimer = t
+  }
+
+  private func idleTick() {
+    guard inWorkout else {
+      idleTimer?.invalidate()
+      idleTimer = nil
+      return
+    }
+    let nowMs = Date().timeIntervalSince1970 * 1000
+    let tooLong = workoutStartMs > 0 && nowMs - workoutStartMs > 3 * 3600 * 1000
+    let idle = Date().timeIntervalSince(lastActivity)
+    let busy = cardioStart != nil || restEnd != nil
+    guard tooLong || (!busy && idle > 30 * 60) else { return }
+    let onWorkout = !path.isEmpty
+    endHealthWorkout?()
+    endWorkout()
+    // only leave the workout screens; never move the user from where they are
+    if onWorkout { path = [] }
   }
 
   /// What the watch face widget shows: today's workout, sets done, streak.
@@ -544,7 +710,10 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
     let rest = restEnd.map { Int($0.timeIntervalSince1970) } ?? 0
     let lit = litMuscles.sorted().joined(separator: ",")
     let workoutDone = (st?.workoutDone ?? false) || (totalSets > 0 && totalDone >= totalSets)
-    let sig = "\(day?.date ?? "")|\(day?.title ?? "")|\(totalDone)|\(totalSets)|\(st?.streak ?? 0)|\(isArabic)|\(dayPercent)|\(st?.waterMl ?? 0)|\(next?.id ?? "")|\(st?.word ?? "")|\(rest)|\(lit)|\(sex)|\(inWorkout)"
+    let base = "\(day?.date ?? "")|\(day?.title ?? "")|\(totalDone)|\(totalSets)|\(st?.streak ?? 0)|\(isArabic)|\(dayPercent)|\(st?.waterMl ?? 0)|\(next?.id ?? "")|\(st?.word ?? "")|\(rest)|\(lit)|\(sex)|\(inWorkout)"
+    let mealsDone = st?.meals.filter(\.done).count ?? 0
+    let weekSig = week.map { (d: WDay) -> String in d.date + "/" + (d.dayId ?? "") + "/" + d.title }.joined(separator: ",")
+    let sig = base + "|\(mealsDone)|\(restTotal)|\(currentExerciseName)|" + weekSig
     if g.string(forKey: "w.sig") == sig { return }
     g.set(sig, forKey: "w.sig")
     g.set(day?.date ?? "", forKey: "w.date")
@@ -574,13 +743,65 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
     g.set(sex, forKey: "w.sex")
     g.set(lit, forKey: "w.lit")
     g.set(figureBack, forKey: "w.back")
+    saveWeekForWidget(g)
+    reloadWidgetsSoon()
+  }
+
+  /// The coming days, keyed by date, so the widget shows the right day after midnight on its own
+  /// (without the app or the phone opening first).
+  private func saveWeekForWidget(_ g: UserDefaults) {
+    var days: [String: Any] = [:]
+    for d in week {
+      let sets = d.exercises.reduce(0) { $0 + $1.sets }
+      let m = dayMuscles(d)
+      let back = m.intersection(["back", "glutes", "hams"]).count > m.intersection(["chest", "abs", "quads"]).count
+      let v: [String: Any] = [
+        "title": d.title, "total": sets, "rest": d.rest, "exercises": d.exercises.count, "minutes": d.minutes,
+        "lit": m.sorted().joined(separator: ","), "back": back,
+      ]
+      days[d.date] = v
+    }
+    g.set(days, forKey: "w.days")
+  }
+
+  private var widgetReload: DispatchWorkItem?
+
+  /// Many changes in a row (a set, the rest, the live state) reload the widgets once, ~2 s later.
+  private func reloadWidgetsSoon() {
+    widgetReload?.cancel()
+    let item = DispatchWorkItem { [weak self] in
+      self?.widgetReload = nil
+      WidgetCenter.shared.reloadAllTimelines()
+    }
+    widgetReload = item
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: item)
+  }
+
+  /// A pending widget reload, now (the app is about to be suspended).
+  func flushWidgetReload() {
+    guard let item = widgetReload else { return }
+    item.cancel()
+    widgetReload = nil
     WidgetCenter.shared.reloadAllTimelines()
+  }
+
+  /// Woken in the background for WatchConnectivity: stay up until the queued data from the phone is in.
+  func receivePendingFromPhone() async {
+    for _ in 0..<20 {
+      let s = WCSession.default
+      if s.activationState == .activated && !s.hasContentPending { break }
+      try? await Task.sleep(nanoseconds: 500_000_000)
+    }
+    // let the main queue apply what came in, then reload the widgets before the app is suspended
+    try? await Task.sleep(nanoseconds: 300_000_000)
+    await MainActor.run { Store.shared.flushWidgetReload() }
   }
 
   /// The exercise the workout is on now, for the live widget.
   private var currentExerciseName: String {
     guard inWorkout, let ex = day?.exercises else { return "" }
-    return (ex.first { setsDone($0) < $0.sets } ?? ex.last)?.name ?? ""
+    guard let e = ex.first(where: { setsDone($0) < $0.sets }) ?? ex.last else { return "" }
+    return displayName(e)
   }
 
   // MARK: rest timer (lives here so it keeps going when you leave the screen)
@@ -636,8 +857,8 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
 
   // MARK: live workout shared with the phone
 
-  /// The phone's workout counts as running if it said so in the last 3 hours.
-  var phoneLive: Bool { phoneActive && (phoneSeen.map { Date().timeIntervalSince($0) < 3 * 3600 } ?? false) }
+  /// The phone's workout counts as running if it changed in the last 10 minutes (the phone sends no heartbeat).
+  var phoneLive: Bool { phoneActive && (phoneSeen.map { Date().timeIntervalSince($0) < 10 * 60 } ?? false) }
 
   func exercise(_ id: String) -> WExercise? { day?.exercises.first { $0.id == id } }
 
@@ -649,6 +870,7 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
 
   /// Start (or join) today's workout on the watch and open the right exercise.
   func beginWorkout() {
+    // the first start dates the workout (see inWorkout); "Continue" keeps that date
     inWorkout = true
     lastActivity = Date()
     if let e = joinTarget {
@@ -664,46 +886,60 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   func startCardio() {
     clearRest()
     cardioStart = Date()
+    lastActivity = Date()
     publishLive(current: "cardio")
   }
 
   func endWorkout() {
+    let date = liveDate
     inWorkout = false
     cardioStart = nil
     clearRest()
-    publishLive(current: "", active: false)
+    publishLive(current: "", active: false, date: date)
   }
 
   /// An exercise screen opened on the watch: tell the phone so it follows.
   func opened(_ e: WExercise) {
-    if inWorkout && phoneCurrent != e.id { publishLive(current: e.id) }
+    guard inWorkout else { return }
+    lastActivity = Date()
+    if phoneCurrent != e.id || currentId != e.id { publishLive(current: e.id) }
   }
 
   private var currentId = ""
 
   /// Sends the running workout to the phone (straight away when it is reachable, else queued).
   /// hrOnly: just the new heart rate, sent only through the mirrored session (no WatchConnectivity traffic).
-  func publishLive(current: String? = nil, active: Bool? = nil, hrOnly: Bool = false) {
-    if let current { currentId = current }
+  /// date: the workout's day (defaults to liveDate).
+  func publishLive(current: String? = nil, active: Bool? = nil, hrOnly: Bool = false, date: String? = nil) {
+    if let current, current != currentId {
+      currentId = current
+      saveWorkout()
+    }
     guard WCSession.isSupported(), WCSession.default.activationState == .activated, let day else { return }
     let now = Date().timeIntervalSince1970 * 1000
+    let liveDay = date ?? liveDate
     // a heart rate reading carries only the number: a full copy could undo a set just ticked on the phone
     if hrOnly {
       guard heartRate > 0, inWorkout else { return }
-      let hb: [String: Any] = ["from": "watch", "at": now, "date": Store.today, "dayId": day.dayId ?? "", "hrOnly": true,
+      let hb: [String: Any] = ["from": "watch", "at": now, "date": liveDay, "dayId": day.dayId ?? "", "hrOnly": true,
                                "hr": Int(heartRate.rounded()), "active": true, "current": currentId, "sets": [String: Any](),
                                "restEnd": 0, "restTotal": 0]
       if let d = try? JSONSerialization.data(withJSONObject: hb) { mirrorSend?(d) }
       return
     }
     liveAt = now
+    UserDefaults.standard.set(now, forKey: liveAtKey)
+    // sets under the id of the exercise really done (a swap), the same ids sendSets uses
     var sets: [String: Any] = [:]
     for (id, list) in log {
       sets[id] = list.map { s in ["set_no": s.setNo, "kg": s.kg, "reps": s.reps] as [String: Any] }
     }
+    // unticked here: the phone drops these numbers (its list and ours are merged, not replaced)
+    var removed: [String: Any] = [:]
+    for (id, list) in removedLive where !list.isEmpty { removed[id] = list }
     var body: [String: Any] = [
-      "from": "watch", "at": now, "date": Store.today, "dayId": day.dayId ?? "",
-      "active": active ?? inWorkout, "current": currentId, "sets": sets,
+      "from": "watch", "at": now, "date": liveDay, "dayId": day.dayId ?? "",
+      "active": active ?? inWorkout, "current": currentId, "sets": sets, "removed": removed,
       "restEnd": restEnd.map { $0.timeIntervalSince1970 * 1000 } ?? 0, "restTotal": restTotal,
     ]
     if heartRate > 0 { body["hr"] = Int(heartRate.rounded()) }
@@ -723,64 +959,101 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   /// A change from the phone: sets, the rest timer, and which exercise is open.
   func applyLive(_ json: String) {
     guard let data = json.data(using: .utf8), let v = try? JSONDecoder().decode(WLive.self, from: data) else { return }
-    DispatchQueue.main.async {
-      guard v.from != "watch", v.date == Store.today, v.at > self.liveAt else { return }
-      self.liveAt = v.at
-      self.phoneSeen = Date(timeIntervalSince1970: v.at / 1000)
-      let phoneEnded = self.phoneActive && !v.active
-      self.phoneActive = v.active
-      self.phoneCurrent = v.current
-      self.lastActivity = Date()
-      // finished on the phone: finish here too, or the open Health workout keeps bringing the app back
-      if phoneEnded && self.inWorkout {
-        self.inWorkout = false
-        self.cardioStart = nil
-        self.clearRest()
-        self.path = []
-        self.endHealthWorkout?()
+    DispatchQueue.main.async { self.takeLive(v) }
+  }
+
+  private func takeLive(_ v: WLive) {
+    // older than the newest change seen here (kept across launches): an old copy must not undo newer sets
+    guard v.from != "watch", v.at > liveAt else { return }
+    // the workout's own day, also past midnight
+    let sameDay = v.date == Store.today || (inWorkout && v.date == workoutDate)
+    guard sameDay else { return }
+    liveAt = v.at
+    UserDefaults.standard.set(v.at, forKey: liveAtKey)
+    phoneSeen = Date(timeIntervalSince1970: v.at / 1000)
+    // ended on the phone after this workout started here: finish here too, or the open Health workout keeps bringing the app back
+    let phoneEnded = inWorkout && !v.active && v.at > workoutStartMs
+    phoneActive = v.active
+    phoneCurrent = v.current
+    lastActivity = Date()
+    if phoneEnded {
+      endHealthWorkout?()
+      inWorkout = false
+      cardioStart = nil
+      clearRest()
+      path = []
+    }
+    mergeSets(v)
+    save()
+    let end = v.restEnd > 0 ? Date(timeIntervalSince1970: v.restEnd / 1000) : nil
+    if let end, end > Date() {
+      let differs = restEnd.map { abs($0.timeIntervalSince(end)) > 0.5 } ?? true
+      if differs {
+        restEnd = end
+        restTotal = max(1, v.restTotal)
+        armTimer()
+        // a rest started on the phone shows on the watch face too
+        saveForWidget()
       }
-      for (id, list) in v.sets {
-        let mine = self.log[id] ?? []
-        self.log[id] = numbered(list.map { s in WSet(setNo: s.setNo, kg: s.kg, reps: s.reps, rir: mine.first { $0.setNo == s.setNo }?.rir) })
+    } else if restEnd != nil {
+      clearRest()
+    }
+    // the phone started (or ended) the cardio
+    if v.cardioStart > 0 {
+      if cardioStart == nil { cardioStart = Date(timeIntervalSince1970: v.cardioStart / 1000) }
+    } else if !v.active {
+      cardioStart = nil
+    }
+    if v.current == "cardio", inWorkout, v.active {
+      if case .cardio? = path.last {} else { path = [.workout, .cardio] }
+    }
+    // follow the phone to the exercise it moved to
+    if inWorkout, v.active, let e = exercise(v.current) {
+      if currentId != e.id {
+        currentId = e.id
+        saveWorkout()
       }
-      self.save()
-      let end = v.restEnd > 0 ? Date(timeIntervalSince1970: v.restEnd / 1000) : nil
-      if let end, end > Date() {
-        if self.restEnd == nil || abs(self.restEnd!.timeIntervalSince(end)) > 0.5 {
-          self.restEnd = end
-          self.restTotal = max(1, v.restTotal)
-          self.armTimer()
-        }
-      } else if self.restEnd != nil {
-        self.clearRest()
+      if case .exercise(let open)? = path.last, open.id == e.id {} else {
+        path = [.workout, .exercise(e)]
       }
-      // the phone started (or ended) the cardio
-      if v.cardioStart > 0 {
-        if self.cardioStart == nil { self.cardioStart = Date(timeIntervalSince1970: v.cardioStart / 1000) }
-      } else if !v.active {
-        self.cardioStart = nil
+    }
+  }
+
+  /// The phone's sets and ours together, by set number: a set ticked on one side is never lost because the
+  /// other side had not seen it yet. Only the numbers the phone says it unticked go.
+  private func mergeSets(_ v: WLive) {
+    var ids = Set(v.sets.keys)
+    ids.formUnion(v.removed.keys)
+    // the planned id of an exercise swapped here: its sets live under the other id now
+    for id in ids where swaps[id] == nil {
+      let gone = Set(v.removed[id] ?? [])
+      var byNo: [Int: WSet] = [:]
+      let mine: [WSet] = log[id] ?? []
+      let theirs: [WLiveSet] = v.sets[id] ?? []
+      for s in mine where !gone.contains(s.setNo) {
+        byNo[s.setNo] = s
       }
-      if v.current == "cardio", self.inWorkout, v.active {
-        if case .cardio? = self.path.last {} else { self.path = [.workout, .cardio] }
+      for s in theirs where s.setNo > 0 {
+        let rir = byNo[s.setNo]?.rir
+        byNo[s.setNo] = WSet(setNo: s.setNo, kg: s.kg, reps: s.reps, rir: rir)
       }
-      // follow the phone to the exercise it moved to
-      if self.inWorkout, v.active, let e = self.exercise(v.current) {
-        self.currentId = e.id
-        if case .exercise(let open)? = self.path.last, open.id == e.id {} else {
-          self.path = [.workout, .exercise(e)]
-        }
-      }
+      let list = byNo.values.sorted { $0.setNo < $1.setNo }
+      if list.isEmpty { log[id] = nil } else { log[id] = list }
+      // ticked again on the phone: no longer unticked here
+      if let unticked = removedLive[id] { removedLive[id] = unticked.filter { byNo[$0] == nil } }
     }
   }
 
   // MARK: the day pages: water and meals, done on the watch, saved on the phone
 
   /// Water drunk: shown here at once, added on the phone (same as the reminder's +250 button).
+  /// Kept on top of the phone's number until the phone says it counted it.
   func addWater(_ ml: Int) {
     guard ml == 250 || ml == 500 else { return }
+    let id = sendAction(ml == 250 ? "w250" : "w500")
+    pending.append(WPending(id: id, water: ml, mealId: nil, at: Date()))
     stats?.waterMl += ml
     WKInterfaceDevice.current().play(.click)
-    sendAction(ml == 250 ? "w250" : "w500")
     saveForWidget()
   }
 
@@ -791,7 +1064,25 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
     st.kcalEaten += m.kcal
     stats = st
     WKInterfaceDevice.current().play(.success)
-    sendAction("eaten", mealId: m.id)
+    let id = sendAction("eaten", mealId: m.id)
+    pending.append(WPending(id: id, water: 0, mealId: m.id, at: Date()))
+    saveForWidget()
+  }
+
+  /// New numbers from the phone. Taps it has not counted yet stay on top, so the water and meals
+  /// don't jump back for a moment. A tap the phone never confirms is dropped after 10 minutes.
+  private func setStats(_ st: WStats) {
+    let acked = Set(st.acks)
+    let cutoff = Date().addingTimeInterval(-10 * 60)
+    pending = pending.filter { !acked.contains($0.id) && $0.at > cutoff }
+    var s = st
+    for p in pending {
+      s.waterMl += p.water
+      guard let mid = p.mealId, let i = s.meals.firstIndex(where: { $0.id == mid }), !s.meals[i].done else { continue }
+      s.meals[i].done = true
+      s.kcalEaten += s.meals[i].kcal
+    }
+    stats = s
   }
 
   /// The next meal not eaten yet.
@@ -806,13 +1097,17 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
     return Int(((workout + meals + water) / 3 * 100).rounded())
   }
 
-  private func sendAction(_ action: String, mealId: String? = nil) {
-    var body: [String: Any] = ["id": "dash-\(UUID().uuidString)", "action": action, "category": "dash", "at": Date().timeIntervalSince1970 * 1000]
+  /// Passes a tap to the phone. Only through the queued transfer: it arrives once, also when the
+  /// phone app is closed (a second copy by message would be counted twice). Returns the tap's id.
+  @discardableResult
+  private func sendAction(_ action: String, mealId: String? = nil) -> String {
+    let id = "dash-\(UUID().uuidString)"
+    var body: [String: Any] = ["id": id, "action": action, "category": "dash", "at": Date().timeIntervalSince1970 * 1000]
     if let mealId { body["mealId"] = mealId }
     guard let json = try? JSONSerialization.data(withJSONObject: body), let s = String(data: json, encoding: .utf8),
-          WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
+          WCSession.isSupported(), WCSession.default.activationState == .activated else { return id }
     WCSession.default.transferUserInfo(["action": s])
-    if WCSession.default.isReachable { WCSession.default.sendMessage(["action": s], replyHandler: nil, errorHandler: nil) }
+    return id
   }
 
   // MARK: phone link
@@ -820,14 +1115,19 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   /// Sends the sets of one exercise to the iPhone, so they count in the app (last time, streak).
   /// removed: set numbers just unticked, so the phone deletes them (the list alone can't say a set went).
   private func sendToPhone(_ e: WExercise, removed: [Int] = []) {
+    sendSets(id: key(e), removed: removed)
+  }
+
+  /// The sets kept under one id (the exercise really done). An empty list with removed numbers
+  /// tells the phone those sets are gone (an exercise swapped away from).
+  private func sendSets(id: String, removed: [Int] = []) {
     guard WCSession.isSupported(), WCSession.default.activationState == .activated, let day else { return }
-    let sets = (log[e.id] ?? []).map { s -> [String: Any] in
+    let sets = (log[id] ?? []).map { s -> [String: Any] in
       var v: [String: Any] = ["set_no": s.setNo, "kg": s.kg, "reps": s.reps]
       if let r = s.rir { v["rir"] = r }
       return v
     }
-    // swapped on the watch (machine busy): the sets belong to the exercise really done
-    let body: [String: Any] = ["date": Store.today, "dayId": day.dayId ?? "", "exerciseId": swaps[e.id]?.id ?? e.id, "sets": sets, "removed": removed]
+    let body: [String: Any] = ["date": liveDate, "dayId": day.dayId ?? "", "exerciseId": id, "sets": sets, "removed": removed]
     guard let data = try? JSONSerialization.data(withJSONObject: body), let json = String(data: data, encoding: .utf8) else { return }
     WCSession.default.transferUserInfo(["sets": json])
   }
@@ -839,11 +1139,17 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   }
 
   private func setDay(_ v: WDay) {
-    if day?.date != v.date || day?.title != v.title {
+    // a workout running past midnight keeps its day until it ends
+    if inWorkout, let cur = day, cur.date != v.date { return }
+    // a new day, or another workout for today (a language switch only renames it: the sets stay)
+    let newDate = day?.date != v.date
+    let newWorkout = day?.dayId != v.dayId && !inWorkout
+    if newDate || newWorkout {
       log = [:]
       kgPick = [:]
       repsPick = [:]
       swaps = [:]
+      removedLive = [:]
       recordsToday = 0
       path = []
       save()
@@ -858,15 +1164,13 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
     let todayData = (ctx["today"] as? String)?.data(using: .utf8)
     let w = weekData.flatMap { try? JSONDecoder().decode(WWeek.self, from: $0) }
     let t = todayData.flatMap { try? JSONDecoder().decode(WDay.self, from: $0) }
+    // an old copy (older than the watch's own last change, kept across launches) is skipped in takeLive
     if let live = ctx["live"] as? String { applyLive(live) }
     guard w != nil || t != nil else { return }
     DispatchQueue.main.async {
       if let w, let weekData {
         self.week = w.days
-        if let st = w.stats {
-          self.stats = st
-          self.saveForWidget()
-        }
+        if let st = w.stats { self.setStats(st) }
         if let sx = w.sex { self.sex = sx == "f" ? "f" : "m" }
         UserDefaults.standard.set(weekData, forKey: self.weekKey)
       }
@@ -875,6 +1179,7 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
       } else if let t {
         self.setDay(t)
       }
+      self.saveForWidget()
       self.lastSync = Date()
       UserDefaults.standard.set(self.lastSync, forKey: self.syncKey)
     }

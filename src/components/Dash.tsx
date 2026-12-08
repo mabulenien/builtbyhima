@@ -3,7 +3,7 @@
 // a sparkline, panels and a responsive grid.
 import { router, usePathname } from 'expo-router';
 import React, { useState } from 'react';
-import { Platform, ScrollView, useWindowDimensions, View, ViewStyle } from 'react-native';
+import { Alert, Platform, ScrollView, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Line, Path, Rect, Stop } from 'react-native-svg';
 
@@ -16,6 +16,20 @@ import { Icon, IconName } from './Icon';
 import { Screen } from './Screen';
 import { Label, Txt } from './Txt';
 import { Press, Rise } from './ui';
+
+/** Ask before something that cannot be undone. Resolves true when the coach confirms. */
+export function ask(message: string, yes: string, no: string): Promise<boolean> {
+  if (Platform.OS === 'web') {
+    const w = globalThis as unknown as { confirm?: (m: string) => boolean };
+    return Promise.resolve(w.confirm ? w.confirm(message) : true);
+  }
+  return new Promise((done) =>
+    Alert.alert(message, undefined, [
+      { text: no, style: 'cancel', onPress: () => done(false) },
+      { text: yes, style: 'destructive', onPress: () => done(true) },
+    ], { cancelable: true, onDismiss: () => done(false) }),
+  );
+}
 
 /** A computer-size window: side menu, columns and tables instead of the phone layout. */
 export function useWide() {
@@ -42,7 +56,7 @@ export function SideNav() {
   const d = useDir();
   const k = useK();
   const path = usePathname();
-  const { rows, demo } = useCoach();
+  const { rows, demo, reports } = useCoach();
   const unread = rows.reduce((a, r) => a + r.unread, 0);
   const review = rows.reduce((a, r) => a + r.to_review, 0);
   const active = (p: string) => (p === '/coach' ? path === '/coach' || path === '/coach/' : path.startsWith(p));
@@ -77,6 +91,7 @@ export function SideNav() {
       {NAV.map((x) => item(x.icon, k(x.label), active(x.path), () => router.navigate(x.path as never), x.route === 'chats' ? unread : x.route === 'index' ? review : 0))}
       <View style={{ height: 1, backgroundColor: c.line, marginVertical: 14, marginHorizontal: 8 }} />
       {item('plus', k('recordPayment'), false, () => router.push('/coach/payment' as never))}
+      {item('flag', k('reportsNav'), path.startsWith('/coach/reports'), () => router.push('/coach/reports' as never), reports)}
       {item('train', k('myTraining'), false, () => {
         set({ coachMode: false });
         router.replace('/(tabs)');
@@ -146,7 +161,7 @@ export function DashHeader({ kicker, title, right }: { kicker?: string; title: s
               {kicker}
             </Txt>
           ) : null}
-          <Txt v="display" size={wide ? 26 : 24} numberOfLines={1}>
+          <Txt v="display" size={wide ? 26 : 24} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.75}>
             {title}
           </Txt>
         </View>
@@ -261,7 +276,7 @@ export function Kpi({ icon, label, value, sub, delta, good, spark, tone, onPress
         <View style={{ width: sc(22), height: sc(22), borderRadius: sc(7), backgroundColor: c.panel2, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name={icon} size={sc(12)} color={tone ? accent : c.muted} strokeWidth={2} />
         </View>
-        <Txt size={wide ? 11.5 : 10.5} w={600} muted numberOfLines={1} style={{ flex: 1 }}>
+        <Txt size={wide ? 11.5 : 10.5} w={600} muted numberOfLines={2} style={{ flex: 1 }}>
           {label}
         </Txt>
         {wide && delta !== undefined ? <Delta pct={delta} good={good} /> : null}

@@ -269,24 +269,26 @@ export default function Story() {
       ) : null}
 
       <Rise i={1}>
-        <View style={{ flexDirection: d.row, gap: sc(6) }}>
+        <View style={{ flexDirection: d.row, gap: sc(6), flexWrap: "wrap" }}>
           {kinds.map((k) => {
             const on = k.id === kind;
             return (
+              // each chip is as wide as its words (then shares what is left), so "Before / after" is never cut
               <Press
                 key={k.id}
-                style={{ flex: 1 }}
+                style={{ flexGrow: 1, flexShrink: 0 }}
                 onPress={() => setKind(k.id)}
               >
                 <View
                   style={{
                     borderRadius: 999,
                     paddingVertical: sc(9),
+                    paddingHorizontal: sc(7),
                     alignItems: "center",
                     backgroundColor: on ? c.lime : c.panel2,
                   }}
                 >
-                  <Txt w={800} size={10.5} numberOfLines={1} adjustsFontSizeToFit color={on ? c.onLime : c.muted}>
+                  <Txt w={800} size={10.5} numberOfLines={1} color={on ? c.onLime : c.muted}>
                     {k.label}
                   </Txt>
                 </View>
@@ -721,6 +723,19 @@ function StoryCard({
               ? stat(`${sgn(pbf)}%`, L("bodyFat"))
               : stat(n(str), L("streak"))}
           </View>
+        </View>
+      ) : !demo && !(pa && pb) ? (
+        // a real account without two check-in photos yet: no made-up before/after
+        <View style={{ alignItems: "center", gap: u(8), paddingHorizontal: u(10) }}>
+          <Icon name="cam" size={u(28)} color={t.accent} />
+          <Txt w={800} size={13} align="center" style={{ color: t.fg }}>
+            {ar ? "صورة قبل / بعد قريبًا" : "Before / after comes soon"}
+          </Txt>
+          <Txt size={9.5} align="center" style={{ color: t.muted, lineHeight: u(14) }}>
+            {ar
+              ? "أضف صورة أمامية في متابعتك الأولى ثم في متابعة لاحقة، وستظهر المقارنة هنا."
+              : "Add a front photo at your first check-in and at a later one, and the comparison shows here."}
+          </Txt>
         </View>
       ) : (
         <View style={{ gap: u(8) }}>

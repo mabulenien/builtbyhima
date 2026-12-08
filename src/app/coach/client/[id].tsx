@@ -1,15 +1,16 @@
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import { TextInput, View } from 'react-native';
 
 import { Stepper } from '../../../components/Build';
 import { CoachPhoto } from '../../../components/CoachPhoto';
 import { FlagLine, Initials, shortDate, useWhen, WeightChart } from '../../../components/CoachUI';
+import { ask } from '../../../components/Dash';
 import { Icon } from '../../../components/Icon';
 import { Screen } from '../../../components/Screen';
 import { Label, Txt } from '../../../components/Txt';
 import { Bar, Btn, Card, Divider, IconBtn, Pill, Press, Rise, Row, Seg, success } from '../../../components/ui';
-import { ClientDetail, flags, pkg, ymd } from '../../../data/coach';
+import { ClientDetail, flags, parseDay, pkg, ymd } from '../../../data/coach';
 import { goBack } from '../../../data/nav';
 import { METHOD_KEY, useK } from '../../../i18n/coach';
 import { Currency, money, totals } from '../../../data/money';
@@ -37,12 +38,22 @@ export default function CoachClient() {
   const [editPkg, setEditPkg] = useState(false);
   const [pName, setPName] = useState('');
   const [pWeeks, setPWeeks] = useState(12);
-  const [pRenew, setPRenew] = useState<'keep' | 'today'>('today');
+  const [pRenew, setPRenew] = useState<'keep' | 'today' | 'other'>('today');
+  const [pStart, setPStart] = useState(ymd(new Date()));
   const [askMeals, setAskMeals] = useState(false);
   const [allCheckins, setAllCheckins] = useState(false);
   const font = lang === 'ar' ? 'Cairo_600SemiBold' : 'Inter_500Medium';
 
   const { loadClient } = coach;
+  // leaving with private notes typed but not saved: ask first
+  const [leaving, setLeaving] = useState(false);
+  usePreventRemove(notes.trim() !== notesSaved && !leaving, ({ repeat }) => {
+    ask(k('unsavedNotesQ'), k('leave'), k('stay')).then((go) => {
+      if (!go) return;
+      setLeaving(true);
+      repeat();
+    });
+  });
   useFocusEffect(
     useCallback(() => {
       let live = true;
@@ -92,11 +103,16 @@ export default function CoachClient() {
     setPName(row.package_name ?? '');
     setPWeeks(row.package_weeks ?? 12);
     setPRenew(row.package_start ? 'keep' : 'today');
+    setPStart(row.package_start ?? ymd(new Date()));
     setEditPkg(true);
   };
+  // a package can start on another day (often earlier: the client started before it was set here)
+  const customStart = parseDay(pStart);
   const savePkg = async () => {
     const name = pName.trim() || k('pkgNamePh');
-    const ok = await coach.savePackage(id, { name, weeks: pWeeks, start: pRenew === 'keep' && row.package_start ? row.package_start : ymd(new Date()) });
+    if (pRenew === 'other' && !customStart) return showToast(k('dateFormat'));
+    const start = pRenew === 'other' ? customStart! : pRenew === 'keep' && row.package_start ? row.package_start : ymd(new Date());
+    const ok = await coach.savePackage(id, { name, weeks: pWeeks, start });
     if (!ok) return showToast(k('failed'));
     success();
     setEditPkg(false);
@@ -218,15 +234,31 @@ export default function CoachClient() {
                 <Txt size={12.5}>{k('pkgWeeks')}</Txt>
                 <Stepper wide label={k('pkgWeeks')} text={k('weeks', { n: n(pWeeks) })} onMinus={() => setPWeeks(Math.max(1, pWeeks - 1))} onPlus={() => setPWeeks(Math.min(104, pWeeks + 1))} />
               </Row>
-              {row.package_start ? (
-                <Seg
-                  value={pRenew}
-                  onChange={setPRenew}
-                  options={[
-                    { value: 'keep', label: k('pkgStartKeep', { date: n(shortDate(row.package_start, lang)) }) },
-                    { value: 'today', label: k('pkgRenew') },
-                  ]}
-                />
+              <Seg
+                value={pRenew}
+                onChange={setPRenew}
+                options={[
+                  ...(row.package_start ? [{ value: 'keep' as const, label: k('pkgStartKeep', { date: n(shortDate(row.package_start, lang)) }) }] : []),
+                  { value: 'today' as const, label: row.package_start ? k('pkgRenew') : k('pkgStartToday') },
+                  { value: 'other' as const, label: k('pkgStartCustom') },
+                ]}
+              />
+              {pRenew === 'other' ? (
+                <View style={{ gap: sc(4) }}>
+                  <TextInput
+                    value={pStart}
+                    onChangeText={setPStart}
+                    placeholder="YYYY-MM-DD"
+                    placeholderTextColor={c.muted}
+                    autoCorrect={false}
+                    autoCapitalize="none"
+                    accessibilityLabel={k('pkgStartDate')}
+                    style={{ color: c.fg, fontFamily: 'Inter_600SemiBold', fontSize: sc(14), paddingVertical: sc(10), paddingHorizontal: sc(12), borderRadius: sc(14), borderWidth: 1, borderColor: customStart ? c.line : c.orange, backgroundColor: c.panel2, textAlign: 'left' }}
+                  />
+                  <Txt size={11} color={customStart ? c.muted : c.orange}>
+                    {customStart ? `${k('pkgStartDate')}: ${n(shortDate(customStart, lang))} ${n(customStart.slice(0, 4))}` : k('dateFormat')}
+                  </Txt>
+                </View>
               ) : null}
               <Row gap={8}>
                 <Btn ghost small stretch title={k('cancel')} style={{ flex: 1 }} onPress={() => setEditPkg(false)} />
@@ -260,9 +292,12 @@ export default function CoachClient() {
       <Rise i={1} style={{ gap: sc(8) }}>
         <Row between>
           <Label>{k('payments')}</Label>
-          <Pill lime icon="plus" onPress={() => router.push(`/coach/payment?client=${id}` as never)}>
-            {k('recordShort')}
-          </Pill>
+          <Row gap={8}>
+            {myPays.length > 4 ? <Pill onPress={() => router.push(`/coach/payments?client=${id}` as never)}>{`${k('seeAll')} · ${n(myPays.length)}`}</Pill> : null}
+            <Pill lime icon="plus" onPress={() => router.push(`/coach/payment?client=${id}` as never)}>
+              {k('recordShort')}
+            </Pill>
+          </Row>
         </Row>
         <Card padV={4} padH={12}>
           {myPays.length ? (
@@ -270,9 +305,10 @@ export default function CoachClient() {
               {myPays.slice(0, 4).map((x, i) => (
                 <View key={x.id}>
                   {i > 0 ? <Divider /> : null}
+                  <Press onPress={() => router.push(`/coach/payment?edit=${x.id}` as never)} accessibilityLabel={k('editPayment')}>
                   <Row between style={{ paddingVertical: sc(9) }}>
                     <View style={{ flex: 1 }}>
-                      <Txt w={700} size={13} latin>
+                      <Txt w={700} size={13} latin color={x.status === 'refunded' ? c.muted : undefined} style={x.status === 'refunded' ? { textDecorationLine: 'line-through' } : undefined}>
                         {money(x.amount, x.currency, n)}
                       </Txt>
                       <Txt size={11} muted>
@@ -282,7 +318,11 @@ export default function CoachClient() {
                     <Txt size={11} w={700} color={x.status === 'paid' ? c.limeText : x.status === 'pending' ? c.orange : c.muted}>
                       {k(x.status === 'paid' ? 'paid' : x.status === 'pending' ? 'pending' : 'refunded')}
                     </Txt>
+                    <View style={{ transform: d.mirror }}>
+                      <Icon name="chev" size={sc(13)} color={c.muted} />
+                    </View>
                   </Row>
+                  </Press>
                 </View>
               ))}
               <Divider />

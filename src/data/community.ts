@@ -1,5 +1,8 @@
 // The community: weekly leaderboards and a before/after wall. Joining is a choice, each
 // person decides what is shown, and any post can be reported; people can block others.
+// A reported post is hidden for everyone after the first report until the coach reviews it
+// (server: supabase/migrations/20261209100000_report_hide_first.sql), and blocked people's posts
+// are hidden on the server and again here.
 import { useCallback, useEffect, useState } from 'react';
 
 import { supabase } from '../lib/supabase';
@@ -80,13 +83,19 @@ export function useCommunity(uid: string | null, lang: 'en' | 'ar' = 'en') {
 
   const loadPosts = useCallback(async () => {
     if (!uid) return;
-    const [{ data }, { data: mine }] = await Promise.all([
+    const [{ data }, { data: mine }, { data: blocks }] = await Promise.all([
       supabase.from('community_posts').select('*').order('created_at', { ascending: false }).limit(40),
       // posts I reported stay out of my feed, also after a reload
       supabase.from('community_reports').select('post_id').eq('reporter', uid),
+      // people I blocked (the server hides them too; this keeps them out even before that rule is live)
+      supabase.from('community_blocks').select('blocked').eq('blocker', uid),
     ]);
     const reported = new Set(((mine ?? []) as { post_id: string }[]).map((x) => x.post_id));
-    const rows = ((data ?? []) as Record<string, unknown>[]).filter((r) => !reported.has(r.id as string));
+    const blocked = new Set(((blocks ?? []) as { blocked: string }[]).map((x) => x.blocked));
+    // a hidden post (reported, waiting for review) never shows to others, even if a row comes back
+    const rows = ((data ?? []) as Record<string, unknown>[]).filter(
+      (r) => !reported.has(r.id as string) && !blocked.has(r.user_id as string) && (r.user_id === uid || !r.hidden),
+    );
     const ids = rows.map((r) => r.id as string);
     const people = [...new Set(rows.map((r) => r.user_id as string))];
     const [{ data: names }, { data: cheers }] = await Promise.all([
@@ -263,6 +272,7 @@ export function useCommunity(uid: string | null, lang: 'en' | 'ar' = 'en') {
     async (p: Post) => {
       setPosts((ps) => ps.filter((x) => x.user_id !== p.user_id));
       if (!uid) return;
+      // 23505 = already blocked
       await supabase.from('community_blocks').insert({ blocker: uid, blocked: p.user_id });
     },
     [uid],

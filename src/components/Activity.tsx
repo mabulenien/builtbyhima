@@ -32,6 +32,7 @@ const W = {
   push: ['Well recovered. A good day to push your weights.', 'تعافيت جيدًا. يوم مناسب لزيادة الأوزان.'],
   normal: ['Normal day. Train as planned.', 'يوم عادي. تمرّن كما هو مخطط.'],
   easy: ['Your body is tired. Keep today’s weights, no new records.', 'جسمك متعب. حافظ على أوزانك اليوم دون محاولة أرقام جديدة.'],
+  notMed: ['A general guide from your watch data, not medical advice.', 'إرشاد عام من بيانات ساعتك، وليس نصيحة طبية.'],
   vsAvg: ['vs 7-day avg {x}', 'مقابل متوسط 7 أيام {x}'],
   from: ['From Apple Health: Apple Watch, Whoop, Garmin, Oura and more', 'من Apple Health: Apple Watch وWhoop وGarmin وOura وغيرها'],
   fromAndroid: ['From Health Connect: Samsung, Fitbit, Garmin, Whoop and more', 'من Health Connect: Samsung وFitbit وGarmin وWhoop وغيرها'],
@@ -268,6 +269,9 @@ export function TodayBodyCard() {
         <>
           <Txt w={700} size={14} style={{ marginTop: sc(8) }} color={r === 'easy' ? c.orange : c.fg}>
             {L(r)}
+          </Txt>
+          <Txt size={11} muted style={{ marginTop: sc(2) }}>
+            {L('notMed')}
           </Txt>
           <Row gap={10} style={{ marginTop: sc(10) }} align="flex-start">
             {cell(b.sleepMin ? `${h}:${m}` : '–', L('sleep'))}

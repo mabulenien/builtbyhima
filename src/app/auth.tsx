@@ -39,6 +39,8 @@ export default function Auth() {
   const [codeStep, setCodeStep] = useState(false);
   const [code, setCode] = useState('');
   const [wait, setWait] = useState(0);
+  // the account was made but the onboarding answers could not be saved to it
+  const [saveFail, setSaveFail] = useState(false);
   useEffect(() => {
     if (wait <= 0) return;
     const id = setTimeout(() => setWait((w) => w - 1), 1000);
@@ -61,11 +63,22 @@ export default function Auth() {
       lang: app.lang,
       onboarded: true,
     };
-    // the account is made at this point, so nothing here may leave him stuck on this page
+    // the account is made at this point: the answers must reach it. Two tries; if both fail he sees why and
+    // a Try again button, and the answers stay on the phone until a save works (never into the app half-saved)
+    setBusy(true);
+    let failed: string | null = 'failed';
     try {
-      if (await data.saveProfile(profile)) await data.saveProfile(profile);
-    } catch {}
+      failed = await data.saveProfile(profile);
+      if (failed) failed = await data.saveProfile(profile);
+    } catch {
+      failed = 'failed';
+    }
     setBusy(false);
+    if (failed) {
+      setSaveFail(true);
+      return;
+    }
+    setSaveFail(false);
     success();
     app.set({ onboarded: true });
     try {
@@ -206,6 +219,33 @@ export default function Auth() {
       </Row>
     </Card>
   );
+
+  if (saveFail)
+    return (
+      <Screen
+        gap={14}
+        footer={
+          busy ? (
+            <View style={{ paddingVertical: sc(14), alignItems: 'center' }}>
+              <ActivityIndicator color={c.limeText} />
+            </View>
+          ) : (
+            <Btn title={app.lang === 'ar' ? 'حاول مرة أخرى' : 'Try again'} onPress={() => finish()} />
+          )
+        }
+      >
+        <Rise>
+          <Txt v="display" size={28} style={{ marginTop: sc(40) }}>
+            {app.lang === 'ar' ? 'لم نتمكن من حفظ إجاباتك' : "We couldn't save your answers"}
+          </Txt>
+          <Txt size={13} w={700} color={c.orange} style={{ marginTop: sc(10), lineHeight: sc(19) }} accessibilityLiveRegion="polite">
+            {app.lang === 'ar'
+              ? 'تم إنشاء حسابك، لكن حفظ بياناتك لم يكتمل. تحقّق من اتصالك بالإنترنت ثم حاول مرة أخرى؛ إجاباتك محفوظة على هاتفك.'
+              : 'Your account is made, but your details did not save. Check your internet and try again. Your answers are kept on this phone.'}
+          </Txt>
+        </Rise>
+      </Screen>
+    );
 
   if (codeStep)
     return (

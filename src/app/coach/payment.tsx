@@ -2,13 +2,14 @@ import { useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { TextInput, View } from 'react-native';
 
-import { Chip, ChipRow } from '../../components/Build';
+import { Chip, ChipRow, Stepper } from '../../components/Build';
 import { Initials, shortDate } from '../../components/CoachUI';
+import { ask } from '../../components/Dash';
 import { Screen } from '../../components/Screen';
 import { Label, Txt } from '../../components/Txt';
 import { Btn, Card, IconBtn, Pill, Press, Rise, Row, Toggle, success } from '../../components/ui';
-import { DAY_MS, pkg, renewStart, ymd } from '../../data/coach';
-import { byClient, CURRENCIES, Currency, lastPaid, METHODS, Method, money, PayStatus } from '../../data/money';
+import { DAY_MS, parseDay, pkg, renewStart, ymd } from '../../data/coach';
+import { byClient, CURRENCIES, Currency, currenciesOf, lastPaid, METHODS, Method, money, PayStatus } from '../../data/money';
 import { goBack } from '../../data/nav';
 import { METHOD_KEY, useK } from '../../i18n/coach';
 import { useApp, useDir } from '../../state/app';
@@ -16,62 +17,77 @@ import { useCoach } from '../../state/coach';
 import { sc } from '../../theme/scale';
 import { latinDigits } from '../../lib/digits';
 
-const WEEKS = [4, 8, 12, 24];
-
-// Coach · record a payment: who paid, how much, how, and whether their package starts again.
+// Coach · record a payment (who paid, how much, how, and whether their package starts again),
+// or change / delete one already recorded (?edit=<payment id>).
 export default function CoachPayment() {
-  const params = useLocalSearchParams<{ client?: string; renew?: string }>();
+  const params = useLocalSearchParams<{ client?: string; renew?: string; edit?: string }>();
   const { c, n, lang, showToast } = useApp();
   const d = useDir();
   const k = useK();
   const coach = useCoach();
   const pays = useMemo(() => byClient(coach.payments), [coach.payments]);
+  const editing = params.edit ? coach.payments.find((x) => x.id === params.edit) : undefined;
+  const isEdit = !!params.edit;
+  const mainCur = currenciesOf(coach.payments)[0] ?? 'EGP';
 
-  const [clientId, setClientId] = useState<string | null>(params.client ?? null);
+  const [clientId, setClientId] = useState<string | null>(editing?.client_id || params.client || null);
   const row = clientId ? coach.client(clientId) : undefined;
   const prev = clientId ? lastPaid(pays[clientId]) : null;
   const p = row ? pkg(row) : null;
-  const waiting = clientId ? (pays[clientId] ?? []).find((x) => x.status === 'pending') : undefined;
+  const waiting = !isEdit && clientId ? (pays[clientId] ?? []).find((x) => x.status === 'pending') : undefined;
 
+  const today = ymd(new Date());
   const [q, setQ] = useState('');
-  const [amount, setAmount] = useState(prev ? String(prev.amount) : '');
-  const [currency, setCurrency] = useState<Currency>(prev?.currency ?? 'EGP');
-  const [method, setMethod] = useState<Method>(prev?.method ?? 'instapay');
-  const [status, setStatus] = useState<PayStatus>('paid');
-  const [day, setDay] = useState<'today' | 'yesterday' | 'other'>('today');
-  const [other, setOther] = useState(ymd(new Date()));
+  const [amount, setAmount] = useState(editing ? String(editing.amount) : prev ? String(prev.amount) : '');
+  const [currency, setCurrency] = useState<Currency>(editing?.currency ?? prev?.currency ?? mainCur);
+  const [method, setMethod] = useState<Method>(editing?.method ?? prev?.method ?? 'instapay');
+  const [status, setStatus] = useState<PayStatus>(editing?.status ?? 'paid');
+  const [day, setDay] = useState<'today' | 'yesterday' | 'other'>(editing ? 'other' : 'today');
+  const [other, setOther] = useState(editing?.paid_on ?? today);
+  // the package length the client had last time
   const [weeks, setWeeks] = useState<number>(prev?.package_weeks ?? row?.package_weeks ?? 12);
   // a renewal (or no package yet) starts the package again on the payment day
-  const [renew, setRenew] = useState<boolean>(params.renew === '1' || !p || p.state === 'none' || p.state === 'ended' || p.state === 'ending');
-  const [note, setNote] = useState('');
+  const [renew, setRenew] = useState<boolean>(editing ? coach.renewOnPaid(editing.id) : params.renew === '1' || !p || p.state === 'none' || p.state === 'ended' || p.state === 'ending');
+  const [note, setNote] = useState(editing?.note ?? '');
   const [busy, setBusy] = useState(false);
 
   const pickClient = (id: string) => {
     setClientId(id);
     const last = lastPaid(pays[id]);
     const r = coach.client(id);
-    if (last) {
-      setAmount(String(last.amount));
-      setCurrency(last.currency);
-      setMethod(last.method);
-      setWeeks(last.package_weeks ?? 12);
-    }
+    // start from this client's last payment, or from an empty form (never the previous client's amount)
+    setAmount(last ? String(last.amount) : '');
+    setCurrency(last?.currency ?? mainCur);
+    setMethod(last?.method ?? 'instapay');
+    setWeeks(last?.package_weeks ?? r?.package_weeks ?? 12);
     const st = r ? pkg(r).state : 'none';
     setRenew(st !== 'active');
   };
 
-  const paidOn = day === 'today' ? ymd(new Date()) : day === 'yesterday' ? ymd(new Date(Date.now() - DAY_MS)) : other;
-  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(paidOn) && !isNaN(new Date(paidOn).getTime());
+  const paidOn = day === 'today' ? today : day === 'yesterday' ? ymd(new Date(Date.now() - DAY_MS)) : parseDay(other) ?? '';
+  const validDate = !!paidOn;
+  const future = validDate && paidOn > today;
   // money is typed like "2,500" or "٢٬٥٠٠": , and ٬ group thousands; only . or ٫ is a decimal point
   // (latinDigits alone would read "2,500" as 2.5)
   const value = Number(latinDigits(amount.replace(/[,٬\s]/g, '')).replace(/[^\d.]/g, ''));
-  const ok = !!row && value > 0 && validDate;
+  const ok = !!row && value > 0 && validDate && !future;
+  const okEdit = !!editing && value > 0 && validDate && !future;
 
   const save = async () => {
+    if (isEdit) {
+      if (!okEdit || busy || !editing) return;
+      setBusy(true);
+      const done = await coach.updatePayment(editing.id, { amount: value, currency, method, status, paid_on: paidOn, note: note.trim() || null }, editing.status === 'pending' && row ? renew : undefined);
+      setBusy(false);
+      if (!done) return showToast(k('failed'));
+      success();
+      showToast(k('saved'));
+      return goBack();
+    }
     if (!ok || busy || !row) return;
     setBusy(true);
     const done = await coach.addPayment(
-      { client_id: row.id, amount: value, currency, method, status, paid_on: paidOn, package_name: row.package_name || k('defaultPackage', { n: weeks / 4 }), package_weeks: weeks, note: note.trim() || null },
+      { client_id: row.id, amount: value, currency, method, status, paid_on: paidOn, package_name: row.package_name || k('defaultPackage', { n: Math.max(1, Math.round(weeks / 4)) }), package_weeks: weeks, note: note.trim() || null },
       renew,
     );
     setBusy(false);
@@ -80,6 +96,32 @@ export default function CoachPayment() {
     showToast(k('paymentSaved'));
     goBack();
   };
+
+  const remove = async () => {
+    if (!editing || busy) return;
+    if (!(await ask(k('deletePaymentQ'), k('deleteYes'), k('cancel')))) return;
+    setBusy(true);
+    const done = await coach.deletePayment(editing.id);
+    setBusy(false);
+    if (!done) return showToast(k('failed'));
+    showToast(k('paymentDeleted'));
+    goBack();
+  };
+
+  const dateError = day === 'other' && other.trim() ? (!validDate ? k('dateFormat') : future ? k('futureDate') : null) : null;
+  const footerTitle = busy
+    ? '…'
+    : isEdit
+      ? okEdit
+        ? k('saveChanges')
+        : value > 0
+          ? k('badDateShort')
+          : k('enterAmount')
+      : ok
+        ? k('savePayment')
+        : row
+          ? k(value > 0 ? 'badDateShort' : 'enterAmount')
+          : k('pickClient');
 
   const input = (v: string, set: (s: string) => void, ph: string, opts: { numeric?: boolean; multiline?: boolean; label: string }) => (
     <TextInput
@@ -97,20 +139,29 @@ export default function CoachPayment() {
   const list = coach.rows.filter((r) => !q.trim() || r.full_name.toLowerCase().includes(q.trim().toLowerCase()));
 
   return (
-    <Screen gap={14} footer={<Btn title={busy ? '…' : ok ? k('savePayment') : row ? k(value > 0 ? 'badDateShort' : 'enterAmount') : k('pickClient')} onPress={save} ghost={!ok} />}>
+    <Screen gap={14} footer={<Btn title={footerTitle} onPress={save} ghost={!(isEdit ? okEdit : ok)} />}>
       <Rise i={0}>
         <Row gap={10}>
           <IconBtn name="back" mirror onPress={goBack} label="back" />
           <View style={{ flex: 1 }}>
             <Txt w={800} size={16} numberOfLines={1}>
-              {k('recordPayment')}
+              {isEdit ? k('editPayment') : k('recordPayment')}
             </Txt>
             <Txt size={11.5} muted numberOfLines={1}>
-              {row ? row.full_name : k('pickClient')}
+              {row ? row.full_name : isEdit ? k('formerClient') : k('pickClient')}
             </Txt>
           </View>
+          {editing ? <IconBtn name="trash" onPress={remove} label={k('deletePayment')} /> : null}
         </Row>
       </Rise>
+
+      {isEdit && !editing ? (
+        <Card>
+          <Txt size={12.5} muted>
+            {coach.loaded ? k('paymentNotFound') : ''}
+          </Txt>
+        </Card>
+      ) : null}
 
       <Rise i={1} style={{ gap: sc(8) }}>
         <Label>{k('colClient')}</Label>
@@ -126,7 +177,7 @@ export default function CoachPayment() {
                   {prev ? k('lastPaidWas', { v: money(prev.amount, prev.currency, n) }) : k('firstPayment')}
                 </Txt>
               </View>
-              {params.client ? null : (
+              {params.client || isEdit ? null : (
                 <Press onPress={() => setClientId(null)}>
                   <Txt size={12} w={700} lime>
                     {k('change')}
@@ -135,7 +186,7 @@ export default function CoachPayment() {
               )}
             </Row>
           </Card>
-        ) : (
+        ) : isEdit ? null : (
           <Card pad={8}>
             {input(q, setQ, k('search'), { label: k('search') })}
             <View style={{ marginTop: sc(6) }}>
@@ -210,35 +261,52 @@ export default function CoachPayment() {
           <Chip label={k('otherDay')} on={day === 'other'} onPress={() => setDay('other')} />
         </ChipRow>
         {day === 'other' ? input(other, setOther, 'YYYY-MM-DD', { label: k('paidOn') }) : null}
-        <ChipRow>
-          <Chip label={k('paid')} on={status === 'paid'} onPress={() => setStatus('paid')} />
-          <Chip label={k('pending')} on={status === 'pending'} onPress={() => setStatus('pending')} />
-        </ChipRow>
+        {dateError ? (
+          <Txt size={11.5} color={c.orange}>
+            {dateError}
+          </Txt>
+        ) : null}
       </Rise>
 
       <Rise i={5} style={{ gap: sc(8) }}>
-        <Label>{k('package')}</Label>
+        <Label>{k('payStatus')}</Label>
         <ChipRow>
-          {WEEKS.map((w) => (
-            <Chip key={w} label={k('nWeeks', { n: n(w) })} on={weeks === w} onPress={() => setWeeks(w)} />
-          ))}
+          <Chip label={k('paid')} on={status === 'paid'} onPress={() => setStatus('paid')} />
+          <Chip label={k('pending')} on={status === 'pending'} onPress={() => setStatus('pending')} />
+          {isEdit ? <Chip label={k('refunded')} on={status === 'refunded'} onPress={() => setStatus('refunded')} /> : null}
         </ChipRow>
-        <Card pad={12}>
-          <Row gap={10}>
-            <View style={{ flex: 1 }}>
-              <Txt w={700} size={13}>
-                {k('startPackage')}
-              </Txt>
-              <Txt size={11} muted>
-                {renew ? k('startPackageOn', { n: n(weeks), d: validDate && row ? n(shortDate(renewStart(row, paidOn), lang)) : '–' }) : k('keepPackage')}
-              </Txt>
-            </View>
-            <Toggle on={renew} onChange={setRenew} />
-          </Row>
-        </Card>
       </Rise>
 
-      <Rise i={6} style={{ gap: sc(8) }}>
+      {!isEdit || (editing?.status === 'pending' && row && editing.package_weeks) ? (
+        <Rise i={6} style={{ gap: sc(8) }}>
+          <Label>{k('package')}</Label>
+          {isEdit ? null : (
+            <Row between>
+              <Txt size={12.5}>{k('pkgWeeks')}</Txt>
+              <Stepper wide label={k('pkgWeeks')} text={k('nWeeks', { n: n(weeks) })} onMinus={() => setWeeks(Math.max(1, weeks - 1))} onPlus={() => setWeeks(Math.min(104, weeks + 1))} />
+            </Row>
+          )}
+          <Card pad={12}>
+            <Row gap={10}>
+              <View style={{ flex: 1 }}>
+                <Txt w={700} size={13}>
+                  {k('startPackage')}
+                </Txt>
+                <Txt size={11} muted>
+                  {renew
+                    ? status === 'pending'
+                      ? k('renewWhenPaid')
+                      : k('startPackageOn', { n: n(isEdit ? editing?.package_weeks ?? weeks : weeks), d: validDate && row ? n(shortDate(renewStart(row, paidOn), lang)) : '–' })
+                    : k('keepPackage')}
+                </Txt>
+              </View>
+              <Toggle on={renew} onChange={setRenew} />
+            </Row>
+          </Card>
+        </Rise>
+      ) : null}
+
+      <Rise i={7} style={{ gap: sc(8) }}>
         <Label>{k('noteOptional')}</Label>
         {input(note, setNote, k('notePh'), { multiline: true, label: k('noteOptional') })}
       </Rise>

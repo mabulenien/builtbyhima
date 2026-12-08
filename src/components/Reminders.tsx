@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
 import { onWatchAction } from "../../modules/watch-bridge";
@@ -17,6 +18,24 @@ import { useData } from "../state/data";
 // and are made again every time something they depend on changes. Tapping one opens the right screen.
 
 const PREFIX = "rem:";
+
+// Watch actions (reminder buttons, water and meal taps) carry an id. The ids done are kept on the phone,
+// so a copy that comes again (after a crash, or a message that was sent twice) is never counted twice.
+const WATCH_DONE_KEY = "bbh:watchActionsDone";
+let watchDone: string[] = [];
+const watchDoneReady: Promise<void> = Platform.OS === "web"
+  ? Promise.resolve()
+  : AsyncStorage.getItem(WATCH_DONE_KEY)
+      .then((v) => {
+        const list = v ? (JSON.parse(v) as unknown) : [];
+        if (Array.isArray(list)) watchDone = list.filter((x): x is string => typeof x === "string");
+      })
+      .catch(() => {});
+
+/** The latest watch action ids done here: sent back to the watch, which stops showing them on top of the phone's numbers. */
+export function watchActionAcks(): string[] {
+  return watchDone.slice(-30).map((k) => k.split("|")[0]);
+}
 
 const at = (d: Date, h: number, m: number) => {
   const x = new Date(d);
@@ -150,23 +169,28 @@ export function Reminders() {
   }, [ar]);
 
   // what a tap or a button on a notification does
-  const live = useRef({ waterLog, mealsDone, set });
-  live.current = { waterLog, mealsDone, set };
+  const live = useRef({ waterLog, mealsDone, set, ramadan });
+  live.current = { waterLog, mealsDone, set, ramadan };
   useEffect(() => {
     if (Platform.OS === "web") return;
     // the same press can arrive twice (phone + watch, or the cold-start check): do it once
     const done = new Set<string>();
-    const act = (key: string, action: string, data: Record<string, unknown>, fromWatch = false) => {
+    const act = (key: string, action: string, data: Record<string, unknown>, fromWatch = false, at?: number) => {
       if (done.has(key)) return;
       done.add(key);
-      const { waterLog: wl, mealsDone: md, set: st } = live.current;
+      const { waterLog: wl, mealsDone: md, set: st, ramadan: rm } = live.current;
+      // pressed on the watch: it counts for the time it was pressed. A press from an earlier food day
+      // (delivered late) does not go on today's water or meals.
+      const when = typeof at === "number" && at > 0 && at <= Date.now() + 60_000 ? new Date(at) : new Date();
+      const stale = when.getTime() < foodDayStart(rm).getTime();
       if (action === "w250" || action === "w500") {
+        if (stale) return;
         const ml = action === "w250" ? 250 : 500;
-        const now = new Date();
-        st({ waterLog: [...wl, { id: `w${Date.now()}`, ml, at: `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}` }] });
+        st({ waterLog: [...wl, { id: `w${when.getTime()}`, ml, at: `${String(when.getHours()).padStart(2, "0")}:${String(when.getMinutes()).padStart(2, "0")}` }] });
         return;
       }
       if (action === "eaten" && typeof data.mealId === "string") {
+        if (stale) return;
         st({ mealsDone: { ...md, [data.mealId]: true } });
         return;
       }
@@ -177,7 +201,15 @@ export function Reminders() {
     };
     const handle = (r: Notifications.NotificationResponse) =>
       act(`${r.notification.request.identifier}|${r.actionIdentifier}`, r.actionIdentifier, (r.notification.request.content.data ?? {}) as Record<string, unknown>);
-    const offWatch = onWatchAction((a) => act(`${a.id}|${a.action}`, a.action, { mealId: a.mealId, url: a.url }, true));
+    const offWatch = onWatchAction(async (a) => {
+      await watchDoneReady;
+      const id = `${a.id}|${a.action}`;
+      if (watchDone.includes(id)) return;
+      watchDone = [...watchDone, id].slice(-200);
+      // remembered before it is done: a crash in between loses one tap rather than counting it twice
+      await AsyncStorage.setItem(WATCH_DONE_KEY, JSON.stringify(watchDone)).catch(() => {});
+      act(id, a.action, { mealId: a.mealId, url: a.url }, true, Number(a.at));
+    });
     const last = Notifications.getLastNotificationResponse();
     if (last && Date.now() - (last.notification.date ?? 0) < 10 * 60_000) handle(last);
     const sub = Notifications.addNotificationResponseReceivedListener(handle);

@@ -24,10 +24,10 @@ import { sc } from '../../theme/scale';
 
 // 03 · Home dashboard (12 · the same screen in Arabic)
 export default function Home() {
-  const { c, t, n, lang, sex, name, mealsDone, waterMl, waterGoal, workoutDone, showToast, checkinDay, lastCheckin, coached, goalWeight, isCoach, set, motiv } = useApp();
+  const { c, t, n, lang, sex, name, mealsDone, waterMl, waterGoal, workoutDone, cardioDone, showToast, checkinDay, lastCheckin, coached, goalWeight, isCoach, set, motiv } = useApp();
   const k = useK();
   const dir = useDir();
-  const { meals: mealPlan, todayWorkout, weights, streak, workoutWaiting, checkins } = useData();
+  const { meals: mealPlan, todayWorkout, weights, streak, workoutWaiting, mealsWaiting, checkins } = useData();
 
   // get today's 3D exercises ready in the background, so each one opens instantly
   const todayIds = dayList(todayWorkout).map((e) => e.id).join(',');
@@ -40,9 +40,19 @@ export default function Home() {
   const waterL = waterMl / 1000;
   const goalL = waterGoal / 1000;
   // no meals in the plan (or no water goal) must not turn the ring into NaN%
-  const mealsPart = mealsTotal > 0 ? mealsCount / mealsTotal : 0;
-  const waterPart = goalL > 0 ? Math.min(1, waterL / goalL) : 0;
-  const today = (Number(workoutDone) + mealsPart + waterPart) / 3;
+  // a part that does not apply today is left out (never the sample plan of a client still waiting for Hima's):
+  // the workout while the plan is on its way; on a rest day only its cardio counts (none = left out)
+  const restDay = !!todayWorkout.rest;
+  const restCardio = restDay && (todayWorkout.cardio?.minutes ?? 0) > 0;
+  const workoutPart = workoutWaiting || (restDay && !restCardio) ? null : restDay ? Number(cardioDone) : Number(workoutDone);
+  const mealsPart = mealsWaiting || mealsTotal === 0 ? null : mealsCount / mealsTotal;
+  const waterPart = goalL > 0 ? Math.min(1, waterL / goalL) : null;
+  const parts = [workoutPart, mealsPart, waterPart].filter((x): x is number => x != null);
+  const today = parts.length ? parts.reduce((a, b) => a + b, 0) / parts.length : 0;
+  // the goal written exactly as the Water screen writes it (3, 2.5, 2.25)
+  const goalText = goalL.toFixed(waterGoal % 1000 === 0 ? 0 : waterGoal % 100 === 0 ? 1 : 2);
+  // first name only, so a long name never pushes the bell off the screen
+  const first = name.trim().split(/\s+/)[0] ?? '';
   // coached clients hear from Hima; people on their own get a neutral tip
   const pool = coached ? quotes : selfTips;
   // today's "A word from Hima" (the same one the morning notification brings), never repeated
@@ -64,14 +74,14 @@ export default function Home() {
     <Screen tabs>
       <Rise i={0}>
         <Row between>
-          <Row gap={9}>
+          <Row gap={9} style={{ flex: 1, minWidth: 0 }}>
             <Avatar name={name || 'B'} onPress={() => router.push('/profile')} />
-            <View>
-              <Txt size={11} muted>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Txt size={11} muted numberOfLines={1}>
                 {longDate(new Date(), lang)}
               </Txt>
-              <Txt w={800} size={16}>
-                {name ? t('home.hi', { name }) : t('home.hiThere')}
+              <Txt w={800} size={16} numberOfLines={1}>
+                {first ? t('home.hi', { name: first }) : t('home.hiThere')}
               </Txt>
             </View>
           </Row>
@@ -118,22 +128,26 @@ export default function Home() {
               </Txt>
             </Ring>
             <View style={{ flex: 1, gap: sc(6) }}>
-              <Press onPress={() => router.navigate('/(tabs)/train')}>
-                <View style={{ gap: sc(6) }}>
-                  <Line label={t('home.workout')} value={`\u2066${n(Number(workoutDone))} / ${n(1)}\u2069`} />
-                  <Bar value={Number(workoutDone)} />
-                </View>
-              </Press>
-              <Press onPress={() => router.navigate('/(tabs)/food')}>
-                <View style={{ gap: sc(6) }}>
-                  <Line label={t('home.meals')} value={`\u2066${n(mealsCount)} / ${n(mealsTotal)}\u2069`} />
-                  <Bar value={mealsCount / mealsTotal} />
-                </View>
-              </Press>
+              {workoutPart != null ? (
+                <Press onPress={() => router.navigate('/(tabs)/train')}>
+                  <View style={{ gap: sc(6) }}>
+                    <Line label={t(restDay ? 'cardio.title' : 'home.workout')} value={`\u2066${n(workoutPart)} / ${n(1)}\u2069`} />
+                    <Bar value={workoutPart} />
+                  </View>
+                </Press>
+              ) : null}
+              {mealsPart != null ? (
+                <Press onPress={() => router.navigate('/(tabs)/food')}>
+                  <View style={{ gap: sc(6) }}>
+                    <Line label={t('home.meals')} value={`\u2066${n(mealsCount)} / ${n(mealsTotal)}\u2069`} />
+                    <Bar value={mealsPart} />
+                  </View>
+                </Press>
+              ) : null}
               <Press onPress={() => router.push('/water')} accessibilityLabel={t('home.waterTap')}>
                 <View style={{ gap: sc(6) }}>
-                  <Line label={t('home.water')} value={`\u2066${n(waterL.toFixed(1))} / ${n(goalL % 1 ? goalL.toFixed(1) : goalL)}\u2069 ${t('home.l')}`} plus />
-                  <Bar value={waterL / goalL} color={c.blue} />
+                  <Line label={t('home.water')} value={`\u2066${n(waterL.toFixed(1))} / ${n(goalText)}\u2069 ${t('home.l')}`} plus />
+                  <Bar value={waterPart ?? 0} color={c.blue} />
                 </View>
               </Press>
             </View>
@@ -163,12 +177,19 @@ export default function Home() {
               <Txt v="display" size={19} style={{ marginVertical: sc(3) }}>
                 {todayWorkout[lang]}
               </Txt>
+              {restDay ? (
+                // a rest day: no "0 exercises" and no Start button, only what the day asks for
+                <Txt size={11} muted>
+                  {restCardio ? `${t('cardio.title')} · ${n(todayWorkout.cardio.minutes)} ${lang === 'ar' ? 'دقيقة' : 'min'}\n${todayWorkout.cardio[lang]}` : t('train.restD')}
+                </Txt>
+              ) : (
               <Txt size={11} muted>
                 {t('home.planMeta', { n: todayWorkout.exercises.length, m: todayWorkout.minutes })}
                 {'\n'}
                 {t(todayWorkout.abs.length ? 'train.extras' : 'train.extrasNoAbs', { m: n(todayWorkout.cardio.minutes) })}
               </Txt>
-              {workoutDone ? (
+              )}
+              {restDay ? null : workoutDone ? (
                 <Btn small ghost title={t('home.doneToday')} style={{ marginTop: sc(8) }} onPress={() => router.push('/story' as never)} />
               ) : (
                 <Btn

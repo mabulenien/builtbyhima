@@ -40,18 +40,64 @@ function connect() {
 }
 
 export type StorePrice = { id: string; price: string };
-/** Prices in the buyer's own currency, from the App Store. */
-export async function storePrices(): Promise<Record<string, string>> {
+
+/** One subscription as the App Store sells it to this buyer (their currency, their price). */
+export type StoreProduct = {
+  id: string;
+  /** e.g. "$39.99" or "39,99 €" — always show this, never a price of our own */
+  displayPrice: string;
+  /** the same price as a number, to work out "save x%" and "a month"; null when Apple doesn't give it */
+  price: number | null;
+  /** ISO currency code of the price (e.g. "USD"), null when unknown */
+  currency: string | null;
+  /** days free in the product's introductory offer (0 = none) */
+  freeTrialDays: number;
+};
+
+const DAYS: Record<string, number> = { day: 1, week: 7, month: 30, year: 365 };
+type RawOffer = { type?: string; paymentMode?: string | null; period?: { unit?: string; value?: number } | null; periodCount?: number | null };
+type RawProduct = {
+  id: string;
+  displayPrice?: string;
+  price?: number | null;
+  currency?: string | null;
+  subscriptionOffers?: RawOffer[] | null;
+  introductoryPricePaymentModeIOS?: string;
+  introductoryPriceNumberOfPeriodsIOS?: string | null;
+  introductoryPriceSubscriptionPeriodIOS?: string | null;
+};
+
+/** Days free in the product's own introductory offer, read from the store (not from the group). */
+function trialDays(p: RawProduct): number {
+  const intro = (p.subscriptionOffers ?? []).find((o) => /intro/i.test(String(o.type ?? '')) && o.paymentMode === 'free-trial');
+  if (intro?.period?.unit) return (DAYS[intro.period.unit] ?? 0) * (intro.period.value || 1) * (intro.periodCount || 1);
+  if (p.introductoryPricePaymentModeIOS === 'free-trial') {
+    const n = Number(p.introductoryPriceNumberOfPeriodsIOS ?? 1) || 1;
+    return (DAYS[p.introductoryPriceSubscriptionPeriodIOS ?? ''] ?? 0) * n;
+  }
+  return 0;
+}
+
+/** The subscriptions with their real prices and intro offers, from the App Store ({} when the store can't be reached). */
+export async function storeProducts(): Promise<Record<string, StoreProduct>> {
   const m = iap();
   if (!m || !(await connect())) return {};
   try {
-    const list = (await m.fetchProducts({ skus: [...ALL_SKUS], type: 'subs' })) ?? [];
-    const out: Record<string, string> = {};
-    for (const p of list as { id: string; displayPrice?: string }[]) if (p.displayPrice) out[p.id] = p.displayPrice;
+    const list = ((await m.fetchProducts({ skus: [...ALL_SKUS], type: 'subs' })) ?? []) as unknown as RawProduct[];
+    const out: Record<string, StoreProduct> = {};
+    for (const p of list)
+      if (p.displayPrice)
+        out[p.id] = { id: p.id, displayPrice: p.displayPrice, price: typeof p.price === 'number' && p.price > 0 ? p.price : null, currency: p.currency || null, freeTrialDays: trialDays(p) };
     return out;
   } catch {
     return {};
   }
+}
+
+/** Prices in the buyer's own currency, from the App Store. */
+export async function storePrices(): Promise<Record<string, string>> {
+  const all = await storeProducts();
+  return Object.fromEntries(Object.values(all).map((p) => [p.id, p.displayPrice]));
 }
 
 export type Verified = { ok: boolean; active?: boolean; kind?: 'self' | 'hima'; product?: string; expires_at?: string | null; error?: string };
@@ -120,14 +166,19 @@ export async function restore(): Promise<Verified[]> {
   }
 }
 
-/** Can this Apple ID still get the 7 free days of Coach yourself? (Apple gives it once.) */
+/**
+ * Can this Apple ID still get the intro offer of the Coach yourself group? (Apple gives it once.)
+ * Only half the answer: the paywall also needs the product itself to have a free-trial intro offer
+ * (StoreProduct.freeTrialDays), so a free week is never promised that the store won't give.
+ * Unknown (no store, error) = false: better to promise no trial than a wrong one.
+ */
 export async function trialEligible(): Promise<boolean> {
   const m = iap() as unknown as { isEligibleForIntroOfferIOS?: (group: string) => Promise<boolean> } | null;
-  if (!m?.isEligibleForIntroOfferIOS || !(await connect())) return true;
+  if (!m?.isEligibleForIntroOfferIOS || !(await connect())) return false;
   try {
     return await m.isEligibleForIntroOfferIOS('22677393');
   } catch {
-    return true;
+    return false;
   }
 }
 

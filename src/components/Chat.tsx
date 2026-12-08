@@ -28,6 +28,19 @@ import { Txt } from "./Txt";
 import { Press, thud } from "./ui";
 import { previewOf, RecordBar, VoiceBubble } from "./Voice";
 
+/** The direction of a text from its first strong letter (Arabic/Hebrew = right to left). */
+export function textDir(body: string): "rtl" | "ltr" | null {
+  const m = body.match(/[A-Za-z\u00C0-\u024F\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/);
+  if (!m) return null;
+  return /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(m[0]) ? "rtl" : "ltr";
+}
+
+/** A computer (mouse and keyboard): Enter sends, Shift+Enter makes a new line. */
+const enterSends =
+  Platform.OS === "web" &&
+  typeof window !== "undefined" &&
+  !!window.matchMedia?.("(hover: hover) and (pointer: fine)").matches;
+
 /**
  * One live conversation: the messages, day by day, and the box to write in.
  * The client's Coach tab and the coach's chat screen are both this.
@@ -247,13 +260,26 @@ export function Chat({
                       ) : m.kind === "card" ? (
                         <CardBubble body={m.body} mine={mine} />
                       ) : (
-                        <Txt
-                          size={13.5}
-                          color={mine ? c.onLime : c.fg}
-                          style={{ lineHeight: sc(20) }}
-                        >
-                          {m.body}
-                        </Txt>
+                        (() => {
+                          // follow the message's own language, so "Hi coach!" in the Arabic app
+                          // keeps its "!" at the end (and Arabic in the English app reads right to left)
+                          const dir = textDir(m.body) ?? (rtl ? "rtl" : "ltr");
+                          return (
+                            <Txt
+                              size={13.5}
+                              color={mine ? c.onLime : c.fg}
+                              arabic={dir === "rtl"}
+                              latin={dir === "ltr"}
+                              style={{
+                                lineHeight: sc(20),
+                                writingDirection: dir,
+                                textAlign: dir === "rtl" ? "right" : "left",
+                              }}
+                            >
+                              {m.body}
+                            </Txt>
+                          );
+                        })()
                       )}
                       <Txt
                         size={9.5}
@@ -392,6 +418,23 @@ export function Chat({
                   multiline
                   maxLength={4000}
                   accessibilityLabel={k("typeMsg")}
+                  onKeyPress={
+                    enterSends
+                      ? (e) => {
+                          const ev = e as unknown as {
+                            key?: string;
+                            shiftKey?: boolean;
+                            nativeEvent?: { key?: string; shiftKey?: boolean; isComposing?: boolean };
+                            preventDefault?: () => void;
+                          };
+                          const key = ev.key ?? ev.nativeEvent?.key;
+                          const shift = ev.shiftKey ?? ev.nativeEvent?.shiftKey;
+                          if (key !== "Enter" || shift || ev.nativeEvent?.isComposing) return;
+                          ev.preventDefault?.();
+                          submit();
+                        }
+                      : undefined
+                  }
                   style={{
                     color: c.fg,
                     fontFamily: rtl ? "Cairo_400Regular" : "Inter_400Regular",

@@ -48,7 +48,8 @@ export default function CardioRun() {
 
   const finish = () => {
     const startedAt = getLive().startedAt;
-    set({ cardioDone: true, cardioMin: Math.max(1, Math.round(secs / 60)) });
+    // under a minute is a tap through, not cardio: the workout still ends, the cardio is not logged
+    if (secs >= 60) set({ cardioDone: true, cardioMin: Math.round(secs / 60) });
     publishLive({ active: false, current: '', restEnd: 0, restTotal: 0, cardioStart: 0 });
     success();
     if (router.canDismiss()) router.dismissAll();

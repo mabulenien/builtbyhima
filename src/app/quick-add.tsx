@@ -16,7 +16,7 @@ import { sc } from '../theme/scale';
 export default function QuickAdd() {
   const { c, t, coached } = useApp();
   const insets = useSafeAreaInsets();
-  const { todayWorkout } = useData();
+  const { todayWorkout, workoutWaiting } = useData();
 
   const go = (path: string) => {
     goBack();
@@ -24,7 +24,8 @@ export default function QuickAdd() {
   };
 
   const items: { icon: IconName; label: string; onPress: () => void }[] = [
-    { icon: 'train', label: t('qa.workout'), onPress: () => go(todayWorkout.exercises[0] ? `/exercise/${todayWorkout.exercises[0].id}?day=${todayWorkout.id}` : '/(tabs)/train') },
+    // a client still waiting for Hima's plan goes to the Train tab (which says so), never into the sample plan
+    { icon: 'train', label: t('qa.workout'), onPress: () => go(!workoutWaiting && todayWorkout.exercises[0] ? `/exercise/${todayWorkout.exercises[0].id}?day=${todayWorkout.id}` : '/(tabs)/train') },
     { icon: 'food', label: t('qa.meal'), onPress: () => go('/(tabs)/food') },
     { icon: 'drop', label: t('qa.water'), onPress: () => go('/water') },
     { icon: 'pill', label: t('qa.supps'), onPress: () => go('/supplements') },

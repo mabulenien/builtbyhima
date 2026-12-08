@@ -7,6 +7,8 @@ struct BBHWatchApp: App {
 
   init() {
     NoteActions.shared.start()
+    // the phone link starts at launch, also when the system wakes the app in the background
+    _ = Store.shared
   }
 
   var body: some Scene {
@@ -15,6 +17,13 @@ struct BBHWatchApp: App {
         .environmentObject(store)
         .environmentObject(workout)
         .tint(Color.bbhLime)
+        // Western digits also on a watch set to Arabic (numbers, timers, dates)
+        .environment(\.locale, Locale(identifier: "en_US"))
+    }
+    // woken for data from the phone (the week, a set, a live change): stay up until it is in,
+    // then reload the widgets (else the watch face would wait for the app to be opened)
+    .backgroundTask(.watchConnectivity) {
+      await Store.shared.receivePendingFromPhone()
     }
     // BBH's own design for its reminders, per kind
     WKNotificationScene(controller: WorkoutNote.self, category: "workout")
