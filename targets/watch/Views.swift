@@ -29,6 +29,15 @@ private func unitWord(_ e: WExercise) -> String {
   return e.isTimed ? "ثانية" : "تكرار"
 }
 
+/// Text size for this watch: small labels are raised to stay readable, and everything follows the
+/// screen size (40 mm up to 49 mm Ultra).
+func fs(_ size: CGFloat) -> CGFloat {
+  let w = WKInterfaceDevice.current().screenBounds.width
+  let scale = min(1.12, max(0.92, w / 184))
+  let base = size < 13 ? size + 2 : size
+  return (base * scale).rounded()
+}
+
 func kgText(_ kg: Double) -> String {
   kg.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(kg)) : String(format: "%.1f", kg)
 }
@@ -154,7 +163,7 @@ struct WeekDashes: View {
     let plan = max(1, store.weekPlan)
     VStack(alignment: .leading, spacing: 3) {
       Text(store.t("\(store.weekDone) of \(plan) this week", "\(store.weekDone) من \(plan) هذا الأسبوع"))
-        .font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhMuted)
+        .font(.system(size: fs(10), weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhMuted)
       HStack(spacing: 3) {
         ForEach(0..<plan, id: \.self) { i in
           Capsule()
@@ -257,15 +266,15 @@ struct TodayView: View {
           Spacer(minLength: 6)
           if store.phoneLive && !store.inWorkout {
             Label(store.t("Live on iPhone", "مباشر على الآيفون"), systemImage: "iphone")
-              .font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundStyle(Color.bbhLime)
+              .font(.system(size: fs(10), weight: .heavy, design: .rounded)).foregroundStyle(Color.bbhLime)
           }
           Text(day.title)
-            .font(.system(size: 24, weight: .heavy, design: .rounded)).foregroundStyle(Color.bbhCream)
+            .font(.system(size: fs(24), weight: .heavy, design: .rounded)).foregroundStyle(Color.bbhCream)
             .lineLimit(3).minimumScaleFactor(0.6)
           Text(done
                ? store.t("\(store.totalDone) sets · \(kgText(store.lifted)) kg", "\(store.totalDone) جولة · \(kgText(store.lifted)) كجم")
                : store.t("\(day.exercises.count) exercises, \(day.minutes) min", "\(day.exercises.count) تمارين، \(day.minutes) د"))
-            .font(.system(size: 11, design: .rounded)).foregroundStyle(Color.bbhMuted)
+            .font(.system(size: fs(11), design: .rounded)).foregroundStyle(Color.bbhMuted)
         }
         Spacer(minLength: 0)
         BodyFigure(sex: store.sex, back: store.figureBack, lit: store.litMuscles, color: done ? .bbhOrange : .bbhLime)
@@ -284,7 +293,7 @@ struct TodayView: View {
       }
       if workout.denied {
         Text(store.t("Allow Health for BBH in the Watch app on your iPhone to track heart rate.", "اسمح لـ BBH بالوصول إلى Health من تطبيق Watch على الآيفون لقياس النبض."))
-          .font(.system(size: 11)).foregroundStyle(Color.bbhMuted)
+          .font(.system(size: fs(11))).foregroundStyle(Color.bbhMuted)
       }
     }
   }
@@ -300,10 +309,10 @@ struct TodayView: View {
           WeekDashes()
           Spacer(minLength: 6)
           Text(store.t("Rest day", "يوم راحة"))
-            .font(.system(size: 24, weight: .heavy, design: .rounded)).foregroundStyle(Color.bbhCream)
+            .font(.system(size: fs(24), weight: .heavy, design: .rounded)).foregroundStyle(Color.bbhCream)
             .lineLimit(2).minimumScaleFactor(0.6)
           Text(restLine(day, tomorrow))
-            .font(.system(size: 11, design: .rounded)).foregroundStyle(Color.bbhMuted).lineLimit(4)
+            .font(.system(size: fs(11), design: .rounded)).foregroundStyle(Color.bbhMuted).lineLimit(4)
         }
         Spacer(minLength: 0)
         BodyFigure(sex: store.sex, back: back, lit: lit, color: .bbhBlue).frame(height: 112)
@@ -377,13 +386,13 @@ struct StatsGrid: View {
   private func tile(icon: String, value: String, label: String, progress: Double?) -> some View {
     VStack(alignment: .leading, spacing: 3) {
       HStack {
-        Image(systemName: icon).font(.system(size: 11)).foregroundStyle(Color.bbhLime)
+        Image(systemName: icon).font(.system(size: fs(11))).foregroundStyle(Color.bbhLime)
         Spacer(minLength: 0)
         if let p = progress { Ring(progress: p, width: 2.5, color: .bbhLime).frame(width: 14, height: 14) }
       }
       Text(value).font(.system(.body, design: .rounded).weight(.bold).monospacedDigit()).foregroundStyle(Color.bbhCream)
         .lineLimit(1).minimumScaleFactor(0.7)
-      Text(label).font(.system(size: 9.5)).foregroundStyle(Color.bbhMuted).lineLimit(2).minimumScaleFactor(0.8)
+      Text(label).font(.system(size: fs(9.5))).foregroundStyle(Color.bbhMuted).lineLimit(2).minimumScaleFactor(0.8)
     }
     .padding(8)
     .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
@@ -460,7 +469,7 @@ struct SetView: View {
         Spacer(minLength: 0)
         if !(exercise.alts ?? []).isEmpty {
           Button { swapping = true } label: {
-            Image(systemName: "arrow.left.arrow.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.bbhLime)
+            Image(systemName: "arrow.left.arrow.right").font(.system(size: fs(11), weight: .bold)).foregroundStyle(Color.bbhLime)
               .frame(width: 26, height: 22)
           }
           .buttonStyle(.plain)
@@ -472,10 +481,10 @@ struct SetView: View {
           Capsule().fill(i < done ? Color.bbhLime : (i == done ? Color.bbhCream.opacity(0.7) : Color.white.opacity(0.18))).frame(width: 12, height: 3)
         }
         Text(store.t("Set \(done + 1) of \(exercise.sets)", "جولة \(done + 1) من \(exercise.sets)"))
-          .font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhMuted).padding(.leading, 4)
+          .font(.system(size: fs(10), weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhMuted).padding(.leading, 4)
       }
       if !small, let note = exercise.note, !note.isEmpty {
-        Text(store.t("Hima: ", "هيما: ") + note).font(.system(size: 10, design: .rounded)).foregroundStyle(Color.bbhMuted).lineLimit(1)
+        Text(store.t("Hima: ", "هيما: ") + note).font(.system(size: fs(10), design: .rounded)).foregroundStyle(Color.bbhMuted).lineLimit(1)
       }
       Spacer(minLength: 0)
       if exercise.isBodyweight || exercise.isTimed { bodyweight } else { weighted }
@@ -497,10 +506,10 @@ struct SetView: View {
       VStack(alignment: .leading, spacing: 0) {
         HStack(alignment: .lastTextBaseline, spacing: 2) {
           Text(kgText(crown))
-            .font(.system(size: small ? 38 : 46, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+            .font(.system(size: fs(small ? 38 : 46), weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
             .lineLimit(1).minimumScaleFactor(0.6)
             .contentTransition(.numericText())
-          Text(store.t("kg", "كجم")).font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhMuted)
+          Text(store.t("kg", "كجم")).font(.system(size: fs(11), weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhMuted)
         }
         .focusable(true)
         .digitalCrownRotation($crown, from: 0, through: 400, by: 2.5, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
@@ -508,8 +517,8 @@ struct SetView: View {
         HStack(spacing: 6) {
           step("minus") { store.repsPick[exercise.id] = max(1, store.reps(exercise) - 1) }
           VStack(spacing: -3) {
-            Text("\(store.reps(exercise))").font(.system(size: 18, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
-            Text(store.t("reps", "تكرار")).font(.system(size: 8, design: .rounded)).foregroundStyle(Color.bbhMuted)
+            Text("\(store.reps(exercise))").font(.system(size: fs(18), weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+            Text(store.t("reps", "تكرار")).font(.system(size: fs(8), design: .rounded)).foregroundStyle(Color.bbhMuted)
           }
           step("plus") { store.repsPick[exercise.id] = min(99, store.reps(exercise) + 1) }
         }
@@ -518,14 +527,14 @@ struct SetView: View {
       VStack(alignment: .trailing, spacing: 1) {
         ForEach([5.0, 2.5, -2.5, -5.0], id: \.self) { d in
           if crown + d >= 0 {
-            Text(kgText(crown + d)).font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
+            Text(kgText(crown + d)).font(.system(size: fs(10), weight: .semibold, design: .rounded).monospacedDigit())
               .foregroundStyle(Color.white.opacity(abs(d) > 3 ? 0.25 : 0.5))
           }
           if d == 2.5 { Capsule().fill(Color.bbhLime).frame(width: 16, height: 3).padding(.vertical, 2) }
         }
         if let l = store.lastTime(exercise), l.kg > 0 {
-          Text(store.t("Last time", "آخر مرة")).font(.system(size: 8.5, design: .rounded)).foregroundStyle(Color.bbhMuted).padding(.top, 4)
-          Text("\(kgText(l.kg)) × \(l.reps)").font(.system(size: 10, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+          Text(store.t("Last time", "آخر مرة")).font(.system(size: fs(8.5), design: .rounded)).foregroundStyle(Color.bbhMuted).padding(.top, 4)
+          Text("\(kgText(l.kg)) × \(l.reps)").font(.system(size: fs(10), weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
         }
       }
     }
@@ -536,20 +545,20 @@ struct SetView: View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(alignment: .lastTextBaseline, spacing: 4) {
         Text("\(Int(crown))")
-          .font(.system(size: small ? 38 : 46, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+          .font(.system(size: fs(small ? 38 : 46), weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
           .contentTransition(.numericText())
-        Text(unitWord(exercise)).font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhMuted)
+        Text(unitWord(exercise)).font(.system(size: fs(11), weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhMuted)
       }
       .focusable(true)
       .digitalCrownRotation($crown, from: 1, through: 300, by: 1, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
       .onChange(of: crown) { _, v in store.repsPick[exercise.id] = Int(v) }
-      Text(store.t("Target \(exercise.reps)", "الهدف \(exercise.reps)")).font(.system(size: 10, design: .rounded)).foregroundStyle(Color.bbhMuted)
+      Text(store.t("Target \(exercise.reps)", "الهدف \(exercise.reps)")).font(.system(size: fs(10), design: .rounded)).foregroundStyle(Color.bbhMuted)
     }
   }
 
   private func step(_ icon: String, _ action: @escaping () -> Void) -> some View {
     Button(action: action) {
-      Image(systemName: icon).font(.system(size: 10, weight: .heavy)).foregroundStyle(Color.bbhCream)
+      Image(systemName: icon).font(.system(size: fs(10), weight: .heavy)).foregroundStyle(Color.bbhCream)
         .frame(width: 24, height: 24).background(Circle().fill(Color.bbhCard))
     }
     .buttonStyle(.plain)
@@ -566,12 +575,12 @@ struct EffortView: View {
       Text(store.t("How many more could you do?", "كم تكرارًا كان بإمكانك أن تضيف؟"))
         .font(.system(.footnote, design: .rounded).weight(.bold)).foregroundStyle(Color.bbhCream).lineLimit(2).minimumScaleFactor(0.8)
       Text(store.t("3+ adds 2.5 kg to your next set", "3+ تضيف 2.5 كجم لجولتك القادمة"))
-        .font(.system(size: 9.5, design: .rounded)).foregroundStyle(Color.bbhMuted).lineLimit(1).minimumScaleFactor(0.8)
+        .font(.system(size: fs(9.5), design: .rounded)).foregroundStyle(Color.bbhMuted).lineLimit(1).minimumScaleFactor(0.8)
       LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
         ForEach(0..<4, id: \.self) { n in
           Button { store.setEffort(exercise, n) } label: {
             Text(n == 3 ? "3+" : "\(n)")
-              .font(.system(size: 26, weight: .heavy, design: .rounded))
+              .font(.system(size: fs(26), weight: .heavy, design: .rounded))
               .foregroundStyle(n == 1 ? Color.black : Color.bbhCream)
               .frame(maxWidth: .infinity, minHeight: 44)
               .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(n == 1 ? Color.bbhLime : Color.bbhCard))
@@ -580,7 +589,7 @@ struct EffortView: View {
         }
       }
       Button(store.t("Skip", "تخطّي")) { store.effortFor = nil }
-        .font(.system(size: 11, design: .rounded)).foregroundStyle(Color.bbhMuted).buttonStyle(.plain)
+        .font(.system(size: fs(11), design: .rounded)).foregroundStyle(Color.bbhMuted).buttonStyle(.plain)
         .frame(maxWidth: .infinity)
     }
     .padding(.horizontal, 6)
@@ -599,21 +608,21 @@ struct RestView: View {
       ZStack {
         EdgeRing(progress: store.restTotal == 0 ? 0 : Double(left) / Double(store.restTotal))
         VStack(spacing: 2) {
-          Text(store.t("Rest", "راحة")).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(Color.bbhLime)
+          Text(store.t("Rest", "راحة")).font(.system(size: fs(12), weight: .bold, design: .rounded)).foregroundStyle(Color.bbhLime)
           Text(clock(left))
-            .font(.system(size: 52, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+            .font(.system(size: fs(52), weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
             .contentTransition(.numericText(countsDown: true))
           if workout.heartRate > 0 {
             HStack(spacing: 3) {
-              Image(systemName: "heart.fill").font(.system(size: 9)).foregroundStyle(.red)
+              Image(systemName: "heart.fill").font(.system(size: fs(9))).foregroundStyle(.red)
               Text(store.restStartHR > 0 ? "\(Int(store.restStartHR)) → \(Int(workout.heartRate))" : "\(Int(workout.heartRate))")
-                .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+                .font(.system(size: fs(11), weight: .semibold, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
             }
             .environment(\.layoutDirection, .leftToRight)
           }
           Spacer(minLength: 4)
-          Text(store.t("Next up", "التالي")).font(.system(size: 9.5, design: .rounded)).foregroundStyle(Color.bbhMuted)
-          Text(nextLine).font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream).lineLimit(1).minimumScaleFactor(0.7)
+          Text(store.t("Next up", "التالي")).font(.system(size: fs(9.5), design: .rounded)).foregroundStyle(Color.bbhMuted)
+          Text(nextLine).font(.system(size: fs(11), weight: .semibold, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream).lineLimit(1).minimumScaleFactor(0.7)
           HStack(spacing: 6) {
             GhostButton(title: "+15 s") { store.addRest(15) }
             GhostButton(title: store.t("Skip", "تخطّي"), doubleTap: true) { store.stopRest() }
@@ -643,7 +652,7 @@ struct DoneView: View {
     VStack(spacing: 8) {
       ZStack {
         Circle().fill(Color.bbhLime.opacity(0.16)).frame(width: 52, height: 52)
-        Image(systemName: "checkmark").font(.system(size: 24, weight: .heavy)).foregroundStyle(Color.bbhLime)
+        Image(systemName: "checkmark").font(.system(size: fs(24), weight: .heavy)).foregroundStyle(Color.bbhLime)
       }
       Text(store.displayName(exercise)).font(.system(.headline, design: .rounded)).foregroundStyle(Color.bbhCream).multilineTextAlignment(.center).lineLimit(2)
       if let n = store.next(after: exercise) {
@@ -661,7 +670,7 @@ struct DoneView: View {
         PrimaryButton(title: store.t("Finish workout", "إنهاء التمرين"), icon: "flag.checkered", doubleTap: true) { finishWorkout(store, workout) }
       }
       Button(store.t("Undo last set", "تراجع عن آخر جولة")) { store.untick(exercise) }
-        .font(.system(size: 11, design: .rounded)).foregroundStyle(Color.bbhMuted).buttonStyle(.plain)
+        .font(.system(size: fs(11), design: .rounded)).foregroundStyle(Color.bbhMuted).buttonStyle(.plain)
     }
     .padding(.horizontal, 6)
   }
@@ -699,16 +708,16 @@ struct RecordView: View {
         }
         VStack(spacing: 2) {
           Spacer(minLength: 0)
-          Text(store.t("New record", "رقم قياسي جديد")).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(Color.bbhOrange)
+          Text(store.t("New record", "رقم قياسي جديد")).font(.system(size: fs(12), weight: .bold, design: .rounded)).foregroundStyle(Color.bbhOrange)
           Text("\(kgText(record.kg)) kg × \(record.reps)")
-            .font(.system(size: 34, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+            .font(.system(size: fs(34), weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
             .lineLimit(1).minimumScaleFactor(0.5)
             .environment(\.layoutDirection, .leftToRight)
-          Text(record.name).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhCream).lineLimit(1)
+          Text(record.name).font(.system(size: fs(12), weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhCream).lineLimit(1)
           Text(record.more > 0
                ? store.t("\(kgText(record.more)) kg more than last time", "\(kgText(record.more)) كجم أكثر من المرة السابقة")
                : store.t("More reps than last time", "تكرارات أكثر من المرة السابقة"))
-            .font(.system(size: 10, design: .rounded)).foregroundStyle(Color.bbhMuted)
+            .font(.system(size: fs(10), design: .rounded)).foregroundStyle(Color.bbhMuted)
           Spacer(minLength: 0)
         }
         .padding(.horizontal, 10)
@@ -734,13 +743,13 @@ struct BodyPage: View {
     let z = workout.zone
     VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 4) {
-        Image(systemName: "heart.fill").font(.system(size: 10)).foregroundStyle(.red)
-        Text(zoneName(z)).font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhCream)
+        Image(systemName: "heart.fill").font(.system(size: fs(10))).foregroundStyle(.red)
+        Text(zoneName(z)).font(.system(size: fs(11), weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhCream)
       }
       HStack(alignment: .lastTextBaseline, spacing: 3) {
         Text(workout.heartRate > 0 ? "\(Int(workout.heartRate))" : "--")
-          .font(.system(size: 50, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
-        Text("bpm").font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(.red)
+          .font(.system(size: fs(50), weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+        Text("bpm").font(.system(size: fs(11), weight: .semibold, design: .rounded)).foregroundStyle(.red)
       }
       .environment(\.layoutDirection, .leftToRight)
       HeartGraph(samples: workout.hrSamples).frame(height: 26)
@@ -772,9 +781,9 @@ struct BodyPage: View {
 
   private func tile(_ value: String, _ label: String) -> some View {
     VStack(alignment: .leading, spacing: 0) {
-      Text(value).font(.system(size: 18, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+      Text(value).font(.system(size: fs(18), weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
         .lineLimit(1).minimumScaleFactor(0.7)
-      Text(label).font(.system(size: 9, design: .rounded)).foregroundStyle(Color.bbhMuted)
+      Text(label).font(.system(size: fs(9), design: .rounded)).foregroundStyle(Color.bbhMuted)
     }
     .padding(.horizontal, 8).padding(.vertical, 5)
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -821,7 +830,7 @@ struct PlanPage: View {
             if store.cardioStart == nil { store.startCardio() }
             store.path = [.workout, .cardio]
           } label: {
-            Label(c, systemImage: "figure.walk").font(.system(size: 11, design: .rounded))
+            Label(c, systemImage: "figure.walk").font(.system(size: fs(11), design: .rounded))
               .foregroundStyle(store.cardioStart != nil ? Color.bbhLime : Color.bbhMuted).card()
           }
           .buttonStyle(.plain)
@@ -847,19 +856,19 @@ struct PlanPage: View {
         ZStack {
           Circle().fill(finished ? Color.bbhLime.opacity(0.2) : (current ? Color.black.opacity(0.2) : Color.white.opacity(0.1)))
           if finished {
-            Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy)).foregroundStyle(Color.bbhLime)
+            Image(systemName: "checkmark").font(.system(size: fs(10), weight: .heavy)).foregroundStyle(Color.bbhLime)
           } else {
-            Text("\(n)").font(.system(size: 10, weight: .bold, design: .rounded)).foregroundStyle(current ? Color.black : Color.bbhCream)
+            Text("\(n)").font(.system(size: fs(10), weight: .bold, design: .rounded)).foregroundStyle(current ? Color.black : Color.bbhCream)
           }
         }
         .frame(width: 20, height: 20)
-        Text(store.displayName(e)).font(.system(size: 12.5, weight: .semibold, design: .rounded))
+        Text(store.displayName(e)).font(.system(size: fs(12.5), weight: .semibold, design: .rounded))
           .foregroundStyle(current ? Color.black : Color.bbhCream).lineLimit(1)
         Spacer(minLength: 0)
         Text(finished || current
              ? store.t("\(done) of \(e.sets)", "\(done) من \(e.sets)")
              : store.t("\(e.sets) sets", "\(e.sets) جولات"))
-          .font(.system(size: 9.5, design: .rounded).monospacedDigit()).foregroundStyle(current ? Color.black.opacity(0.7) : Color.bbhMuted)
+          .font(.system(size: fs(9.5), design: .rounded).monospacedDigit()).foregroundStyle(current ? Color.black.opacity(0.7) : Color.bbhMuted)
       }
       .padding(.horizontal, 8).padding(.vertical, 8)
       .background(Capsule().fill(current ? Color.bbhLime : Color.bbhCard))
@@ -897,8 +906,8 @@ struct ControlsPage: View {
   private func tile(_ icon: String, _ label: String, _ fg: Color, _ bg: Color, _ action: @escaping () -> Void) -> some View {
     Button(action: action) {
       VStack(spacing: 5) {
-        Image(systemName: icon).font(.system(size: 18, weight: .bold)).foregroundStyle(fg)
-        Text(label).font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(fg).lineLimit(1).minimumScaleFactor(0.7)
+        Image(systemName: icon).font(.system(size: fs(18), weight: .bold)).foregroundStyle(fg)
+        Text(label).font(.system(size: fs(10), weight: .semibold, design: .rounded)).foregroundStyle(fg).lineLimit(1).minimumScaleFactor(0.7)
       }
       .frame(maxWidth: .infinity, minHeight: 62)
       .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(bg))
@@ -919,7 +928,7 @@ struct SwapView: View {
         Label(store.t("Machine busy?", "الجهاز مشغول؟"), systemImage: "arrow.left.arrow.right")
           .font(.system(.footnote, design: .rounded).weight(.bold)).foregroundStyle(Color.bbhCream)
         Text(store.t("Same muscles, picked by Hima", "نفس العضلات، اختارها هيما"))
-          .font(.system(size: 10, design: .rounded)).foregroundStyle(Color.bbhMuted)
+          .font(.system(size: fs(10), design: .rounded)).foregroundStyle(Color.bbhMuted)
         if store.swaps[exercise.id] != nil {
           option(exercise.name) { store.swap(exercise, to: nil) }
         }
@@ -937,9 +946,9 @@ struct SwapView: View {
       dismiss()
     } label: {
       HStack {
-        Text(name).font(.system(size: 12.5, weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhCream).lineLimit(1)
+        Text(name).font(.system(size: fs(12.5), weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhCream).lineLimit(1)
         Spacer(minLength: 0)
-        Image(systemName: "arrow.left.arrow.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.bbhMuted)
+        Image(systemName: "arrow.left.arrow.right").font(.system(size: fs(9), weight: .bold)).foregroundStyle(Color.bbhMuted)
       }
       .padding(.horizontal, 10).padding(.vertical, 9)
       .background(Capsule().fill(Color.bbhCard))
@@ -960,7 +969,7 @@ struct SummaryView: View {
         HStack(alignment: .top, spacing: 4) {
           VStack(alignment: .leading, spacing: 6) {
             Text(store.t("\(store.day?.title ?? "Workout") is done", "انتهى \(store.day?.title ?? "التمرين")"))
-              .font(.system(size: 18, weight: .heavy, design: .rounded)).foregroundStyle(Color.bbhCream)
+              .font(.system(size: fs(18), weight: .heavy, design: .rounded)).foregroundStyle(Color.bbhCream)
               .lineLimit(2).minimumScaleFactor(0.6)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4)], alignment: .leading, spacing: 6) {
               stat(liftedText, store.t("kg lifted", "كجم مرفوعة"), .bbhCream)
@@ -973,7 +982,7 @@ struct SummaryView: View {
           BodyFigure(sex: store.sex, back: store.figureBack, lit: store.litMuscles).frame(height: 104)
         }
         Text(store.t("Saved to Apple Health and your BBH app.", "حُفظ في Apple Health وفي تطبيق BBH."))
-          .font(.system(size: 10)).foregroundStyle(Color.bbhMuted)
+          .font(.system(size: fs(10))).foregroundStyle(Color.bbhMuted)
         PrimaryButton(title: store.t("Finish", "إنهاء"), doubleTap: true) {
           store.summary = nil
           store.path = []
@@ -993,9 +1002,9 @@ struct SummaryView: View {
 
   private func stat(_ value: String, _ label: String, _ color: Color) -> some View {
     VStack(alignment: .leading, spacing: 0) {
-      Text(value).font(.system(size: 19, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(color)
+      Text(value).font(.system(size: fs(19), weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(color)
         .lineLimit(1).minimumScaleFactor(0.6)
-      Text(label).font(.system(size: 8.5, design: .rounded)).foregroundStyle(Color.bbhMuted).lineLimit(1).minimumScaleFactor(0.7)
+      Text(label).font(.system(size: fs(8.5), design: .rounded)).foregroundStyle(Color.bbhMuted).lineLimit(1).minimumScaleFactor(0.7)
     }
   }
 }
@@ -1013,14 +1022,14 @@ struct CardioView: View {
         if goal > 0 { EdgeRing(progress: min(1, Double(secs) / Double(goal))) }
         VStack(spacing: 3) {
           Label(store.t("Cardio", "الكارديو"), systemImage: "figure.walk")
-            .font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(Color.bbhLime)
+            .font(.system(size: fs(12), weight: .bold, design: .rounded)).foregroundStyle(Color.bbhLime)
           Text(clock(secs))
-            .font(.system(size: 46, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+            .font(.system(size: fs(46), weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
           if workout.heartRate > 0 {
             Label("\(Int(workout.heartRate))", systemImage: "heart.fill")
-              .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit()).foregroundStyle(.red)
+              .font(.system(size: fs(11), weight: .semibold, design: .rounded).monospacedDigit()).foregroundStyle(.red)
           }
-          Text(store.day?.cardio ?? "").font(.system(size: 10, design: .rounded)).foregroundStyle(Color.bbhMuted)
+          Text(store.day?.cardio ?? "").font(.system(size: fs(10), design: .rounded)).foregroundStyle(Color.bbhMuted)
             .multilineTextAlignment(.center).lineLimit(2)
           PrimaryButton(title: store.t("Finish workout", "إنهاء التمرين"), icon: "flag.checkered", doubleTap: true) {
             finishWorkout(store, workout)
