@@ -11,12 +11,24 @@ export type Post = {
   id: string;
   user_id: string;
   name: string;
-  kind: 'before_after' | 'milestone';
+  kind: 'before_after' | 'milestone' | 'workout' | 'meal' | 'proof';
   caption: string | null;
   before?: string | null;
   after?: string | null;
   /** goal: the poster's goal, so the weight change is coloured the right way (fat = down is good) */
-  stats: { days?: number; kg?: number; muscle?: number; goal?: 'fat' | 'muscle' | 'fit' };
+  stats: {
+    days?: number;
+    kg?: number;
+    muscle?: number;
+    goal?: 'fat' | 'muscle' | 'fit';
+    /** "Post today": the numbers came from what was logged in BBH (not typed in) */
+    tracked?: boolean;
+    title?: string;
+    sets?: number;
+    lifted?: number;
+    records?: number;
+    kcal?: number;
+  };
   created_at: string;
   cheers: number;
   cheered: boolean;
@@ -185,6 +197,42 @@ export function useCommunity(uid: string | null, lang: 'en' | 'ar' = 'en') {
     [uid, loadPosts],
   );
 
+  /** "Post today": a workout, a meal or proof (gym, steps...). Max 3 a day (also enforced on the server). */
+  const postToday = useCallback(
+    async (kind: 'workout' | 'meal' | 'proof', caption: string, photoUri: string | null, stats: Post['stats']) => {
+      if (!uid) return 'not_signed_in';
+      if (caption && !cleanCaption(caption)) return 'words';
+      const since = new Date();
+      since.setHours(0, 0, 0, 0);
+      const { count } = await supabase
+        .from('community_posts')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', uid)
+        .in('kind', ['workout', 'meal', 'proof'])
+        .gte('created_at', since.toISOString());
+      if ((count ?? 0) >= 3) return 'limit';
+      let path: string | null = null;
+      try {
+        if (photoUri) {
+          const buf = await (await fetch(photoUri)).arrayBuffer();
+          path = `${uid}/${Date.now()}-t.jpg`;
+          const { error } = await supabase.storage.from('community-photos').upload(path, new Uint8Array(buf), { contentType: 'image/jpeg' });
+          if (error) return 'failed';
+        }
+        const { error } = await supabase.from('community_posts').insert({ user_id: uid, kind, caption: caption || null, after_path: path, stats });
+        if (error) {
+          if (path) await supabase.storage.from('community-photos').remove([path]).catch(() => null);
+          return /limit|check/i.test(error.message) ? 'limit' : 'failed';
+        }
+      } catch {
+        return 'failed';
+      }
+      await loadPosts();
+      return null;
+    },
+    [uid, loadPosts],
+  );
+
   const cheer = useCallback(
     async (p: Post) => {
       setPosts((ps) => ps.map((x) => (x.id === p.id ? { ...x, cheered: !x.cheered, cheers: x.cheers + (x.cheered ? -1 : 1) } : x)));
@@ -238,5 +286,5 @@ export function useCommunity(uid: string | null, lang: 'en' | 'ar' = 'en') {
     [uid],
   );
 
-  return { demo, member: demo ? ({ user_id: 'you', display_name: 'You', share_progress: true, share_health: true } as Member) : member, posts, board, join, leave, postBeforeAfter, cheer, report, block, remove, reload: loadPosts };
+  return { demo, member: demo ? ({ user_id: 'you', display_name: 'You', share_progress: true, share_health: true } as Member) : member, posts, board, join, leave, postBeforeAfter, postToday, cheer, report, block, remove, reload: loadPosts };
 }

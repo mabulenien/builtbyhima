@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import React, { useEffect, useState } from "react";
 import { Image, TextInput, View } from "react-native";
+import * as ImagePicker from "expo-image-picker";
 
 import { Icon, IconName } from "../components/Icon";
 import { Mannequin } from "../components/Mannequin";
@@ -63,6 +64,19 @@ const W = {
     "ترتيب أسبوعي: التمارين والتقدّم والخطوات والسعرات",
   ],
   j2: ["A wall of real before / after results", "حائط لنتائج حقيقية قبل وبعد"],
+  today: ["Post today", "انشر يومك"],
+  todayD: ["Your workout, a meal or proof you showed up", "تمرينك أو وجبة أو دليل على التزامك"],
+  kWorkout: ["Workout", "تمرين"],
+  kMeal: ["Meal", "وجبة"],
+  kProof: ["Proof", "دليل"],
+  tracked: ["Tracked in BBH", "مسجّل في BBH"],
+  addPhoto: ["Add a photo", "أضف صورة"],
+  changePhoto: ["Change photo", "غيّر الصورة"],
+  needPhoto: ["Add a photo first.", "أضف صورة أولًا."],
+  noWorkout: ["Log a workout today first.", "سجّل تمرين اليوم أولًا."],
+  limit: ["3 posts a day. Post again tomorrow.", "3 منشورات في اليوم. انشر مجددًا غدًا."],
+  wSets: ["{x} sets", "{x} جولة"],
+  wKg: ["{x} kg lifted", "{x} كجم مرفوعة"],
   j3: [
     "You choose what others see. Photos only when you post them.",
     "أنت تختار ما يراه الآخرون. الصور فقط عندما تنشرها.",
@@ -537,6 +551,7 @@ function Wall({ cm }: { cm: CM }) {
 
   return (
     <>
+      <PostToday cm={cm} />
       <Rise i={2}>
         {composing ? (
           <Card>
@@ -815,6 +830,8 @@ function PostCard({ p, cm }: { p: Post; cm: CM }) {
             </View>
           ))}
         </View>
+      ) : p.kind === "workout" || p.kind === "meal" || p.kind === "proof" ? (
+        <TodayPost p={p} />
       ) : (
         <View
           style={{
@@ -1077,5 +1094,173 @@ function Join({
         </Txt>
       </Rise>
     </Screen>
+  );
+}
+
+/** "Post today": a workout card built from what was logged, a meal, or proof. Max 3 a day. */
+function PostToday({ cm }: { cm: CM }) {
+  const { c, n, showToast, lang } = useApp();
+  const d = useDir();
+  const L = useL(W);
+  const { week, todaySets } = useData();
+  const [kind, setKind] = useState<"workout" | "meal" | "proof" | null>(null);
+  const [caption, setCaption] = useState("");
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // today's logged sets, from the plan day they belong to
+  let sets = 0;
+  let lifted = 0;
+  let title = "";
+  for (const day of week) {
+    let daySets = 0;
+    for (const e of [...day.exercises, ...(day.abs ?? [])]) {
+      const done = todaySets(e.id);
+      daySets += done.length;
+      lifted += done.reduce((a, x) => a + x.kg * x.reps, 0);
+    }
+    if (daySets > 0 && !title) title = lang === "ar" ? day.ar : day.en;
+    sets += daySets;
+  }
+  lifted = Math.round(lifted);
+
+  async function pick(camera: boolean) {
+    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.7, allowsEditing: true, aspect: [4, 5] };
+    try {
+      if (camera) await ImagePicker.requestCameraPermissionsAsync();
+      const res = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+      if (!res.canceled && res.assets[0]) setPhoto(res.assets[0].uri);
+    } catch {
+      const res = await ImagePicker.launchImageLibraryAsync(opts);
+      if (!res.canceled && res.assets[0]) setPhoto(res.assets[0].uri);
+    }
+  }
+
+  async function post() {
+    if (!kind || busy) return;
+    if (cm.demo) return showToast(L("signIn"));
+    if (kind === "workout" && sets === 0) return showToast(L("noWorkout"));
+    if (kind !== "workout" && !photo) return showToast(L("needPhoto"));
+    setBusy(true);
+    const stats = kind === "workout" ? { tracked: true, title, sets, lifted } : {};
+    const err = await cm.postToday(kind, caption.trim(), photo, stats);
+    setBusy(false);
+    if (err === "words") return showToast(L("words"));
+    if (err === "limit") return showToast(L("limit"));
+    if (err) return showToast(L("failed"));
+    success();
+    setKind(null);
+    setCaption("");
+    setPhoto(null);
+    showToast(L("posted"));
+  }
+
+  const kinds: { k: "workout" | "meal" | "proof"; icon: IconName; label: string }[] = [
+    { k: "workout", icon: "train" as IconName, label: L("kWorkout") },
+    { k: "meal", icon: "food" as IconName, label: L("kMeal") },
+    { k: "proof", icon: "cam" as IconName, label: L("kProof") },
+  ];
+
+  return (
+    <Rise i={2}>
+      <Card>
+        <Txt w={800} size={14}>
+          {L("today")}
+        </Txt>
+        <Txt size={11} muted>
+          {L("todayD")}
+        </Txt>
+        <View style={{ flexDirection: d.row, gap: sc(6), marginTop: sc(10) }}>
+          {kinds.map((x) => (
+            <Press key={x.k} onPress={() => setKind(kind === x.k ? null : x.k)} style={{ flex: 1 }} accessibilityLabel={x.label}>
+              <View
+                style={{
+                  alignItems: "center",
+                  gap: sc(4),
+                  paddingVertical: sc(10),
+                  borderRadius: sc(14),
+                  backgroundColor: kind === x.k ? c.lime : c.panel2,
+                }}
+              >
+                <Icon name={x.icon} size={sc(18)} color={kind === x.k ? c.onLime : c.fg} />
+                <Txt w={700} size={11.5} color={kind === x.k ? c.onLime : c.fg}>
+                  {x.label}
+                </Txt>
+              </View>
+            </Press>
+          ))}
+        </View>
+        {kind ? (
+          <View style={{ marginTop: sc(10), gap: sc(8) }}>
+            {kind === "workout" ? (
+              <View style={{ padding: sc(10), borderRadius: sc(12), backgroundColor: c.panel2 }}>
+                <Txt w={800} size={13}>
+                  {title || L("kWorkout")}
+                </Txt>
+                <Txt size={11.5} muted>
+                  {`${L("wSets", { x: n(sets) })} · ${L("wKg", { x: n(lifted.toLocaleString("en-US")) })}`}
+                </Txt>
+                <Row gap={4} style={{ marginTop: sc(4) }}>
+                  <Icon name="check" size={sc(12)} color={c.limeText} />
+                  <Txt size={10.5} w={700} lime>
+                    {L("tracked")}
+                  </Txt>
+                </Row>
+              </View>
+            ) : null}
+            {photo ? <Image source={{ uri: photo }} style={{ width: "100%", height: sc(220), borderRadius: sc(12) }} resizeMode="cover" /> : null}
+            <Row gap={8}>
+              <Btn small ghost icon="cam" title={photo ? L("changePhoto") : L("addPhoto")} onPress={() => pick(true)} />
+              <Btn small ghost icon="image" title="" onPress={() => pick(false)} />
+            </Row>
+            <TextInput
+              value={caption}
+              onChangeText={(v) => setCaption(v.slice(0, 280))}
+              placeholder={L("caption")}
+              placeholderTextColor={c.muted}
+              multiline
+              style={{
+                minHeight: sc(52),
+                padding: sc(10),
+                borderRadius: sc(12),
+                backgroundColor: c.panel2,
+                color: c.fg,
+                fontFamily: "Inter_500Medium",
+                fontSize: sc(13),
+                textAlign: d.start,
+                textAlignVertical: "top",
+              }}
+            />
+            <Btn small stretch icon="send" title={busy ? "…" : L("post")} onPress={post} />
+          </View>
+        ) : null}
+      </Card>
+    </Rise>
+  );
+}
+
+/** A workout / meal / proof post in the feed. */
+function TodayPost({ p }: { p: Post }) {
+  const { c, n } = useApp();
+  const L = useL(W);
+  const label = p.kind === "workout" ? L("kWorkout") : p.kind === "meal" ? L("kMeal") : L("kProof");
+  return (
+    <View style={{ marginTop: sc(10), gap: sc(8) }}>
+      {p.after ? <Image source={{ uri: p.after }} style={{ width: "100%", height: sc(260), borderRadius: sc(14) }} resizeMode="cover" /> : null}
+      {p.kind === "workout" && p.stats.sets ? (
+        <View style={{ padding: sc(12), borderRadius: sc(14), backgroundColor: c.limeSoft }}>
+          <Txt w={800} size={14}>
+            {p.stats.title || label}
+          </Txt>
+          <Txt size={12} muted>
+            {`${L("wSets", { x: n(p.stats.sets) })} · ${L("wKg", { x: n((p.stats.lifted ?? 0).toLocaleString("en-US")) })}`}
+          </Txt>
+        </View>
+      ) : null}
+      <Row gap={6}>
+        <Pill>{label}</Pill>
+        {p.stats.tracked ? <Pill lime>{`✓ ${L("tracked")}`}</Pill> : null}
+      </Row>
+    </View>
   );
 }
