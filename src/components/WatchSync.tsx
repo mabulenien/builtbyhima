@@ -102,7 +102,8 @@ export function WatchSync() {
   useEffect(() => {
     startLive();
     let wasActive = false;
-    return subscribeLive((lv, fromWatch) => {
+    return subscribeLive((lv, fromWatch, hrOnly) => {
+      if (hrOnly) return;
       // the workout was finished on the watch: show its report on the phone right away
       const ended = wasActive && !lv.active;
       wasActive = lv.active;

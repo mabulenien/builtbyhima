@@ -64,6 +64,8 @@ export type LiveState = {
   restTotal: number;
   /** live heart rate from the watch (bpm) */
   hr?: number;
+  /** a heart rate reading only: nothing else in it is current */
+  hrOnly?: boolean;
   /** the cardio at the end of the workout started (epoch ms; 0 = not yet) */
   cardioStart?: number;
   /** when the workout started (epoch ms) */

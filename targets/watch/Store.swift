@@ -627,6 +627,15 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
     if let current { currentId = current }
     guard WCSession.isSupported(), WCSession.default.activationState == .activated, let day else { return }
     let now = Date().timeIntervalSince1970 * 1000
+    // a heart rate reading carries only the number: a full copy could undo a set just ticked on the phone
+    if hrOnly {
+      guard heartRate > 0, inWorkout else { return }
+      let hb: [String: Any] = ["from": "watch", "at": now, "date": Store.today, "dayId": day.dayId ?? "", "hrOnly": true,
+                               "hr": Int(heartRate.rounded()), "active": true, "current": currentId, "sets": [String: Any](),
+                               "restEnd": 0, "restTotal": 0]
+      if let d = try? JSONSerialization.data(withJSONObject: hb) { mirrorSend?(d) }
+      return
+    }
     liveAt = now
     var sets: [String: Any] = [:]
     for (id, list) in log {
@@ -642,7 +651,6 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
     guard let data = try? JSONSerialization.data(withJSONObject: body), let json = String(data: data, encoding: .utf8) else { return }
     // fastest path while a workout runs: the mirrored Health session (same JSON)
     mirrorSend?(data)
-    if hrOnly { return }
     let s = WCSession.default
     if s.isReachable {
       s.sendMessage(["live": json], replyHandler: nil) { _ in s.transferUserInfo(["live": json]) }

@@ -13,7 +13,7 @@ const REST_ID = 'live:rest';
 const blank = (): LiveState => ({ from: 'phone', at: 0, date: ymd(new Date()), dayId: '', active: false, current: '', sets: {}, restEnd: 0, restTotal: 0 });
 
 let state: LiveState = blank();
-const listeners = new Set<(s: LiveState, fromWatch: boolean) => void>();
+const listeners = new Set<(s: LiveState, fromWatch: boolean, hrOnly: boolean) => void>();
 let restText = { title: 'Rest is over 💪', body: 'Time for your next set.' };
 
 /** the exercise open on the phone right now (null = none), so a workout started on the watch can open it */
@@ -39,7 +39,7 @@ export function workoutDate(): string {
   return getLive().date;
 }
 
-export function subscribeLive(cb: (s: LiveState, fromWatch: boolean) => void) {
+export function subscribeLive(cb: (s: LiveState, fromWatch: boolean, hrOnly: boolean) => void) {
   listeners.add(cb);
   return () => {
     listeners.delete(cb);
@@ -60,8 +60,8 @@ async function scheduleRest(end: number) {
   }).catch(() => {});
 }
 
-function emit(fromWatch: boolean) {
-  for (const cb of listeners) cb(state, fromWatch);
+function emit(fromWatch: boolean, hrOnly = false) {
+  for (const cb of listeners) cb(state, fromWatch, hrOnly);
 }
 
 /** Change the running workout from the phone and tell the watch. */
@@ -85,7 +85,17 @@ export function heartReadings() {
 }
 
 function fromWatch(s: LiveState) {
-  if (!s || s.at <= state.at) return;
+  if (!s) return;
+  // a heart rate reading (every 5 s): only the number changes, never the sets, rest or open exercise
+  if (s.hrOnly) {
+    if (s.hr && s.hr > 0 && state.active) {
+      heart.push(s.hr);
+      state = { ...state, hr: s.hr };
+      emit(true, true);
+    }
+    return;
+  }
+  if (s.at <= state.at) return;
   if (s.hr && s.hr > 0) heart.push(s.hr);
   const cur = getLive();
   // the watch dates its workout by its own clock: past midnight it still joins the workout running here
