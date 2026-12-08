@@ -1,39 +1,93 @@
 import SwiftUI
 import WidgetKit
 
-// What the BBH watch app last saved for the watch face (see Store.saveForWidget).
+// BBH on the watch face and in the Smart Stack. Everything is read from what the
+// watch app last saved in the shared app group (see Store.saveForWidget).
+
+private let group = "group.com.builtbyhima.app"
+private let lime = Color(red: 212 / 255, green: 255 / 255, blue: 63 / 255)
+private let orange = Color(red: 252 / 255, green: 147 / 255, blue: 31 / 255)
+private let blue = Color(red: 74 / 255, green: 163 / 255, blue: 255 / 255)
+private let cream = Color(red: 242 / 255, green: 239 / 255, blue: 233 / 255)
+private let muted = Color.white.opacity(0.6)
+
 struct BBHEntry: TimelineEntry {
-  let date: Date
-  let title: String
-  let rest: Bool
-  let done: Int
-  let total: Int
-  let streak: Int
-  let arabic: Bool
+  var date: Date = .now
+  var fresh = true
+  var title = ""
+  var rest = false
+  var done = 0
+  var total = 0
+  var workoutDone = false
+  var exercises = 0
+  var minutes = 0
+  var streak = 0
+  var arabic = false
+  var pct = 0
+  var water = 0
+  var waterGoal = 0
+  var meal = ""
+  var mealKcal = 0
+  var mealsDone = 0
+  var mealsAll = 0
+  var word = ""
+  var restEnd: Date?
+  var restTotal = 0
+  var live = false
+  var current = ""
+  var sex = "m"
+  var lit: Set<String> = []
+  var back = false
 
   var progress: Double { total == 0 ? 0 : min(1, Double(done) / Double(total)) }
+  var waterProgress: Double { waterGoal == 0 ? 0 : min(1, Double(water) / Double(waterGoal)) }
+  var resting: Bool { (restEnd ?? .distantPast) > date }
+  func t(_ en: String, _ ar: String) -> String { arabic ? ar : en }
 
-  static let sample = BBHEntry(date: .now, title: "Push", rest: false, done: 6, total: 18, streak: 5, arabic: false)
+  static let sample = BBHEntry(title: "Push day", done: 6, total: 18, exercises: 5, minutes: 50, streak: 5, pct: 64,
+                               water: 1500, waterGoal: 3000, meal: "Chicken and rice", mealKcal: 620, mealsDone: 2, mealsAll: 4,
+                               word: "Show up today. Tomorrow you will thank you.", lit: ["chest", "delts", "arms"])
 
-  static func load() -> BBHEntry {
-    let d = UserDefaults(suiteName: "group.com.builtbyhima.app")
+  static func load(at date: Date = .now) -> BBHEntry {
+    let d = UserDefaults(suiteName: group)
     let today: String = {
       let f = DateFormatter()
       f.calendar = Calendar(identifier: .gregorian)
       f.locale = Locale(identifier: "en_US_POSIX")
       f.dateFormat = "yyyy-MM-dd"
-      return f.string(from: Date())
+      return f.string(from: date)
     }()
-    let fresh = d?.string(forKey: "w.date") == today
-    return BBHEntry(
-      date: .now,
-      title: fresh ? (d?.string(forKey: "w.title") ?? "") : "",
-      rest: fresh ? (d?.bool(forKey: "w.rest") ?? false) : false,
-      done: fresh ? (d?.integer(forKey: "w.done") ?? 0) : 0,
-      total: fresh ? (d?.integer(forKey: "w.total") ?? 0) : 0,
-      streak: d?.integer(forKey: "w.streak") ?? 0,
-      arabic: d?.bool(forKey: "w.ar") ?? false
-    )
+    var e = BBHEntry(date: date)
+    e.arabic = d?.bool(forKey: "w.ar") ?? false
+    e.streak = d?.integer(forKey: "w.streak") ?? 0
+    e.sex = d?.string(forKey: "w.sex") ?? "m"
+    guard d?.string(forKey: "w.date") == today else {
+      e.fresh = false
+      return e
+    }
+    e.title = d?.string(forKey: "w.title") ?? ""
+    e.rest = d?.bool(forKey: "w.rest") ?? false
+    e.done = d?.integer(forKey: "w.done") ?? 0
+    e.total = d?.integer(forKey: "w.total") ?? 0
+    e.workoutDone = d?.bool(forKey: "w.workoutDone") ?? false
+    e.exercises = d?.integer(forKey: "w.exercises") ?? 0
+    e.minutes = d?.integer(forKey: "w.minutes") ?? 0
+    e.pct = d?.integer(forKey: "w.pct") ?? 0
+    e.water = d?.integer(forKey: "w.water") ?? 0
+    e.waterGoal = d?.integer(forKey: "w.waterGoal") ?? 0
+    e.meal = d?.string(forKey: "w.meal") ?? ""
+    e.mealKcal = d?.integer(forKey: "w.mealKcal") ?? 0
+    e.mealsDone = d?.integer(forKey: "w.mealsDone") ?? 0
+    e.mealsAll = d?.integer(forKey: "w.mealsAll") ?? 0
+    e.word = d?.string(forKey: "w.word") ?? ""
+    let r = d?.integer(forKey: "w.restEnd") ?? 0
+    e.restEnd = r > 0 ? Date(timeIntervalSince1970: TimeInterval(r)) : nil
+    e.restTotal = d?.integer(forKey: "w.restTotal") ?? 0
+    e.live = d?.bool(forKey: "w.live") ?? false
+    e.current = d?.string(forKey: "w.current") ?? ""
+    e.lit = Set((d?.string(forKey: "w.lit") ?? "").split(separator: ",").map(String.init))
+    e.back = d?.bool(forKey: "w.back") ?? false
+    return e
   }
 }
 
@@ -43,79 +97,458 @@ struct BBHProvider: TimelineProvider {
     completion(context.isPreview ? .sample : .load())
   }
   func getTimeline(in context: Context, completion: @escaping (Timeline<BBHEntry>) -> Void) {
-    // the app reloads the widget on every set; also refresh after midnight for the new day
-    let next = Calendar.current.nextDate(after: .now, matching: DateComponents(hour: 0, minute: 5), matchingPolicy: .nextTime) ?? .now.addingTimeInterval(3600)
-    completion(Timeline(entries: [.load()], policy: .after(next)))
+    // The app reloads the widgets on every set, glass and meal. A running rest gets a
+    // second entry for the moment it ends; the new day starts just after midnight.
+    let now = BBHEntry.load()
+    var entries = [now]
+    if let end = now.restEnd, end > .now { entries.append(.load(at: end.addingTimeInterval(1))) }
+    let midnight = Calendar.current.nextDate(after: .now, matching: DateComponents(hour: 0, minute: 2), matchingPolicy: .nextTime)
+      ?? .now.addingTimeInterval(3600)
+    completion(Timeline(entries: entries, policy: .after(midnight)))
   }
 }
 
-private let orange = Color(red: 252 / 255, green: 147 / 255, blue: 31 / 255)
+// MARK: pieces
 
-struct BBHWidgetView: View {
-  @Environment(\.widgetFamily) var family
+/// The BBH figure with today's muscles lit (from the watch app's pictures).
+struct Figure: View {
   let e: BBHEntry
-
-  private func t(_ en: String, _ ar: String) -> String { e.arabic ? ar : en }
+  var color: Color = lime
 
   var body: some View {
-    switch family {
-    case .accessoryCircular:
-      Gauge(value: e.progress) {
-        Image(systemName: e.rest ? "moon.zzz.fill" : "dumbbell.fill")
-      } currentValueLabel: {
-        if e.rest || e.total == 0 {
-          Image(systemName: e.rest ? "moon.zzz.fill" : "dumbbell.fill")
-        } else {
-          Text("\(e.done)")
-        }
+    let who = e.sex == "f" ? "f" : "m"
+    let side = e.back ? "back" : "front"
+    let all = e.back ? ["back", "glutes", "hams", "delts", "arms", "calves"] : ["chest", "abs", "quads", "delts", "arms", "calves"]
+    ZStack {
+      Image("fig-\(who)-\(side)").resizable().scaledToFit().opacity(0.85)
+      ForEach(all.filter { e.lit.contains($0) }, id: \.self) { p in
+        color.mask(Image("fig-\(who)-\(side)-\(p)").resizable().scaledToFit())
       }
-      .gaugeStyle(.accessoryCircularCapacity)
-      .tint(orange)
-      .widgetAccentable()
-    case .accessoryCorner:
-      Image(systemName: "flame.fill")
-        .font(.title3)
-        .widgetLabel { Text("\(e.streak)") }
-        .widgetAccentable()
-    case .accessoryInline:
-      if e.rest {
-        Text(t("Rest day · 🔥\(e.streak)", "يوم راحة · 🔥\(e.streak)"))
+    }
+    .aspectRatio(324.0 / 760.0, contentMode: .fit)
+    .widgetAccentable()
+  }
+}
+
+private struct Mark: View {
+  var body: some View {
+    HStack(spacing: 0) {
+      Text("bbh").foregroundStyle(cream)
+      Text(".").foregroundStyle(orange)
+    }
+    .font(.system(size: 13, weight: .heavy, design: .rounded))
+  }
+}
+
+private struct Bar: View {
+  let value: Double
+  let color: Color
+  var body: some View {
+    GeometryReader { g in
+      ZStack(alignment: .leading) {
+        Capsule().fill(Color.white.opacity(0.18))
+        Capsule().fill(color).frame(width: max(4, g.size.width * value))
+      }
+    }
+    .frame(height: 5)
+    .widgetAccentable()
+  }
+}
+
+private func liters(_ ml: Int) -> String { String(format: "%.1f", Double(ml) / 1000) }
+
+// MARK: 1 today (rectangular): workout, live rest, done, rest day
+
+struct TodayCard: View {
+  let e: BBHEntry
+
+  var body: some View {
+    Group {
+      if !e.fresh {
+        open
+      } else if e.resting, let end = e.restEnd {
+        restCard(end)
+      } else if e.rest {
+        restDay
+      } else if e.workoutDone || (e.total > 0 && e.done >= e.total) {
+        doneCard
       } else if e.total > 0 {
-        Text("\(e.title) \(e.done)/\(e.total) · 🔥\(e.streak)")
+        workout
       } else {
-        Text("bbh. · 🔥\(e.streak)")
+        open
       }
-    default:
+    }
+    .environment(\.layoutDirection, e.arabic ? .rightToLeft : .leftToRight)
+  }
+
+  private var workout: some View {
+    HStack(spacing: 6) {
       VStack(alignment: .leading, spacing: 2) {
         HStack(spacing: 4) {
-          Text("bbh.").font(.system(.headline, design: .rounded).weight(.heavy)).widgetAccentable()
-          Spacer(minLength: 0)
-          Image(systemName: "flame.fill").font(.caption2).foregroundStyle(orange)
-          Text("\(e.streak)").font(.system(.caption, design: .rounded).weight(.bold))
+          Image(systemName: e.live ? "play.circle.fill" : "dumbbell.fill").foregroundStyle(lime)
+          Text(e.live ? e.t("Now", "الآن") : e.t("Today", "اليوم")).foregroundStyle(muted)
         }
-        if e.rest {
-          Text(t("Rest day", "يوم راحة")).font(.system(.body, design: .rounded).weight(.semibold))
-        } else if e.total > 0 {
-          Text(e.title).font(.system(.body, design: .rounded).weight(.semibold)).lineLimit(1)
-          ProgressView(value: e.progress).tint(orange)
-          Text(t("\(e.done)/\(e.total) sets", "\(e.done)/\(e.total) جولات")).font(.system(.caption2, design: .rounded))
-        } else {
-          Text(t("Open BBH", "افتح BBH")).font(.system(.body, design: .rounded))
-        }
+        .font(.system(size: 12, weight: .bold, design: .rounded))
+        Text(e.live && !e.current.isEmpty ? e.current : e.title)
+          .font(.system(size: 16, weight: .heavy, design: .rounded)).foregroundStyle(cream)
+          .lineLimit(1).minimumScaleFactor(0.7)
+        Bar(value: e.progress, color: lime)
+        Text(e.done > 0 ? e.t("\(e.done) of \(e.total) sets", "\(e.done) من \(e.total) جولة")
+                        : e.t("\(e.exercises) exercises, \(e.minutes) min", "\(e.exercises) تمارين، \(e.minutes) د"))
+          .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(muted).lineLimit(1)
       }
-      .environment(\.layoutDirection, e.arabic ? .rightToLeft : .leftToRight)
+      Spacer(minLength: 0)
+      Figure(e: e)
     }
+  }
+
+  private func restCard(_ end: Date) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      HStack(spacing: 4) {
+        Image(systemName: "timer").foregroundStyle(orange)
+        Text(e.t("Rest", "راحة")).foregroundStyle(muted)
+        Spacer(minLength: 0)
+        Text(e.t("\(e.done)/\(e.total)", "\(e.done)/\(e.total)")).foregroundStyle(muted)
+      }
+      .font(.system(size: 12, weight: .bold, design: .rounded))
+      Text(timerInterval: Date.now...end, countsDown: true)
+        .font(.system(size: 26, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(orange)
+        .environment(\.layoutDirection, .leftToRight)
+      ProgressView(timerInterval: end.addingTimeInterval(-TimeInterval(max(1, e.restTotal)))...end, countsDown: true) {
+        EmptyView()
+      } currentValueLabel: {
+        EmptyView()
+      }
+      .tint(orange)
+      .widgetAccentable()
+      if !e.current.isEmpty {
+        Text(e.t("Next: \(e.current)", "التالي: \(e.current)")).font(.system(size: 11, design: .rounded)).foregroundStyle(muted).lineLimit(1)
+      }
+    }
+  }
+
+  private var doneCard: some View {
+    HStack(spacing: 6) {
+      VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 4) {
+          Image(systemName: "checkmark.seal.fill").foregroundStyle(lime)
+          Text(e.t("Done today", "تم اليوم")).foregroundStyle(lime)
+        }
+        .font(.system(size: 12, weight: .heavy, design: .rounded))
+        Text(e.title).font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(cream).lineLimit(1).minimumScaleFactor(0.7)
+        HStack(spacing: 3) {
+          Image(systemName: "flame.fill").foregroundStyle(orange)
+          Text(e.t("\(e.streak) day streak", "\(e.streak) يوم متتالي")).foregroundStyle(cream)
+        }
+        .font(.system(size: 12, weight: .bold, design: .rounded))
+      }
+      Spacer(minLength: 0)
+      Figure(e: e, color: orange)
+    }
+  }
+
+  private var restDay: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      HStack(spacing: 4) {
+        Image(systemName: "moon.zzz.fill").foregroundStyle(blue)
+        Text(e.t("Rest day", "يوم راحة")).foregroundStyle(cream)
+      }
+      .font(.system(size: 15, weight: .heavy, design: .rounded))
+      Text(e.t("Muscles grow today. Walk and drink water.", "العضلات تنمو اليوم. امشِ واشرب الماء."))
+        .font(.system(size: 12, design: .rounded)).foregroundStyle(muted).lineLimit(2)
+      HStack(spacing: 3) {
+        Image(systemName: "flame.fill").foregroundStyle(orange)
+        Text("\(e.streak)").foregroundStyle(cream)
+      }
+      .font(.system(size: 12, weight: .bold, design: .rounded))
+    }
+  }
+
+  private var open: some View {
+    HStack(spacing: 6) {
+      VStack(alignment: .leading, spacing: 3) {
+        Mark()
+        Text(e.t("Open BBH on your iPhone to load today.", "افتح BBH على الآيفون لتحميل يومك."))
+          .font(.system(size: 12, design: .rounded)).foregroundStyle(muted).lineLimit(3)
+      }
+      Spacer(minLength: 0)
+    }
+  }
+}
+
+// MARK: 2 your day (rectangular): one ring for the day + the three parts
+
+struct DayCard: View {
+  let e: BBHEntry
+
+  var body: some View {
+    HStack(spacing: 8) {
+      Gauge(value: Double(e.pct) / 100) {
+        EmptyView()
+      } currentValueLabel: {
+        Text("\(e.pct)%").font(.system(size: 13, weight: .heavy, design: .rounded))
+      }
+      .gaugeStyle(.accessoryCircularCapacity)
+      .tint(lime)
+      .widgetAccentable()
+      VStack(alignment: .leading, spacing: 1) {
+        row("dumbbell.fill", lime, e.rest ? e.t("Rest day", "يوم راحة") : e.t("\(e.done)/\(e.total) sets", "\(e.done)/\(e.total) جولة"))
+        row("fork.knife", orange, e.t("\(e.mealsDone)/\(e.mealsAll) meals", "\(e.mealsDone)/\(e.mealsAll) وجبات"))
+        row("drop.fill", blue, e.t("\(liters(e.water))/\(liters(e.waterGoal)) L", "\(liters(e.water))/\(liters(e.waterGoal)) لتر"))
+      }
+      Spacer(minLength: 0)
+    }
+    .environment(\.layoutDirection, e.arabic ? .rightToLeft : .leftToRight)
+  }
+
+  private func row(_ icon: String, _ color: Color, _ text: String) -> some View {
+    HStack(spacing: 4) {
+      Image(systemName: icon).foregroundStyle(color).frame(width: 14)
+      Text(text).foregroundStyle(cream).lineLimit(1).minimumScaleFactor(0.7)
+    }
+    .font(.system(size: 13, weight: .semibold, design: .rounded))
+  }
+}
+
+// MARK: 3 Hima's word (rectangular)
+
+struct WordCard: View {
+  let e: BBHEntry
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      HStack(spacing: 4) {
+        Mark()
+        Text(e.t("Hima says", "هيما يقول")).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(lime)
+      }
+      Text(e.word.isEmpty ? e.t("Open BBH on your iPhone for today's word.", "افتح BBH على الآيفون لكلمة اليوم.") : e.word)
+        .font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(cream)
+        .lineLimit(3).minimumScaleFactor(0.8)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .environment(\.layoutDirection, e.arabic ? .rightToLeft : .leftToRight)
+  }
+}
+
+// MARK: 4 water + next meal (rectangular)
+
+struct FuelCard: View {
+  let e: BBHEntry
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 3) {
+      HStack(spacing: 4) {
+        Image(systemName: "drop.fill").foregroundStyle(blue)
+        Text(e.t("\(liters(e.water)) of \(liters(e.waterGoal)) L", "\(liters(e.water)) من \(liters(e.waterGoal)) لتر"))
+          .foregroundStyle(cream)
+      }
+      .font(.system(size: 14, weight: .heavy, design: .rounded))
+      Bar(value: e.waterProgress, color: blue)
+      HStack(spacing: 4) {
+        Image(systemName: "fork.knife").foregroundStyle(orange)
+        Text(e.meal.isEmpty ? e.t("Meals done today", "أنهيت وجبات اليوم") : e.t("Next: \(e.meal)", "التالية: \(e.meal)"))
+          .foregroundStyle(cream).lineLimit(1).minimumScaleFactor(0.7)
+      }
+      .font(.system(size: 12, weight: .semibold, design: .rounded))
+    }
+    .environment(\.layoutDirection, e.arabic ? .rightToLeft : .leftToRight)
+  }
+}
+
+// MARK: small: circular, corner, inline
+
+struct RingDay: View {
+  let e: BBHEntry
+  var body: some View {
+    Gauge(value: Double(e.pct) / 100) {
+      Text("bbh.")
+    } currentValueLabel: {
+      Text("\(e.pct)").font(.system(.body, design: .rounded).weight(.heavy))
+    }
+    .gaugeStyle(.accessoryCircularCapacity)
+    .tint(lime)
+    .widgetAccentable()
+  }
+}
+
+struct RingWorkout: View {
+  let e: BBHEntry
+  var body: some View {
+    Gauge(value: e.rest ? 1 : e.progress) {
+      Image(systemName: "dumbbell.fill")
+    } currentValueLabel: {
+      if e.resting, let end = e.restEnd {
+        Text(timerInterval: Date.now...end, countsDown: true).font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit())
+      } else if e.rest || e.total == 0 {
+        Image(systemName: e.rest ? "moon.zzz.fill" : "dumbbell.fill")
+      } else if e.done >= e.total {
+        Image(systemName: "checkmark")
+      } else {
+        Text("\(e.done)").font(.system(.body, design: .rounded).weight(.heavy))
+      }
+    }
+    .gaugeStyle(.accessoryCircularCapacity)
+    .tint(e.resting ? orange : lime)
+    .widgetAccentable()
+  }
+}
+
+struct RingWater: View {
+  let e: BBHEntry
+  var body: some View {
+    Gauge(value: e.waterProgress) {
+      Image(systemName: "drop.fill")
+    } currentValueLabel: {
+      Text(liters(e.water)).font(.system(size: 14, weight: .heavy, design: .rounded))
+    }
+    .gaugeStyle(.accessoryCircularCapacity)
+    .tint(blue)
+    .widgetAccentable()
+  }
+}
+
+struct RingStreak: View {
+  let e: BBHEntry
+  var body: some View {
+    ZStack {
+      AccessoryWidgetBackground()
+      VStack(spacing: -2) {
+        Image(systemName: "flame.fill").font(.system(size: 13)).foregroundStyle(orange)
+        Text("\(e.streak)").font(.system(size: 18, weight: .heavy, design: .rounded))
+      }
+    }
+    .widgetAccentable()
+  }
+}
+
+struct InlineLine: View {
+  let e: BBHEntry
+  var body: some View {
+    if e.resting, let end = e.restEnd {
+      Text(timerInterval: Date.now...end, countsDown: true)
+    } else if e.rest {
+      Text(e.t("Rest day · \(e.pct)% · 🔥\(e.streak)", "يوم راحة · \(e.pct)% · 🔥\(e.streak)"))
+    } else if e.total > 0 {
+      Text("\(e.title) \(e.done)/\(e.total) · 🔥\(e.streak)")
+    } else {
+      Text("bbh. · 🔥\(e.streak)")
+    }
+  }
+}
+
+// MARK: the widgets
+
+private extension View {
+  func bbhBackground() -> some View { containerBackground(.black.gradient, for: .widget) }
+}
+
+/// Today's workout: the plan, the live rest, done, or rest day.
+struct TodayWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "BBHWidget", provider: BBHProvider()) { e in
+      TodayWidgetView(e: e).bbhBackground()
+    }
+    .configurationDisplayName("BBH Workout")
+    .description("Today's workout, your rest timer and your streak.")
+    .supportedFamilies([.accessoryRectangular, .accessoryCircular, .accessoryCorner, .accessoryInline])
+  }
+}
+
+struct TodayWidgetView: View {
+  @Environment(\.widgetFamily) var family
+  let e: BBHEntry
+  var body: some View {
+    switch family {
+    case .accessoryCircular: RingWorkout(e: e)
+    case .accessoryCorner:
+      Image(systemName: "flame.fill").font(.title3).widgetLabel { Text("\(e.streak)") }.widgetAccentable()
+    case .accessoryInline: InlineLine(e: e)
+    default: TodayCard(e: e)
+    }
+  }
+}
+
+/// Your day in one ring: workout, meals and water.
+struct DayWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "BBHDay", provider: BBHProvider()) { e in
+      DayWidgetView(e: e).bbhBackground()
+    }
+    .configurationDisplayName("BBH Your day")
+    .description("How much of today is done: workout, meals and water.")
+    .supportedFamilies([.accessoryRectangular, .accessoryCircular, .accessoryCorner])
+  }
+}
+
+struct DayWidgetView: View {
+  @Environment(\.widgetFamily) var family
+  let e: BBHEntry
+  var body: some View {
+    switch family {
+    case .accessoryCircular: RingDay(e: e)
+    case .accessoryCorner:
+      Text("\(e.pct)%").font(.system(.title3, design: .rounded).weight(.heavy))
+        .widgetCurvesContent()
+        .widgetLabel { Gauge(value: Double(e.pct) / 100) { Text("bbh") }.tint(lime) }
+    default: DayCard(e: e)
+    }
+  }
+}
+
+/// A word from Hima, new every day.
+struct WordWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "BBHWord", provider: BBHProvider()) { e in
+      WordCard(e: e).bbhBackground()
+    }
+    .configurationDisplayName("BBH Hima says")
+    .description("Today's word from Hima.")
+    .supportedFamilies([.accessoryRectangular])
+  }
+}
+
+/// Water and the next meal.
+struct FuelWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "BBHFuel", provider: BBHProvider()) { e in
+      FuelWidgetView(e: e).bbhBackground()
+    }
+    .configurationDisplayName("BBH Water and meals")
+    .description("Your water today and your next meal.")
+    .supportedFamilies([.accessoryRectangular, .accessoryCircular])
+  }
+}
+
+struct FuelWidgetView: View {
+  @Environment(\.widgetFamily) var family
+  let e: BBHEntry
+  var body: some View {
+    switch family {
+    case .accessoryCircular: RingWater(e: e)
+    default: FuelCard(e: e)
+    }
+  }
+}
+
+/// Your streak.
+struct StreakWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "BBHStreak", provider: BBHProvider()) { e in
+      RingStreak(e: e).bbhBackground()
+    }
+    .configurationDisplayName("BBH Streak")
+    .description("Days in a row you kept your plan.")
+    .supportedFamilies([.accessoryCircular])
   }
 }
 
 @main
-struct BBHWidget: Widget {
-  var body: some WidgetConfiguration {
-    StaticConfiguration(kind: "BBHWidget", provider: BBHProvider()) { e in
-      BBHWidgetView(e: e).containerBackground(.fill.tertiary, for: .widget)
-    }
-    .configurationDisplayName("BBH")
-    .description("Today's workout and your streak.")
-    .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline, .accessoryCorner])
+struct BBHWidgets: WidgetBundle {
+  var body: some Widget {
+    TodayWidget()
+    DayWidget()
+    WordWidget()
+    FuelWidget()
+    StreakWidget()
   }
 }

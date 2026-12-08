@@ -539,7 +539,12 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   /// What the watch face widget shows: today's workout, sets done, streak.
   func saveForWidget() {
     guard let g = UserDefaults(suiteName: "group.com.builtbyhima.app") else { return }
-    let sig = "\(day?.date ?? "")|\(day?.title ?? "")|\(totalDone)|\(totalSets)|\(stats?.streak ?? 0)|\(isArabic)"
+    let st = stats
+    let next = nextMeal
+    let rest = restEnd.map { Int($0.timeIntervalSince1970) } ?? 0
+    let lit = litMuscles.sorted().joined(separator: ",")
+    let workoutDone = (st?.workoutDone ?? false) || (totalSets > 0 && totalDone >= totalSets)
+    let sig = "\(day?.date ?? "")|\(day?.title ?? "")|\(totalDone)|\(totalSets)|\(st?.streak ?? 0)|\(isArabic)|\(dayPercent)|\(st?.waterMl ?? 0)|\(next?.id ?? "")|\(st?.word ?? "")|\(rest)|\(lit)|\(sex)|\(inWorkout)"
     if g.string(forKey: "w.sig") == sig { return }
     g.set(sig, forKey: "w.sig")
     g.set(day?.date ?? "", forKey: "w.date")
@@ -547,11 +552,35 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
     g.set(day?.rest ?? false, forKey: "w.rest")
     g.set(totalDone, forKey: "w.done")
     g.set(totalSets, forKey: "w.total")
+    g.set(workoutDone, forKey: "w.workoutDone")
+    g.set(day?.exercises.count ?? 0, forKey: "w.exercises")
+    g.set(day?.minutes ?? 0, forKey: "w.minutes")
     // the streak counts today once a set is done
-    let streak = stats?.streak ?? 0
-    g.set(streak + ((stats?.trainedToday ?? true) || totalDone == 0 ? 0 : 1), forKey: "w.streak")
+    let streak = st?.streak ?? 0
+    g.set(streak + ((st?.trainedToday ?? true) || totalDone == 0 ? 0 : 1), forKey: "w.streak")
     g.set(isArabic, forKey: "w.ar")
+    g.set(dayPercent, forKey: "w.pct")
+    g.set(st?.waterMl ?? 0, forKey: "w.water")
+    g.set(st?.waterGoal ?? 0, forKey: "w.waterGoal")
+    g.set(next?.name ?? "", forKey: "w.meal")
+    g.set(next?.kcal ?? 0, forKey: "w.mealKcal")
+    g.set(st?.meals.filter(\.done).count ?? 0, forKey: "w.mealsDone")
+    g.set(st?.meals.count ?? 0, forKey: "w.mealsAll")
+    g.set(st?.word ?? "", forKey: "w.word")
+    g.set(rest, forKey: "w.restEnd")
+    g.set(restTotal, forKey: "w.restTotal")
+    g.set(inWorkout, forKey: "w.live")
+    g.set(currentExerciseName, forKey: "w.current")
+    g.set(sex, forKey: "w.sex")
+    g.set(lit, forKey: "w.lit")
+    g.set(figureBack, forKey: "w.back")
     WidgetCenter.shared.reloadAllTimelines()
+  }
+
+  /// The exercise the workout is on now, for the live widget.
+  private var currentExerciseName: String {
+    guard inWorkout, let ex = day?.exercises else { return "" }
+    return (ex.first { setsDone($0) < $0.sets } ?? ex.last)?.name ?? ""
   }
 
   // MARK: rest timer (lives here so it keeps going when you leave the screen)
@@ -566,12 +595,16 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
     restTotal = seconds
     restEnd = Date().addingTimeInterval(TimeInterval(seconds))
     armTimer()
+    saveForWidget()
   }
 
   private func clearRest() {
     restTimer?.invalidate()
     restTimer = nil
-    restEnd = nil
+    if restEnd != nil {
+      restEnd = nil
+      saveForWidget()
+    }
   }
 
   func addRest(_ seconds: Int) {
@@ -580,6 +613,7 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
     restTotal += seconds
     armTimer()
     publishLive()
+    saveForWidget()
   }
 
   func stopRest() {

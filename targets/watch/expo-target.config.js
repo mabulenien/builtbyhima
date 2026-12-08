@@ -22,7 +22,7 @@ module.exports = (config) => {
     <string>workout-processing</string>
   </array>
   <key>NSHealthShareUsageDescription</key>
-  <string>BBH on your watch reads your heart rate and calories during the workout you start.</string>
+  <string>BBH on your watch reads your heart rate and calories during your workout, and your steps, sleep and resting heart rate to show how ready your body is today.</string>
   <key>NSHealthUpdateUsageDescription</key>
   <string>BBH on your watch saves the workout you start to Apple Health.</string>
 </dict>

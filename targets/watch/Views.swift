@@ -202,7 +202,7 @@ struct RootView: View {
 
   var body: some View {
     NavigationStack(path: $store.path) {
-      TodayView()
+      DayPager()
         .navigationDestination(for: Route.self) { r in
           switch r {
           case .workout: WorkoutPager(exercise: nil)
@@ -215,7 +215,19 @@ struct RootView: View {
     .sheet(isPresented: Binding(get: { store.summary != nil }, set: { if !$0 { store.summary = nil } })) {
       if let s = store.summary { SummaryView(summary: s).environmentObject(store) }
     }
+    .overlay {
+      if intro {
+        OpeningView().transition(.opacity).zIndex(1)
+      }
+    }
+    .onAppear {
+      // the opening plays once per launch, never when a workout is running
+      if store.inWorkout { intro = false; return }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { withAnimation(.easeOut(duration: 0.3)) { intro = false } }
+    }
   }
+
+  @State private var intro = true
 }
 
 func startTitle(_ store: Store) -> String {
@@ -247,7 +259,6 @@ struct TodayView: View {
               .font(.footnote).foregroundStyle(Color.bbhMuted).card()
           }
           if day.rest { restDay(day) } else { trainDay(day) }
-          if let st = store.stats { StatsGrid(st: st) }
         } else {
           empty
         }
