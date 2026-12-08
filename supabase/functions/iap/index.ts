@@ -82,6 +82,12 @@ async function apply(tx: Tx, userHint: string | null, autoRenew: boolean | null)
       .update({ coached: true, package_name: p.en, package_weeks: p.weeks, package_start: (iso(tx.purchaseDate) ?? new Date().toISOString()).slice(0, 10) })
       .eq('id', user);
   }
+  if (p.kind === 'self' && active) {
+    // chose Coach yourself: train on their own, unless a Hima package is still running
+    const { data: prof } = await admin.from('profiles').select('coached, package_start, package_weeks').eq('id', user).maybeSingle();
+    const pkgEnd = prof?.package_start && prof.package_weeks ? new Date(prof.package_start).getTime() + prof.package_weeks * 7 * 86_400_000 : 0;
+    if (prof?.coached && pkgEnd < Date.now()) await admin.from('profiles').update({ coached: false }).eq('id', user);
+  }
   if (p.kind === 'hima' && !active) {
     // expired or refunded: end the package on its last day, unless another Hima package is still running
     const { data: others } = await admin

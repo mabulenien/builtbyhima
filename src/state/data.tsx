@@ -70,9 +70,18 @@ type History = Record<string, { kg: number; reps: number }[]>;
 /** sets ticked today, per exercise, so a screen opened again shows them done */
 type TodaySets = { date: string; sets: Record<string, SetDone[]> };
 
-type Cached = { startDate: string; days: PlanDay[]; meals: MealPlan; checkins: Checkin[]; history: History; profile: Profile | null; trained: string[]; noWorkout?: boolean; noMeals?: boolean; today?: TodaySets; lastDay?: Record<string, string> };
+type Sub = { kind: 'self' | 'hima'; expires_at: string | null; revoked_at: string | null };
+
+/** what this person may use: the coach; an active 1-on-1 package; an active Coach yourself subscription (or its free week);
+ *  'pending' = picked Hima but no package yet (or it ended); 'none' = nothing active */
+export type Access = 'loading' | 'coach' | 'hima' | 'self' | 'pending' | 'none';
+/** days a finished package still works, so a late renewal doesn't cut the client off */
+const GRACE_DAYS = 3;
+
+type Cached = { subs?: Sub[]; startDate: string; days: PlanDay[]; meals: MealPlan; checkins: Checkin[]; history: History; profile: Profile | null; trained: string[]; noWorkout?: boolean; noMeals?: boolean; today?: TodaySets; lastDay?: Record<string, string> };
 
 type Ctx = {
+  access: Access;
   /** the saved login has been checked */
   authReady: boolean;
   session: Session | null;
@@ -346,12 +355,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const refresh = useCallback(async () => {
     if (!uid) return;
     await flushOutbox();
-    const [p, w, m, c, s] = await Promise.all([
+    const [p, w, m, c, s, sb] = await Promise.all([
       supabase.from('profiles').select('*').eq('id', uid).maybeSingle(),
       supabase.from('workout_plans').select('title, start_date, days').eq('client_id', uid).eq('is_active', true).maybeSingle(),
       supabase.from('nutrition_plans').select('title, kcal, protein_g, carbs_g, fat_g, water_ml, meals').eq('client_id', uid).eq('is_active', true).maybeSingle(),
       supabase.from('checkins').select('id, checkin_date, weight_kg, waist_cm, neck_cm, hips_cm, body_fat_pct, photo_front, photo_side, photo_back, coach_reply').eq('client_id', uid).order('checkin_date').order('created_at'),
       supabase.from('set_logs').select('exercise_id, performed_on, set_no, kg, reps').eq('client_id', uid).gte('performed_on', ymd(new Date(Date.now() - 120 * DAY))).order('performed_on', { ascending: false }).order('set_no'),
+      supabase.from('subscriptions').select('kind, expires_at, revoked_at').eq('user_id', uid),
     ]);
     if (p.error && w.error) return; // offline: keep what we have
     const history: History = {};
@@ -375,6 +385,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       (history[r.exercise_id] ??= []).push({ kg: Number(r.kg), reps: r.reps });
     }
     const next: Cached = {
+      subs: (sb.data ?? []) as Sub[],
       profile: (p.data as Profile) ?? null,
       startDate: w.data?.start_date ?? ymd(new Date()),
       days: cleanDays(w.data?.days),
@@ -789,7 +800,18 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const lastDone: Record<string, string> = { ...(data.lastDay ?? {}) };
     if (data.today?.date) for (const [id, l] of Object.entries(data.today.sets)) if (l.length && !(lastDone[id] > data.today.date)) lastDone[id] = data.today.date;
 
+    const access: Access = (() => {
+      if (!p) return uid ? 'loading' : 'none';
+      if (p.role === 'coach') return 'coach';
+      const now = Date.now();
+      const pkgEnd = p.package_start && p.package_weeks ? localDate(p.package_start).getTime() + (p.package_weeks * 7 + GRACE_DAYS) * DAY : 0;
+      if (p.coached && pkgEnd > now) return 'hima';
+      if ((data.subs ?? []).some((x) => x.kind === 'self' && !x.revoked_at && (!x.expires_at || Date.parse(x.expires_at) > now))) return 'self';
+      return p.coached ? 'pending' : 'none';
+    })();
+
     return {
+      access,
       authReady,
       streak,
       session,

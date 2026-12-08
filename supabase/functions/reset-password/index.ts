@@ -45,7 +45,9 @@ Deno.serve(async (req) => {
     const { data: row } = await admin.from('signup_codes').select('code_hash, expires_at, attempts').eq('email', email).maybeSingle();
     if (!userId || !row || Date.parse(row.expires_at) < Date.now() || row.attempts >= 5) return json({ error: 'code_expired' }, 400);
     if (row.code_hash !== (await hashCode(email, code))) {
-      await admin.from('signup_codes').update({ attempts: row.attempts + 1 }).eq('email', email);
+      // counted in one step on the server, so parallel guesses can't each see the old count
+      const { data: tries } = await admin.rpc('bump_code_attempt', { p_email: email });
+      if (typeof tries === 'number' && tries > 5) return json({ error: 'code_expired' }, 400);
       return json({ error: 'wrong_code' }, 400);
     }
     const { error } = await admin.auth.admin.updateUserById(userId, { password });

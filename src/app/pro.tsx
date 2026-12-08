@@ -54,6 +54,10 @@ const TEXT = {
   save: ['SAVE {x}%', 'وفّر {x}%'],
   yearlyNoTrial: ['{x} every year', '{x} سنوياً'],
   subYearly: ['Subscribe yearly', 'اشترك سنوياً'],
+  signOut: ['Sign out', 'تسجيل الخروج'],
+  gateHima: ['Choose your package to start with Hima. Already one of his clients? He switches your account on, so just check back here.', 'اختر باقتك لتبدأ مع هيما. هل أنت من عملائه حالياً؟ سيُفعّل حسابك بنفسه، فعُد إلى هنا بعد قليل.'],
+  gateSelf: ['Start your 7 free days. You can cancel any time before they end and pay nothing.', 'ابدأ أيامك السبعة المجانية. يمكنك الإلغاء في أي وقت قبل انتهائها دون أن تدفع شيئاً.'],
+  monthlyTrialD: ['7 days free, then {x} every month', '7 أيام مجاناً، ثم {x} شهرياً'],
   otherAccount: ['This purchase belongs to another BBH account. Sign in to that account to use it.', 'هذا الشراء مرتبط بحساب آخر في BBH. سجّل الدخول إلى ذلك الحساب لاستخدامه.'],
   eula: ['Terms of Use (Apple EULA)', 'شروط الاستخدام (اتفاقية Apple)'],
   joinHima: ['Start with Hima', 'ابدأ مع هيما'],
@@ -86,12 +90,14 @@ export default function Pro() {
   const { c, n, showToast, lang, coached } = useApp();
   const d = useDir();
   const L = (k: keyof typeof TEXT, x?: string) => TEXT[k][lang === 'ar' ? 1 : 0].replace('{x}', x ?? '');
-  const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
+  const { tab: tabParam, gate } = useLocalSearchParams<{ tab?: string; gate?: string }>();
+  // opened because nothing is active: no way back into the app, only buy, restore or sign out
+  const gated = gate === '1';
   const [pack, setPack] = useState<'hima' | 'self'>(tabParam === 'hima' || tabParam === 'self' ? tabParam : coached ? 'hima' : 'self');
   const [canTrial, setCanTrial] = useState(true);
   const [plan, setPlan] = useState<'yearly' | 'monthly'>('yearly');
   const [months, setMonths] = useState<1 | 3 | 6>(3);
-  const { session, refresh } = useData();
+  const { session, refresh, signOut, access } = useData();
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [subs, setSubs] = useState<{ product_id: string; kind: string; expires_at: string | null }[]>([]);
@@ -108,6 +114,17 @@ export default function Pro() {
     setSubs((data ?? []).filter((s) => !s.expires_at || new Date(s.expires_at) > new Date()));
   };
 
+  // waiting for Hima to switch the account on: look again every 30 s
+  useEffect(() => {
+    if (!gated) return;
+    const id = setInterval(() => refresh().catch(() => {}), 30_000);
+    return () => clearInterval(id);
+  }, [gated, refresh]);
+
+  useEffect(() => {
+    if (gated && (access === 'hima' || access === 'self' || access === 'coach')) router.replace('/(tabs)' as never);
+  }, [gated, access]);
+
   useEffect(() => {
     storePrices().then(setPrices);
     trialEligible().then(setCanTrial);
@@ -118,6 +135,7 @@ export default function Pro() {
         showToast(L(v.kind === 'hima' ? 'doneHima' : 'done'));
         await refresh();
         loadMine();
+        if (gated) router.replace('/(tabs)' as never);
       } else if (v.error !== 'cancelled') showToast(L('failed'));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -146,6 +164,7 @@ export default function Pro() {
       showToast(L('restored'));
       await refresh();
       loadMine();
+      if (gated) router.replace('/(tabs)' as never);
     } else if (r.some((x) => x.error === 'other_account')) showToast(L('otherAccount'));
     else showToast(L('nothing'));
   };
@@ -221,7 +240,7 @@ export default function Pro() {
             <Btn title={L('manage')} onPress={() => manageSubscription().then((ok) => !ok && showToast(L('soon')))} />
           ) : (
             <Btn
-              title={busy ? L('wait') : hima ? L('joinHima') : L(plan === 'yearly' ? (canTrial ? 'trial' : 'subYearly') : 'subMonthly')}
+              title={busy ? L('wait') : hima ? L('joinHima') : L(canTrial ? 'trial' : plan === 'yearly' ? 'subYearly' : 'subMonthly')}
               onPress={() => !busy && pay(hima ? himaSku : plan === 'yearly' ? SKU.selfYearly : SKU.selfMonthly)}
             />
           )}
@@ -242,7 +261,15 @@ export default function Pro() {
       }
     >
       <Row between style={{ marginTop: sc(8) }}>
-        <IconBtn name="close" onPress={goBack} label="close" />
+        {gated ? (
+          <Press onPress={() => signOut().then(() => router.replace('/welcome' as never))}>
+            <Txt size={11} muted>
+              {L('signOut')}
+            </Txt>
+          </Press>
+        ) : (
+          <IconBtn name="close" onPress={goBack} label="close" />
+        )}
         <Press onPress={doRestore}>
           <Txt size={11} muted>
             {L('restore')}
@@ -266,6 +293,7 @@ export default function Pro() {
       <Rise key={pack} i={1} style={{ gap: sc(10) }}>
         <Txt size={12.5} muted style={{ lineHeight: sc(19) }}>
           {hima ? L('himaSub') : L('selfSub')}
+          {gated ? `\n\n${L(hima ? 'gateHima' : 'gateSelf')}` : ''}
         </Txt>
         {features.map((k) => (
           <Row key={k}>
@@ -299,7 +327,7 @@ export default function Pro() {
         ) : (
           <>
             {priceCard(plan === 'yearly', () => setPlan('yearly'), L('yearly'), L(canTrial ? 'yearlyD' : 'yearlyNoTrial', price(SKU.selfYearly, '$39.99')), price(SKU.selfYearly, '$39.99'), L('perYear'), yearPrice ? undefined : L('yearlyEq', '$3.33'), Number.isFinite(saving) && saving > 0 ? L('save', String(saving)) : undefined)}
-            {priceCard(plan === 'monthly', () => setPlan('monthly'), L('monthly'), L('monthlyD'), price(SKU.selfMonthly, '$6.99'), L('perMonth'))}
+            {priceCard(plan === 'monthly', () => setPlan('monthly'), L('monthly'), canTrial ? L('monthlyTrialD', price(SKU.selfMonthly, '$6.99')) : L('monthlyD'), price(SKU.selfMonthly, '$6.99'), L('perMonth'))}
           </>
         )}
       </View>
