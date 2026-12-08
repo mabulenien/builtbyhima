@@ -1,6 +1,6 @@
 // Sends a chat message as a push notification to the other person (client <-> coach), straight
 // through Apple (APNs) with the app's push key. Called by the database when a message is saved.
-// Secrets: PUSH_HOOK_SECRET (same as the vault's push_hook_secret), APNS_KEY (.p8 text),
+// Secrets: APNS_KEY (.p8 text),
 // APNS_KEY_ID, APNS_TEAM_ID. APNS_HOST defaults to Apple's production server (TestFlight + App Store).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -38,16 +38,16 @@ const preview = (kind: string, body: string, ar: boolean) => {
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method' }, 405);
-  const secret = Deno.env.get('PUSH_HOOK_SECRET');
-  if (!secret || req.headers.get('x-push-secret') !== secret) return json({ error: 'forbidden' }, 403);
   const { message_id } = await req.json().catch(() => ({}));
   if (!message_id) return json({ error: 'message_id' }, 400);
 
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { data: m } = await db.from('messages').select('id, client_id, sender_id, body, kind').eq('id', message_id).maybeSingle();
+  const { data: m } = await db.from('messages').select('id, client_id, sender_id, body, kind, created_at').eq('id', message_id).maybeSingle();
   if (!m) return json({ error: 'not_found' }, 404);
+  // only brand-new messages (the database calls this the moment one is saved)
+  if (Date.now() - new Date(m.created_at).getTime() > 2 * 60_000) return json({ ok: true, sent: 0 });
   const { data: client } = await db.from('profiles').select('id, coach_id, full_name, lang').eq('id', m.client_id).maybeSingle();
   if (!client) return json({ ok: true, sent: 0 });
   // the client wrote -> their coach; anyone else (the coach) wrote -> the client
