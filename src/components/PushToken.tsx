@@ -1,0 +1,36 @@
+// Saves this phone's Apple push token for the signed-in person, so chat messages reach them
+// as notifications when the app is closed (sent by the `push` edge function).
+import { useEffect } from 'react';
+import { Platform } from 'react-native';
+import * as Notifications from 'expo-notifications';
+
+import { supabase } from '../lib/supabase';
+import { useApp } from '../state/app';
+import { useData } from '../state/data';
+
+export function PushToken() {
+  const { session } = useData();
+  const { lang } = useApp();
+  const uid = session?.user.id;
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || !uid) return;
+    let cancelled = false;
+    const save = async (token: string) => {
+      if (!cancelled && token) await supabase.rpc('save_push_token', { p_token: token, p_platform: 'ios', p_lang: lang }).then(() => {}, () => {});
+    };
+    (async () => {
+      const perm = await Notifications.getPermissionsAsync().catch(() => null);
+      if (!perm?.granted) return; // Reminders asks for permission; the token comes once allowed
+      const t = await Notifications.getDevicePushTokenAsync().catch(() => null);
+      if (t?.data) await save(String(t.data));
+    })();
+    const sub = Notifications.addPushTokenListener((t) => save(String(t.data)));
+    return () => {
+      cancelled = true;
+      sub.remove();
+    };
+  }, [uid, lang]);
+
+  return null;
+}

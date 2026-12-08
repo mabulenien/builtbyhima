@@ -9,11 +9,17 @@ public class WatchBridgeModule: Module {
     Name("WatchBridge")
 
     // Sets ticked on the watch: {"date","dayId","exerciseId","sets":[{set_no,kg,reps}]}
-    Events("onWatchSets")
+    Events("onWatchSets", "onWatchLive", "onWatchAction")
 
     OnCreate {
       WatchLink.shared.onSets = { [weak self] json in
         self?.sendEvent("onWatchSets", ["json": json])
+      }
+      WatchLink.shared.onLive = { [weak self] json in
+        self?.sendEvent("onWatchLive", ["json": json])
+      }
+      WatchLink.shared.onAction = { [weak self] json in
+        self?.sendEvent("onWatchAction", ["json": json])
       }
       WatchLink.shared.activate()
     }
@@ -37,6 +43,16 @@ public class WatchBridgeModule: Module {
       WatchLink.shared.send(today: nil, week: json)
     }
 
+    /// The running workout, both ways: current exercise, sets, rest timer (JSON text).
+    Function("sendLive") { (json: String) in
+      WatchLink.shared.sendLive(json)
+    }
+
+    /// The last live state the watch sent (when the app was not listening yet), or "".
+    Function("lastWatchLive") { () -> String in
+      WatchLink.shared.lastLiveFromWatch ?? ""
+    }
+
     Function("watchReady") { () -> Bool in
       guard WCSession.isSupported() else { return false }
       let s = WCSession.default
@@ -58,6 +74,12 @@ final class WatchLink: NSObject, WCSessionDelegate {
   private let weekKey = "bbh.watch.week"
   private let todayKey = "bbh.watch.today"
   var onSets: ((String) -> Void)?
+  var onLive: ((String) -> Void)?
+  /// a button pressed on a BBH reminder on the watch
+  var onAction: ((String) -> Void)?
+  private var actionInbox: [String] = []
+  private let liveKey = "bbh.watch.live"
+  var lastLiveFromWatch: String?
   var listening = false
   /// sets that came in before the app was listening
   private var inbox: [String] = []
@@ -81,6 +103,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
     var ctx: [String: Any] = ["at": Date().timeIntervalSince1970]
     if let w = UserDefaults.standard.string(forKey: weekKey) { ctx["week"] = w }
     if let t = UserDefaults.standard.string(forKey: todayKey) { ctx["today"] = t }
+    if let l = UserDefaults.standard.string(forKey: liveKey) { ctx["live"] = l }
     return ctx
   }
 
@@ -110,10 +133,51 @@ final class WatchLink: NSObject, WCSessionDelegate {
 
   /// The watch asks for the plan (it opened and has nothing for today).
   func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+    if let json = message["live"] as? String { gotLive(json) }
+    if let json = message["action"] as? String { gotAction(json) }
     replyHandler(context)
   }
 
+  /// Live workout from the phone: straight to the watch when it is reachable, else queued.
+  func sendLive(_ json: String) {
+    UserDefaults.standard.set(json, forKey: liveKey)
+    activate()
+    guard WCSession.isSupported() else { return }
+    let s = WCSession.default
+    guard s.activationState == .activated, s.isPaired, s.isWatchAppInstalled else { return }
+    try? s.updateApplicationContext(context)
+    if s.isReachable {
+      s.sendMessage(["live": json], replyHandler: nil) { _ in
+        s.transferUserInfo(["live": json])
+      }
+    } else {
+      s.outstandingUserInfoTransfers.filter { $0.userInfo["live"] != nil }.forEach { $0.cancel() }
+      s.transferUserInfo(["live": json])
+    }
+  }
+
+  private func gotAction(_ json: String) {
+    DispatchQueue.main.async {
+      self.actionInbox.append(json)
+      self.drain()
+    }
+  }
+
+  private func gotLive(_ json: String) {
+    DispatchQueue.main.async {
+      self.lastLiveFromWatch = json
+      if self.listening { self.onLive?(json) }
+    }
+  }
+
+  func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+    if let json = message["live"] as? String { gotLive(json) }
+    if let json = message["action"] as? String { gotAction(json) }
+  }
+
   func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+    if let json = userInfo["live"] as? String { gotLive(json) }
+    if let json = userInfo["action"] as? String { gotAction(json) }
     guard let json = userInfo["sets"] as? String else { return }
     DispatchQueue.main.async {
       self.inbox.append(json)
@@ -122,6 +186,11 @@ final class WatchLink: NSObject, WCSessionDelegate {
   }
 
   func drain() {
+    if listening, let act = onAction, !actionInbox.isEmpty {
+      let acts = actionInbox
+      actionInbox.removeAll()
+      acts.forEach(act)
+    }
     guard listening, let cb = onSets else { return }
     let items = inbox
     inbox.removeAll()

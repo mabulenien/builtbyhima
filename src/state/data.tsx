@@ -95,6 +95,8 @@ type Ctx = {
   dayNumber: number;
   /** training days logged (last 120 days) */
   workoutsDone: number;
+  /** days trained (yyyy-mm-dd) */
+  trainedDates: string[];
   /** sets of this exercise already ticked today (saved or waiting to send) */
   todaySets: (exerciseId: string) => SetDone[];
   /** index in planDays of today's workout */
@@ -677,6 +679,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       program,
       dayNumber: passed + 1,
       workoutsDone: data.trained.length,
+      trainedDates: data.trained,
       findDay,
       todaySlot: shift,
       todaySets: (exerciseId: string) => (data.today?.date === ymd(new Date()) ? (data.today.sets[exerciseId] ?? []) : []),

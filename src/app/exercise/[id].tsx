@@ -18,6 +18,7 @@ import { keepRanges, StringKey } from '../../i18n/strings';
 import { useApp, useDir } from '../../state/app';
 import { dayList, useData } from '../../state/data';
 import { sc } from '../../theme/scale';
+import { getLive, publishLive, setOpenExercise, setRestText, subscribeLive } from '../../state/live';
 import { latinDigits } from '../../lib/digits';
 
 const DEFAULT_REST = 90;
@@ -103,9 +104,11 @@ export default function ExerciseScreen() {
   const [rest, setRestRaw] = useState(0);
   // the rest timer counts to a clock time, so it stays right when the screen sleeps
   const restEnd = useRef(0);
-  const setRest = (sec: number) => {
+  const setRest = (sec: number, share = true) => {
     restEnd.current = sec > 0 ? Date.now() + sec * 1000 : 0;
     setRestRaw(sec);
+    // one rest timer for phone and watch; the phone rings when it ends
+    if (share) publishLive({ restEnd: restEnd.current, restTotal: sec });
   };
   const [playing, setPlaying] = useState(true);
   const [stageW, setStageW] = useState(0);
@@ -118,12 +121,51 @@ export default function ExerciseScreen() {
   useEffect(() => {
     setRowsRaw(initial);
   }, [initial]);
-  // a new exercise starts with no rest running
+  // a new exercise: tell the watch what is open; a rest that is still running (from the last set) carries on
   useEffect(() => {
-    setRest(0);
     setBest(null);
+    const lv = getLive();
+    const left = lv.restEnd ? Math.ceil((lv.restEnd - Date.now()) / 1000) : 0;
+    if (left > 0) {
+      restEnd.current = lv.restEnd;
+      setRestRaw(left);
+    } else {
+      restEnd.current = 0;
+      setRestRaw(0);
+    }
+    setRestText(t('ex.restOver'), t('ex.restOverD'));
+    setOpenExercise(ex.id);
+    publishLive({ active: true, dayId: planDay?.id ?? '', current: ex.id, sets: { ...lv.sets, [ex.id]: doneSets(drafts.get(draftKey) ?? initial) } });
+    return () => setOpenExercise(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftKey]);
+
+  // the watch changed something: same rest timer, its ticked sets, and the exercise it moved to
+  useEffect(
+    () =>
+      subscribeLive((lv, fromWatch) => {
+        if (!fromWatch) return;
+        const left = lv.restEnd ? Math.max(0, Math.ceil((lv.restEnd - Date.now()) / 1000)) : 0;
+        restEnd.current = left ? lv.restEnd : 0;
+        setRestRaw(left);
+        const w = lv.sets[ex.id];
+        if (w) {
+          const cur = drafts.get(draftKey) ?? initial;
+          const len = Math.max(cur.length, ...w.map((x) => x.set_no));
+          const merged = Array.from({ length: len }, (_, i) => {
+            const got = w.find((x) => x.set_no === i + 1);
+            const r = cur[i] ?? { kg: '', reps: ex.reps.match(/\d+/)?.[0] ?? '', done: false };
+            return got ? { kg: ex.bodyweight ? '0' : String(got.kg), reps: String(got.reps), done: true } : { ...r, done: false };
+          });
+          setRows(merged);
+        }
+        if (lv.current && lv.current !== ex.id && list.some((e) => e.id === lv.current)) {
+          router.replace(`/exercise/${lv.current}${dayQuery}` as never);
+        }
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [draftKey],
+  );
 
   useEffect(() => {
     if (rest <= 0) {
@@ -166,6 +208,7 @@ export default function ExerciseScreen() {
       const s = doneSets(nextRows);
       if (s.length) logSets(planDay?.id, ex.id, s);
     }
+    publishLive({ sets: { ...getLive().sets, [ex.id]: doneSets(nextRows) } });
     if (done) {
       thud();
       // a superset's first move has no rest: go straight to the next one
@@ -183,6 +226,7 @@ export default function ExerciseScreen() {
     const done = doneSets(rows);
     if (done.length) logSets(planDay?.id, ex.id, done);
     if (isLast) {
+      publishLive({ active: false, current: '', restEnd: 0, restTotal: 0 });
       set({ workoutDone: true });
       success();
       showToast(t('ex.doneToast'));

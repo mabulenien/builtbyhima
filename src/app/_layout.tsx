@@ -18,6 +18,7 @@ import { DataProvider, useData } from '../state/data';
 import { WatchSync } from '../components/WatchSync';
 import { Intro } from '../components/Intro';
 import { Reminders } from '../components/Reminders';
+import { PushToken } from '../components/PushToken';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -64,6 +65,7 @@ function Root() {
       <Toast />
       <WatchSync />
       <Reminders />
+      <PushToken />
       <Intro />
     </View>
   );

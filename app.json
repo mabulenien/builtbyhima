@@ -112,7 +112,14 @@
         }
       ],
       "./plugins/withWatchVersion",
-      "@bacons/apple-targets"
+      "@bacons/apple-targets",
+      "expo-iap",
+      [
+        "expo-notifications",
+        {
+          "mode": "production"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": false

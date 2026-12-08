@@ -1,6 +1,7 @@
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
-import { useEffect } from "react";
+import { onWatchAction } from "../../modules/watch-bridge";
+import { useEffect, useRef } from "react";
 import { Platform } from "react-native";
 
 import { messageText, motivKey, planMotivation } from "../data/motivationPick";
@@ -92,6 +93,7 @@ export function Reminders() {
     workoutDone,
     mealsDone,
     waterMl,
+    waterLog,
   } = useApp();
   const { week, meals, streak, workoutsDone } = useData();
   const ar = lang === "ar";
@@ -118,14 +120,65 @@ export function Reminders() {
   const motivSig = Object.keys(motiv?.plan ?? {}).length + ":" + (motiv?.used.length ?? 0);
 
   // open the screen a reminder points at
+  // buttons on the notifications (iPhone and Apple Watch), in the app's language
   useEffect(() => {
     if (Platform.OS === "web") return;
-    const sub = Notifications.addNotificationResponseReceivedListener((r) => {
-      const url = r.notification.request.content.data?.url;
-      if (typeof url === "string")
+    const L = (en: string, a: string) => (ar ? a : en);
+    const fg = { opensAppToForeground: true };
+    const bg = { opensAppToForeground: false };
+    Notifications.setNotificationCategoryAsync("workout", [
+      { identifier: "start", buttonTitle: L("Start workout", "ابدأ التمرين"), options: fg },
+    ]).catch(() => {});
+    Notifications.setNotificationCategoryAsync("meal", [
+      { identifier: "eaten", buttonTitle: L("I ate it ✓", "تناولتها ✓"), options: bg },
+    ]).catch(() => {});
+    Notifications.setNotificationCategoryAsync("water", [
+      { identifier: "w250", buttonTitle: L("+250 ml", "+250 مل"), options: bg },
+      { identifier: "w500", buttonTitle: L("+500 ml", "+500 مل"), options: bg },
+    ]).catch(() => {});
+    Notifications.setNotificationCategoryAsync("rest", [
+      { identifier: "next", buttonTitle: L("Next set", "المجموعة التالية"), options: fg },
+    ]).catch(() => {});
+    for (const cat of ["word", "streak", "restday", "checkin"])
+      Notifications.setNotificationCategoryAsync(cat, []).catch(() => {});
+  }, [ar]);
+
+  // what a tap or a button on a notification does
+  const live = useRef({ waterLog, mealsDone, set });
+  live.current = { waterLog, mealsDone, set };
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    // the same press can arrive twice (phone + watch, or the cold-start check): do it once
+    const done = new Set<string>();
+    const act = (key: string, action: string, data: Record<string, unknown>, fromWatch = false) => {
+      if (done.has(key)) return;
+      done.add(key);
+      const { waterLog: wl, mealsDone: md, set: st } = live.current;
+      if (action === "w250" || action === "w500") {
+        const ml = action === "w250" ? 250 : 500;
+        const now = new Date();
+        st({ waterLog: [...wl, { id: `w${Date.now()}`, ml, at: `${now.getHours() % 12 || 12}:${String(now.getMinutes()).padStart(2, "0")}` }] });
+        return;
+      }
+      if (action === "eaten" && typeof data.mealId === "string") {
+        st({ mealsDone: { ...md, [data.mealId]: true } });
+        return;
+      }
+      if (fromWatch) return; // opening a screen only makes sense on the device that was tapped
+      const url = action === "start" ? "/(tabs)/train" : data.url;
+      if (typeof url === "string" && url)
         setTimeout(() => router.push(url as never), 300);
-    });
-    return () => sub.remove();
+    };
+    const handle = (r: Notifications.NotificationResponse) =>
+      act(`${r.notification.request.identifier}|${r.actionIdentifier}`, r.actionIdentifier, (r.notification.request.content.data ?? {}) as Record<string, unknown>);
+    const offWatch = onWatchAction((a) => act(`${a.id}|${a.action}`, a.action, { mealId: a.mealId, url: a.url }, true));
+    const last = Notifications.getLastNotificationResponse();
+    if (last && Date.now() - (last.notification.date ?? 0) < 10 * 60_000) handle(last);
+    const sub = Notifications.addNotificationResponseReceivedListener(handle);
+    return () => {
+      sub.remove();
+      offWatch();
+    };
   }, []);
 
   const dayKey = week.map((d) => `${d.id}:${d.rest ? 1 : 0}:${d.en}`).join("|");
@@ -164,6 +217,8 @@ export function Reminders() {
         body: string;
         date: Date;
         url: string;
+        cat: string;
+        mealId?: string;
       }[] = [];
       // the next 7 days, one by one, so each reminder can name that day's workout
       for (let i = 0; i < 7; i++) {
@@ -185,7 +240,7 @@ export function Reminders() {
                 : "Today's word 🧡",
             body: word,
             date: at(day, ramadan ? 14 : 8, 0),
-            url: "/(tabs)",
+            url: "/(tabs)", cat: "word",
           });
         }
         // streak saver: tonight only, when today's training isn't logged yet (made again when it is)
@@ -197,7 +252,7 @@ export function Reminders() {
               ? "لا تُضِعها الليلة. عشرون دقيقة تكفي للحفاظ عليها."
               : "Don't hand it back tonight. Twenty minutes keeps it alive.",
             date: at(day, ramadan ? 22 : 20, 30),
-            url: "/(tabs)/train",
+            url: "/(tabs)/train", cat: "streak",
           });
         }
         // today's reminder is skipped once the workout is done
@@ -211,7 +266,7 @@ export function Reminders() {
               ? `${plan.exercises.length} تمارين · حوالي ${plan.minutes} دقيقة. سخّن جيداً وابدأ بـ${first ? first.ar : "التمرين الأول"}.`
               : `${plan.exercises.length} exercises · about ${plan.minutes} min. Warm up, then start with ${first ? first.en : "your first move"}.`,
             date: at(day, h, m),
-            url: "/(tabs)/train",
+            url: "/(tabs)/train", cat: "workout",
           });
         }
         if (reminders.rest && plan.rest) {
@@ -222,7 +277,7 @@ export function Reminders() {
               ? "العضلات تُبنى وقت الراحة. مشي 20 دقيقة، ماءك، وبروتينك كامل. هذه مهمة اليوم."
               : "Muscles are built while you rest. A 20-minute walk, your water and your protein. That's today's job.",
             date: at(day, 10, 0),
-            url: "/(tabs)",
+            url: "/(tabs)", cat: "restday",
           });
         }
         if (reminders.meals) {
@@ -256,7 +311,7 @@ export function Reminders() {
                 ? `${dish.kcal} سعرة · ${dish.protein} جم بروتين. ضع علامة عليها بعد الانتهاء.`
                 : `${dish.kcal} kcal · ${dish.protein} g protein. Tick it off when you're done.`,
               date,
-              url: "/(tabs)/food",
+              url: "/(tabs)/food", cat: "meal", mealId: meal.id,
             });
           });
         }
@@ -283,7 +338,7 @@ export function Reminders() {
               title: ar ? "وقت الماء 💧" : "Water break 💧",
               body: lines[Math.min(wi, lines.length - 1)],
               date,
-              url: "/water",
+              url: "/water", cat: "water",
             });
           });
         }
@@ -300,7 +355,7 @@ export function Reminders() {
               ? "سجّل وزنك قبل الإفطار، ثم التقط 3 صور. هيما يراجع تقدّمك اليوم."
               : "Weigh in before breakfast, then 3 photos. Hima reviews your progress today.",
             date: at(day, 9, 0),
-            url: "/checkin",
+            url: "/checkin", cat: "checkin",
           });
         }
       }
@@ -317,8 +372,9 @@ export function Reminders() {
           content: {
             title: j.title,
             body: j.body,
-            data: { url: j.url },
+            data: { url: j.url, mealId: j.mealId ?? null },
             sound: true,
+            categoryIdentifier: j.cat,
           },
           trigger: {
             type: Notifications.SchedulableTriggerInputTypes.DATE,

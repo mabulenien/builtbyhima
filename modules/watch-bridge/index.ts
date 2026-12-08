@@ -7,7 +7,9 @@ type Bridge = {
   sendToday(json: string): void;
   sendWeek?(json: string): void;
   watchReady(): boolean;
-  addListener(event: 'onWatchSets', cb: (e: { json: string }) => void): Sub;
+  sendLive?(json: string): void;
+  lastWatchLive?(): string;
+  addListener(event: 'onWatchSets' | 'onWatchLive' | 'onWatchAction', cb: (e: { json: string }) => void): Sub;
 };
 const native = Platform.OS === 'ios' ? requireOptionalNativeModule<Bridge>('WatchBridge') : null;
 
@@ -36,6 +38,72 @@ export function onWatchSets(cb: (s: WatchSets) => void): () => void {
   if (!native?.addListener) return () => {};
   try {
     const sub = native.addListener('onWatchSets', (e) => {
+      try {
+        cb(JSON.parse(e.json));
+      } catch {
+        // ignore a broken message
+      }
+    });
+    return () => sub.remove();
+  } catch {
+    return () => {};
+  }
+}
+
+/** The running workout as both sides see it. Times are epoch milliseconds. */
+export type LiveState = {
+  from: 'phone' | 'watch';
+  at: number;
+  date: string;
+  dayId: string;
+  active: boolean;
+  current: string;
+  sets: Record<string, { set_no: number; kg: number; reps: number }[]>;
+  restEnd: number;
+  restTotal: number;
+};
+
+export function sendLiveToWatch(s: LiveState) {
+  try {
+    native?.sendLive?.(JSON.stringify(s));
+  } catch {
+    // never break the app for the watch
+  }
+}
+
+/** The watch's latest live state, if it sent one before the app was listening. */
+export function lastWatchLive(): LiveState | null {
+  try {
+    const raw = native?.lastWatchLive?.();
+    return raw ? (JSON.parse(raw) as LiveState) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function onWatchLive(cb: (s: LiveState) => void): () => void {
+  if (!native?.addListener) return () => {};
+  try {
+    const sub = native.addListener('onWatchLive', (e) => {
+      try {
+        cb(JSON.parse(e.json));
+      } catch {
+        // ignore a broken message
+      }
+    });
+    return () => sub.remove();
+  } catch {
+    return () => {};
+  }
+}
+
+/** A button pressed on a BBH reminder on the watch (the watch passes it to the phone). */
+export type WatchAction = { id: string; action: string; category: string; at: number; mealId?: string; url?: string };
+
+export function onWatchAction(cb: (a: WatchAction) => void): () => void {
+  if (!native?.addListener) return () => {};
+  try {
+    const sub = native.addListener('onWatchAction', (e) => {
       try {
         cb(JSON.parse(e.json));
       } catch {

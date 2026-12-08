@@ -37,7 +37,11 @@ module.exports = (config) => {
     deploymentTarget: '10.0',
     icon: '../../assets/icon.png',
     colors: { $accent: '#FC931F' },
-    frameworks: ['SwiftUI', 'WatchConnectivity', 'HealthKit'],
-    entitlements: { 'com.apple.developer.healthkit': true },
+    frameworks: ['SwiftUI', 'WatchConnectivity', 'HealthKit', 'WidgetKit'],
+    entitlements: {
+      'com.apple.developer.healthkit': true,
+      // shared with the watch face widget
+      'com.apple.security.application-groups': ['group.com.builtbyhima.app'],
+    },
   };
 };
