@@ -23,6 +23,7 @@ export default function Forgot() {
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
+  const [password2, setPassword2] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [wait, setWait] = useState(0);
@@ -51,6 +52,7 @@ export default function Forgot() {
     if (busy) return;
     if (code.length !== 6) return setErr('wrong_code');
     if (password.length < 8) return setErr('weak_password');
+    if (password !== password2) return setErr('pw_mismatch');
     setErr(null);
     setBusy(true);
     const error = await data.resetConfirm(e, code, password);
@@ -140,14 +142,34 @@ export default function Forgot() {
               secureTextEntry
               textContentType="newPassword"
               autoComplete="new-password"
-              returnKeyType="go"
-              onSubmitEditing={save}
+              returnKeyType="next"
               style={[box, { textAlign: password ? 'left' : d.start, writingDirection: 'ltr' }]}
             />
           </Card>
           <Txt size={11} muted>
             {t('auth.pwHint')}
           </Txt>
+          <Label style={{ marginTop: sc(4) }}>{t('auth.password2')}</Label>
+          <Card pad={4}>
+            <TextInput
+              value={password2}
+              onChangeText={(v) => {
+                setPassword2(v);
+                clear();
+              }}
+              placeholder={t('auth.password2')}
+              placeholderTextColor={c.muted}
+              accessibilityLabel={t('auth.password2')}
+              autoCapitalize="none"
+              autoCorrect={false}
+              secureTextEntry
+              textContentType="newPassword"
+              autoComplete="new-password"
+              returnKeyType="go"
+              onSubmitEditing={save}
+              style={[box, { textAlign: password2 ? 'left' : d.start, writingDirection: 'ltr' }]}
+            />
+          </Card>
           {err ? (
             <Txt size={12.5} w={700} color={c.orange} accessibilityLiveRegion="polite">
               {t(`auth.err.${err}` as StringKey)}

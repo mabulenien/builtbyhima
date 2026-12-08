@@ -23,6 +23,7 @@ export default function Auth() {
   const [signup, setSignup] = useState(mode !== 'login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [password2, setPassword2] = useState('');
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -104,6 +105,7 @@ export default function Auth() {
     const e = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return setErr('bad_email');
     if (signup && password.length < 8) return setErr('weak_password');
+    if (signup && password !== password2) return setErr('pw_mismatch');
     setErr(null);
     setBusy(true);
     if (signup) {
@@ -150,7 +152,7 @@ export default function Auth() {
           autoComplete={secure ? (signup ? 'new-password' : 'current-password') : 'email'}
           secureTextEntry={secure && !show}
           returnKeyType={secure ? 'go' : 'next'}
-          onSubmitEditing={secure ? submit : undefined}
+          onSubmitEditing={secure && !(signup && value === password && label === t('auth.password')) ? submit : undefined}
           style={{
             flex: 1,
             color: c.fg,
@@ -294,6 +296,12 @@ export default function Auth() {
           <Txt size={11} muted>
             {t('auth.pwHint')}
           </Txt>
+        ) : null}
+        {signup ? (
+          <>
+            <Label style={{ marginTop: sc(4) }}>{t('auth.password2')}</Label>
+            {field(password2, setPassword2, t('auth.password2'), true)}
+          </>
         ) : null}
         {err ? (
           <Txt size={12.5} w={700} color={c.orange} accessibilityLiveRegion="polite">
