@@ -337,7 +337,8 @@ export default function ExerciseScreen() {
         <Txt size={11} muted>
           {t('ex.of', { n: index + 1, total: list.length })}
         </Txt>
-        <View style={{ width: sc(38) }} />
+        {/* leave for any page: the workout keeps running and a bar above the tabs brings you back */}
+        <IconBtn name="home" onPress={() => router.navigate('/(tabs)' as never)} label={t('ex.leave')} />
       </Row>
 
       <Rise key={`stage-${ex.id}`} i={0}>

@@ -226,6 +226,7 @@ const en = {
 
   // 05 exercise
   'ex.of': 'Exercise {n} of {total}',
+  'ex.leave': 'Go to the app, the workout keeps running',
   'ex.primary': 'primary',
   'ex.secondary': 'secondary',
   'ex.set': 'SET',
@@ -679,6 +680,7 @@ const ar: Record<StringKey, string> = {
   'train.restD': 'لا أوزان اليوم. خصّص 10 دقائق للإطالة واحرص على نوم جيد.',
 
   'ex.of': 'التمرين {n} من {total}',
+  'ex.leave': 'انتقل في التطبيق والتمرين مستمر',
   'ex.primary': 'أساسية',
   'ex.secondary': 'مساعدة',
   'ex.set': 'المجموعة',

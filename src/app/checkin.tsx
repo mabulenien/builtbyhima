@@ -21,7 +21,9 @@ import { sc } from '../theme/scale';
 // 07 · Weekly check-in: weight, measurements, Navy body fat, 3 photos, week ratings
 export default function CheckIn() {
   const app = useApp();
-  const { c, t, n, set, showToast, sex, height, checkinDay, coached } = app;
+  const { c, t, n, set, showToast, sex, height, checkinDay, isCoach } = app;
+  // the coach's own check-in is just saved for him (nobody to send it to)
+  const coached = app.coached && !isCoach;
   const data = useData();
   const prev = data.checkins[data.checkins.length - 1];
   const prevWeight = data.weights[data.weights.length - 1];

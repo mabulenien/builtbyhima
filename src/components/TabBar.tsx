@@ -6,6 +6,7 @@ import { Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { StringKey } from '../i18n/strings';
+import { WorkoutBar } from './WorkoutBar';
 import { useApp, useDir } from '../state/app';
 import { sc } from '../theme/scale';
 import { Icon, IconName } from './Icon';
@@ -25,7 +26,10 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const d = useDir();
   const insets = useSafeAreaInsets();
   const h = sc(62);
+  const bottom = Math.max(insets.bottom - 6, sc(14));
   return (
+    <>
+      <WorkoutBar bottom={bottom + h + sc(10)} />
     <View
       style={{
         position: 'absolute',
@@ -120,5 +124,6 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
         </View>
       </Press>
     </View>
+    </>
   );
 }
