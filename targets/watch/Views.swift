@@ -448,10 +448,12 @@ struct SetView: View {
   let exercise: WExercise
   @State private var crown: Double = 0
   @State private var swapping = false
+  /// 40/41 mm and smaller: tighter, so the Done button always fits
+  private var small: Bool { WKInterfaceDevice.current().screenBounds.height < 230 }
 
   var body: some View {
     let done = store.setsDone(exercise)
-    VStack(alignment: .leading, spacing: 4) {
+    VStack(alignment: .leading, spacing: small ? 2 : 4) {
       HStack(alignment: .firstTextBaseline, spacing: 4) {
         Text(store.displayName(exercise))
           .font(.system(.footnote, design: .rounded).weight(.bold)).foregroundStyle(Color.bbhCream).lineLimit(1).minimumScaleFactor(0.7)
@@ -472,7 +474,7 @@ struct SetView: View {
         Text(store.t("Set \(done + 1) of \(exercise.sets)", "جولة \(done + 1) من \(exercise.sets)"))
           .font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhMuted).padding(.leading, 4)
       }
-      if let note = exercise.note, !note.isEmpty {
+      if !small, let note = exercise.note, !note.isEmpty {
         Text(store.t("Hima: ", "هيما: ") + note).font(.system(size: 10, design: .rounded)).foregroundStyle(Color.bbhMuted).lineLimit(1)
       }
       Spacer(minLength: 0)
@@ -495,7 +497,7 @@ struct SetView: View {
       VStack(alignment: .leading, spacing: 0) {
         HStack(alignment: .lastTextBaseline, spacing: 2) {
           Text(kgText(crown))
-            .font(.system(size: 50, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+            .font(.system(size: small ? 38 : 46, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
             .lineLimit(1).minimumScaleFactor(0.6)
             .contentTransition(.numericText())
           Text(store.t("kg", "كجم")).font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhMuted)
@@ -534,7 +536,7 @@ struct SetView: View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(alignment: .lastTextBaseline, spacing: 4) {
         Text("\(Int(crown))")
-          .font(.system(size: 50, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+          .font(.system(size: small ? 38 : 46, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
           .contentTransition(.numericText())
         Text(unitWord(exercise)).font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhMuted)
       }
