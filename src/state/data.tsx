@@ -255,6 +255,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [data, setData] = useState<Cached>(blank);
+  // true once this account's real plan is in (from the phone's copy or the server), so the
+  // "today's workout" pointer is never worked out from the empty placeholder plan
+  const [planReady, setPlanReady] = useState(false);
   const uid = session?.user.id ?? null;
   const loaded = useRef<string | null>(null);
 
@@ -274,7 +277,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     if (!uid) return;
     AsyncStorage.getItem(`${CACHE}:${uid}`)
       .then((raw) => {
-        if (raw && loaded.current !== uid) setData({ ...blank(), ...JSON.parse(raw) });
+        if (raw && loaded.current !== uid) {
+          setData({ ...blank(), ...JSON.parse(raw) });
+          setPlanReady(true);
+        }
       })
       .catch(() => {});
   }, [uid]);
@@ -323,6 +329,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     };
     loaded.current = uid;
     setData(next);
+    setPlanReady(true);
     AsyncStorage.setItem(`${CACHE}:${uid}`, JSON.stringify(next)).catch(() => {});
   }, [uid]);
 
@@ -331,6 +338,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     else {
       loaded.current = null;
       setData(blank());
+      setPlanReady(false);
     }
   }, [uid, refresh]);
 
@@ -341,7 +349,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const workoutDoneToday = app.workoutDone;
   useEffect(() => {
     const n = data.days.length;
-    if (!n) return;
+    if (!n || !app.hydrated || !planReady) return;
     const today = ymd(new Date());
     if (!pos || pos.start !== data.startDate || pos.i >= n) {
       // first time (or a new plan): start where the old calendar had it, so nothing jumps
@@ -360,7 +368,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     }
     appSet({ planPos: { i, d: today, start: data.startDate } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.days, data.startDate, data.trained, pos?.i, pos?.d, pos?.start, new Date().toDateString()]);
+  }, [planReady, app.hydrated, data.days, data.startDate, data.trained, pos?.i, pos?.d, pos?.start, new Date().toDateString()]);
   const setTodayWorkout = useCallback(
     (slot: number) => appSet({ planPos: { i: slot, d: ymd(new Date()), start: data.startDate } }),
     [appSet, data.startDate],
