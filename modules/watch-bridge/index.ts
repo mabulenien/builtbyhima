@@ -62,6 +62,12 @@ export type LiveState = {
   sets: Record<string, { set_no: number; kg: number; reps: number }[]>;
   restEnd: number;
   restTotal: number;
+  /** live heart rate from the watch (bpm) */
+  hr?: number;
+  /** the cardio at the end of the workout started (epoch ms; 0 = not yet) */
+  cardioStart?: number;
+  /** when the workout started (epoch ms) */
+  startedAt?: number;
 };
 
 export function sendLiveToWatch(s: LiveState) {

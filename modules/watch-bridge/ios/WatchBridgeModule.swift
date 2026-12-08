@@ -1,4 +1,5 @@
 import ExpoModulesCore
+import HealthKit
 import WatchConnectivity
 
 // Sends the coming week's workouts (JSON text) to the BBH Apple Watch app, and receives the sets
@@ -65,7 +66,53 @@ public class WatchBridgeModule: Module {
 public class WatchBridgeAppDelegate: ExpoAppDelegateSubscriber {
   public func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
     WatchLink.shared.activate()
+    WorkoutMirror.shared.listen()
     return true
+  }
+}
+
+/// The workout started on the watch is mirrored to the phone (iOS 17+): live heart rate, calories
+/// and the shared state arrive here within a second, even while WatchConnectivity is slow.
+final class WorkoutMirror: NSObject, HKWorkoutSessionDelegate {
+  static let shared = WorkoutMirror()
+  private let health = HKHealthStore()
+  private var session: HKWorkoutSession?
+
+  func listen() {
+    guard #available(iOS 17.0, *), HKHealthStore.isHealthDataAvailable() else { return }
+    health.workoutSessionMirroringStartHandler = { [weak self] mirrored in
+      DispatchQueue.main.async {
+        self?.session = mirrored
+        mirrored.delegate = self
+      }
+    }
+  }
+
+  /// Phone -> watch through the mirrored session. false = no workout running on the watch.
+  func send(_ json: String) -> Bool {
+    guard #available(iOS 17.0, *), let s = session, let data = json.data(using: .utf8) else { return false }
+    s.sendToRemoteWorkoutSession(data: data) { _, _ in }
+    return true
+  }
+
+  func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState, from fromState: HKWorkoutSessionState, date: Date) {
+    if toState == .ended || toState == .stopped {
+      DispatchQueue.main.async { if self.session === workoutSession { self.session = nil } }
+    }
+  }
+
+  func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {}
+
+  @available(iOS 17.0, *)
+  func workoutSession(_ workoutSession: HKWorkoutSession, didReceiveDataFromRemoteWorkoutSession data: [Data]) {
+    for d in data {
+      if let json = String(data: d, encoding: .utf8) { WatchLink.shared.receivedLive(json) }
+    }
+  }
+
+  @available(iOS 17.0, *)
+  func workoutSession(_ workoutSession: HKWorkoutSession, didDisconnectFromRemoteDeviceWithError error: Error?) {
+    DispatchQueue.main.async { if self.session === workoutSession { self.session = nil } }
   }
 }
 
@@ -141,6 +188,8 @@ final class WatchLink: NSObject, WCSessionDelegate {
   /// Live workout from the phone: straight to the watch when it is reachable, else queued.
   func sendLive(_ json: String) {
     UserDefaults.standard.set(json, forKey: liveKey)
+    // fastest path while the watch runs a workout; WatchConnectivity below stays as the backup
+    _ = WorkoutMirror.shared.send(json)
     activate()
     guard WCSession.isSupported() else { return }
     let s = WCSession.default
@@ -162,6 +211,8 @@ final class WatchLink: NSObject, WCSessionDelegate {
       self.drain()
     }
   }
+
+  func receivedLive(_ json: String) { gotLive(json) }
 
   private func gotLive(_ json: String) {
     DispatchQueue.main.async {

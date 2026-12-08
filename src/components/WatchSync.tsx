@@ -10,6 +10,7 @@ import { useApp } from '../state/app';
 import { live3d } from './Live3D';
 import { ateTotals } from './AteElse';
 import { alternatives } from '../data/sample';
+import { library } from '../data/demos';
 import { useData } from '../state/data';
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -78,6 +79,13 @@ export function WatchSync() {
               timed: isTimed(e),
               clip: live3d[String(e.id)] ?? null,
               last: (e.last ?? []).map((l) => ({ kg: Number(l.kg) || 0, reps: int(l.reps, 0) })),
+              // lights the muscle on the watch's BBH figure
+              muscles: e.primary ? [String(e.primary)] : [],
+              // machine busy: up to 4 other moves for the same muscle (not already in today's list)
+              alts: library
+                .filter((x) => x.primary === e.primary && x.id !== e.id && !dayList(day).some((y) => y.id === x.id))
+                .slice(0, 4)
+                .map((x) => ({ id: String(x.id), name: String((ar ? x.ar : x.en) ?? '') })),
             })),
       };
     });
@@ -93,8 +101,19 @@ export function WatchSync() {
   // live workout with the watch: a workout started (or moved on) on the watch opens on the phone too
   useEffect(() => {
     startLive();
+    let wasActive = false;
     return subscribeLive((lv, fromWatch) => {
+      // the workout was finished on the watch: show its report on the phone right away
+      const ended = wasActive && !lv.active;
+      wasActive = lv.active;
+      if (fromWatch && ended && Object.values(lv.sets).some((x) => x.length > 0)) {
+        const first = Object.keys(lv.sets)[0] ?? '';
+        if (router.canDismiss()) router.dismissAll();
+        router.push(`/report?day=${lv.dayId}&ex=${first}&start=${lv.startedAt ?? ''}` as never);
+        return;
+      }
       if (!fromWatch || !lv.active || !lv.current || openExercise) return;
+      if (lv.current === 'cardio') return;
       router.push(`/exercise/${lv.current}${lv.dayId ? `?day=${lv.dayId}` : ''}` as never);
     });
   }, []);

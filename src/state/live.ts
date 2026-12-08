@@ -68,17 +68,34 @@ function emit(fromWatch: boolean) {
 export function publishLive(patch: Partial<Omit<LiveState, 'from' | 'at'>>) {
   const cur = getLive();
   state = { ...cur, ...patch, from: 'phone', at: Date.now(), date: cur.date };
+  // the workout's start time, for the report at the end
+  if (patch.active && !cur.active) {
+    state.startedAt = Date.now();
+    heart = [];
+  }
   scheduleRest(state.restEnd);
   sendLiveToWatch(state);
   emit(false);
 }
 
+/** heart rate readings from the watch during this workout (for the report) */
+let heart: number[] = [];
+export function heartReadings() {
+  return heart;
+}
+
 function fromWatch(s: LiveState) {
   if (!s || s.at <= state.at) return;
+  if (s.hr && s.hr > 0) heart.push(s.hr);
   const cur = getLive();
   // the watch dates its workout by its own clock: past midnight it still joins the workout running here
   if (s.date !== ymd(new Date()) && s.date !== cur.date) return;
-  state = { ...s, date: cur.active ? cur.date : s.date, sets: { ...cur.sets, ...s.sets } };
+  state = {
+    ...s,
+    date: cur.active ? cur.date : s.date,
+    sets: { ...cur.sets, ...s.sets },
+    startedAt: cur.startedAt ?? (s.active ? Date.now() : undefined),
+  };
   scheduleRest(state.restEnd);
   emit(true);
 }

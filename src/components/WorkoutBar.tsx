@@ -38,9 +38,15 @@ export function WorkoutBar({ bottom }: { bottom: number }) {
   if (!live.active || !live.current) return null;
   const day = planDays.find((x) => x.id === live.dayId);
   const ex = day ? [...day.exercises, ...day.abs].find((e) => e.id === live.current) : undefined;
-  const title = ex ? ex[lang] : day ? day[lang] : L('running');
-  const sub = left ? L('rest', `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`) : L('running');
-  const open = () => router.push(`/exercise/${live.current}${live.dayId ? `?day=${live.dayId}` : ''}` as never);
+  const title = ex ? ex[lang] : live.current === 'cardio' ? (lang === 'ar' ? 'الكارديو' : 'Cardio') : day ? day[lang] : L('running');
+  const base = left ? L('rest', `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`) : L('running');
+  // live heart rate from the watch
+  const sub = live.hr ? `${base}  ♥ ${live.hr}` : base;
+  const cardio = live.current === 'cardio';
+  const open = () =>
+    cardio
+      ? router.push(`/cardio-run?day=${live.dayId}&ex=${day?.exercises[0]?.id ?? ''}` as never)
+      : router.push(`/exercise/${live.current}${live.dayId ? `?day=${live.dayId}` : ''}` as never);
 
   return (
     <View style={{ position: 'absolute', left: sc(12), right: sc(12), bottom, flexDirection: d.row, alignItems: 'center', gap: sc(8) }}>

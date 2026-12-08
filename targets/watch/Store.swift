@@ -46,8 +46,12 @@ struct WExercise: Codable, Identifiable, Hashable {
   let clip: String?
   /// held for time (a plank): reps are seconds
   let timed: Bool?
+  /// muscles it trains (chest, back, delts, arms, abs, quads, hams, glutes, calves)
+  let muscles: [String]?
+  /// other exercises for the same muscles, picked by the coach (machine busy)
+  let alts: [WAlt]?
 
-  enum CodingKeys: String, CodingKey { case id, name, sets, reps, rest, note, last, bodyweight, clip, timed }
+  enum CodingKeys: String, CodingKey { case id, name, sets, reps, rest, note, last, bodyweight, clip, timed, muscles, alts }
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     id = c.str(.id) ?? UUID().uuidString
@@ -60,6 +64,8 @@ struct WExercise: Codable, Identifiable, Hashable {
     bodyweight = c.bool(.bodyweight)
     clip = c.str(.clip)
     timed = c.bool(.timed)
+    muscles = (try? c.decodeIfPresent([String].self, forKey: .muscles)) ?? nil
+    alts = (try? c.decodeIfPresent([WAlt].self, forKey: .alts)) ?? nil
   }
 
   var isBodyweight: Bool { bodyweight ?? false }
@@ -68,6 +74,18 @@ struct WExercise: Codable, Identifiable, Hashable {
   var targetReps: Int {
     let digits = reps.split(whereSeparator: { !$0.isNumber }).first.map(String.init) ?? ""
     return Int(digits) ?? 10
+  }
+}
+
+/// Another exercise for the same muscles.
+struct WAlt: Codable, Hashable {
+  let id: String
+  let name: String
+  enum CodingKeys: String, CodingKey { case id, name }
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    id = c.str(.id) ?? UUID().uuidString
+    name = c.str(.name) ?? ""
   }
 }
 
@@ -80,8 +98,10 @@ struct WDay: Codable {
   let minutes: Int
   let cardio: String?
   let exercises: [WExercise]
+  /// muscles today trains (lights them on the BBH figure)
+  let muscles: [String]?
 
-  enum CodingKeys: String, CodingKey { case date, lang, dayId, title, rest, minutes, cardio, exercises }
+  enum CodingKeys: String, CodingKey { case date, lang, dayId, title, rest, minutes, cardio, exercises, muscles }
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     date = c.str(.date) ?? ""
@@ -92,6 +112,7 @@ struct WDay: Codable {
     minutes = c.int(.minutes, 60)
     cardio = c.str(.cardio)
     exercises = (try? c.decodeIfPresent([WExercise].self, forKey: .exercises)) ?? []
+    muscles = (try? c.decodeIfPresent([String].self, forKey: .muscles)) ?? nil
   }
 }
 
@@ -149,6 +170,7 @@ struct WWeek: Codable {
 /// Where the watch is: the dashboard (empty path), the workout list, or one exercise.
 enum Route: Hashable {
   case workout
+  case cardio
   case exercise(WExercise)
 }
 
@@ -163,8 +185,9 @@ struct WLive: Decodable {
   let sets: [String: [WLiveSet]]
   let restEnd: Double
   let restTotal: Int
+  let cardioStart: Double
 
-  enum CodingKeys: String, CodingKey { case from, at, date, dayId, active, current, sets, restEnd, restTotal }
+  enum CodingKeys: String, CodingKey { case from, at, date, dayId, active, current, sets, restEnd, restTotal, cardioStart }
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     from = c.str(.from) ?? ""
@@ -176,6 +199,7 @@ struct WLive: Decodable {
     sets = (try? c.decodeIfPresent([String: [WLiveSet]].self, forKey: .sets)) ?? [:]
     restEnd = c.num(.restEnd) ?? 0
     restTotal = c.int(.restTotal, 0)
+    cardioStart = c.num(.cardioStart) ?? 0
   }
 }
 
@@ -198,24 +222,28 @@ struct WSet: Codable, Hashable {
   let setNo: Int
   let kg: Double
   let reps: Int
+  /// reps left in the tank (0, 1, 2, 3 = 3 or more); nil = not asked
+  var rir: Int?
 
-  enum CodingKeys: String, CodingKey { case setNo, kg, reps }
-  init(setNo: Int, kg: Double, reps: Int) {
+  enum CodingKeys: String, CodingKey { case setNo, kg, reps, rir }
+  init(setNo: Int, kg: Double, reps: Int, rir: Int? = nil) {
     self.setNo = setNo
     self.kg = kg
     self.reps = reps
+    self.rir = rir
   }
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     setNo = c.int(.setNo, 0)
     kg = c.num(.kg) ?? 0
     reps = c.int(.reps, 0)
+    rir = c.num(.rir).map { Int($0) }
   }
 }
 
 /// Sets saved by an older build have no number: number them by position. Sorted by number.
 func numbered(_ list: [WSet]) -> [WSet] {
-  list.enumerated().map { i, s in s.setNo > 0 ? s : WSet(setNo: i + 1, kg: s.kg, reps: s.reps) }.sorted { $0.setNo < $1.setNo }
+  list.enumerated().map { i, s in s.setNo > 0 ? s : WSet(setNo: i + 1, kg: s.kg, reps: s.reps, rir: s.rir) }.sorted { $0.setNo < $1.setNo }
 }
 
 /// What the watch shows after a workout ends.
@@ -224,6 +252,40 @@ struct WSummary: Hashable {
   let kcal: Int
   let avgHeart: Int
   let sets: Int
+  var lifted: Double = 0
+  var records: Int = 0
+}
+
+/// A set heavier than last time (or the same weight for more reps).
+struct WRecord: Hashable {
+  let name: String
+  let kg: Double
+  let reps: Int
+  /// how much more than last time (kg), 0 when it is more reps
+  let more: Double
+}
+
+/// The parts of the BBH figure that can light up.
+let frontMuscles: Set<String> = ["chest", "abs", "quads", "delts", "arms", "calves"]
+let backMuscles: Set<String> = ["back", "glutes", "hams", "delts", "arms", "calves"]
+
+/// Muscles from a day or exercise name, for plans sent before the phone sent muscles.
+func musclesFrom(_ text: String) -> Set<String> {
+  let t = text.lowercased()
+  var m = Set<String>()
+  func has(_ words: [String]) -> Bool { words.contains { t.contains($0) } }
+  if has(["full", "كامل"]) { return frontMuscles.union(backMuscles) }
+  if has(["push", "chest", "bench", "press", "fly", "dip", "صدر", "دفع"]) { m.formUnion(["chest", "delts", "arms"]) }
+  if has(["pull", "back", "row", "lat", "deadlift", "ظهر", "سحب"]) { m.formUnion(["back", "arms", "delts"]) }
+  if has(["leg", "lower", "squat", "lunge", "أرجل", "رجل", "سفلي"]) { m.formUnion(["quads", "hams", "glutes", "calves"]) }
+  if has(["upper", "علوي"]) { m.formUnion(["chest", "back", "delts", "arms"]) }
+  if has(["shoulder", "raise", "كتف", "أكتاف"]) { m.insert("delts") }
+  if has(["arm", "curl", "tricep", "bicep", "ذراع"]) { m.insert("arms") }
+  if has(["abs", "core", "crunch", "plank", "بطن"]) { m.insert("abs") }
+  if has(["glute", "hip thrust", "أرداف"]) { m.insert("glutes") }
+  if has(["calf", "calves", "سمانة"]) { m.insert("calves") }
+  if has(["hamstring", "rdl", "leg curl"]) { m.insert("hams") }
+  return m
 }
 
 /// Today's workout (sent by the iPhone app), the sets done on the watch, the rest timer and navigation.
@@ -253,6 +315,23 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   @Published var restEnd: Date?
   @Published var restTotal: Int = 0
   @Published var summary: WSummary?
+  /// reps picked on the watch for the next set, per exercise id
+  @Published var repsPick: [String: Int] = [:]
+  /// the set just ticked: ask how many more reps were left (feeds next time's weight)
+  @Published var effortFor: WExercise?
+  /// shown for a moment after a set beats last time
+  @Published var record: WRecord?
+  @Published var recordsToday = 0
+  /// exercise swapped on the watch (machine busy): id -> the other exercise's name
+  @Published var swaps: [String: String] = [:]
+  /// live heart rate from the workout (sent to the phone with the live state)
+  @Published var heartRate: Double = 0
+  /// heart rate when the rest started, to show how far it has dropped
+  @Published var restStartHR: Double = 0
+  /// the cardio at the end of the workout started (nil = not yet)
+  @Published var cardioStart: Date?
+  /// sends the live state through the mirrored Health workout too (set by WorkoutManager)
+  var mirrorSend: ((Data) -> Void)?
 
   private let dayKey = "bbh.day"
   private let weekKey = "bbh.week"
@@ -317,6 +396,40 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   var totalDone: Int { day?.exercises.reduce(0) { $0 + setsDone($1) } ?? 0 }
   var progress: Double { totalSets == 0 ? 0 : Double(totalDone) / Double(totalSets) }
 
+  /// Today's muscles for the BBH figure.
+  var litMuscles: Set<String> {
+    guard let day else { return [] }
+    if let m = day.muscles, !m.isEmpty { return Set(m) }
+    var m = Set<String>()
+    for e in day.exercises { m.formUnion(e.muscles.map { Set($0) } ?? musclesFrom(e.name)) }
+    return m.isEmpty ? musclesFrom(day.title) : m
+  }
+
+  /// Show the back of the figure when today is mostly back, glutes and hamstrings.
+  var figureBack: Bool {
+    let m = litMuscles
+    return m.intersection(["back", "glutes", "hams"]).count > m.intersection(["chest", "abs", "quads"]).count
+  }
+
+  /// kg × reps of every set today.
+  var lifted: Double { log.values.flatMap { $0 }.reduce(0) { $0 + $1.kg * Double($1.reps) } }
+
+  /// Trained days this week (from the phone) plus today once a set is done.
+  var weekDone: Int { (stats?.trainedWeek ?? 0) + ((stats?.trainedToday ?? true) || totalDone == 0 ? 0 : 1) }
+  var weekPlan: Int { max(stats?.planWeek ?? 0, weekDone) }
+
+  func displayName(_ e: WExercise) -> String { swaps[e.id] ?? e.name }
+
+  func swap(_ e: WExercise, to alt: WAlt?) {
+    if let alt { swaps[e.id] = alt.name } else { swaps[e.id] = nil }
+  }
+
+  func reps(_ e: WExercise) -> Int {
+    if let r = repsPick[e.id] { return r }
+    if let done = log[e.id]?.last { return done.reps }
+    return e.targetReps
+  }
+
   /// First exercise that still has sets left.
   var nextUp: WExercise? { day?.exercises.first { setsDone($0) < $0.sets } }
 
@@ -347,13 +460,35 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
     // the first set number not done yet (the phone may have ticked a later one)
     let taken = Set(sets.map(\.setNo))
     let no = (1...max(e.sets, sets.count + 1)).first { !taken.contains($0) } ?? sets.count + 1
-    sets.append(WSet(setNo: no, kg: e.isBodyweight ? 0 : kg(e), reps: e.targetReps))
+    let w = e.isBodyweight ? 0 : kg(e)
+    let r = reps(e)
+    let before = lastTime(e)
+    sets.append(WSet(setNo: no, kg: w, reps: r))
     log[e.id] = numbered(sets)
     save()
     sendToPhone(e)
-    WKInterfaceDevice.current().play(.success)
+    // beat last time: more weight, or the same weight for more reps
+    if let l = before, l.kg > 0, w > 0, swaps[e.id] == nil, w > l.kg || (w == l.kg && r > l.reps) {
+      record = WRecord(name: e.name, kg: w, reps: r, more: max(0, w - l.kg))
+      recordsToday += 1
+      WKInterfaceDevice.current().play(.success)
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { WKInterfaceDevice.current().play(.success) }
+    } else {
+      WKInterfaceDevice.current().play(.success)
+    }
+    if !e.isBodyweight && !e.isTimed { effortFor = e }
     if setsDone(e) < e.sets && e.rest > 0 { setRest(e.rest) }
     publishLive(current: e.id)
+  }
+
+  /// Reps left in the tank for the last set of this exercise.
+  func setEffort(_ e: WExercise, _ rir: Int) {
+    effortFor = nil
+    guard var sets = log[e.id], !sets.isEmpty else { return }
+    sets[sets.count - 1].rir = rir
+    log[e.id] = sets
+    save()
+    sendToPhone(e)
   }
 
   func untick(_ e: WExercise) {
@@ -400,6 +535,7 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   }
 
   private func setRest(_ seconds: Int) {
+    restStartHR = heartRate
     restTotal = seconds
     restEnd = Date().addingTimeInterval(TimeInterval(seconds))
     armTimer()
@@ -462,8 +598,16 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
     }
   }
 
+  /// All sets done: the cardio is the last part of the workout.
+  func startCardio() {
+    clearRest()
+    cardioStart = Date()
+    publishLive(current: "cardio")
+  }
+
   func endWorkout() {
     inWorkout = false
+    cardioStart = nil
     clearRest()
     publishLive(current: "", active: false)
   }
@@ -476,7 +620,8 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   private var currentId = ""
 
   /// Sends the running workout to the phone (straight away when it is reachable, else queued).
-  func publishLive(current: String? = nil, active: Bool? = nil) {
+  /// hrOnly: just the new heart rate, sent only through the mirrored session (no WatchConnectivity traffic).
+  func publishLive(current: String? = nil, active: Bool? = nil, hrOnly: Bool = false) {
     if let current { currentId = current }
     guard WCSession.isSupported(), WCSession.default.activationState == .activated, let day else { return }
     let now = Date().timeIntervalSince1970 * 1000
@@ -485,12 +630,17 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
     for (id, list) in log {
       sets[id] = list.map { s in ["set_no": s.setNo, "kg": s.kg, "reps": s.reps] as [String: Any] }
     }
-    let body: [String: Any] = [
+    var body: [String: Any] = [
       "from": "watch", "at": now, "date": Store.today, "dayId": day.dayId ?? "",
       "active": active ?? inWorkout, "current": currentId, "sets": sets,
       "restEnd": restEnd.map { $0.timeIntervalSince1970 * 1000 } ?? 0, "restTotal": restTotal,
     ]
+    if heartRate > 0 { body["hr"] = Int(heartRate.rounded()) }
+    body["cardioStart"] = cardioStart.map { $0.timeIntervalSince1970 * 1000 } ?? 0
     guard let data = try? JSONSerialization.data(withJSONObject: body), let json = String(data: data, encoding: .utf8) else { return }
+    // fastest path while a workout runs: the mirrored Health session (same JSON)
+    mirrorSend?(data)
+    if hrOnly { return }
     let s = WCSession.default
     if s.isReachable {
       s.sendMessage(["live": json], replyHandler: nil) { _ in s.transferUserInfo(["live": json]) }
@@ -501,7 +651,7 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   }
 
   /// A change from the phone: sets, the rest timer, and which exercise is open.
-  private func applyLive(_ json: String) {
+  func applyLive(_ json: String) {
     guard let data = json.data(using: .utf8), let v = try? JSONDecoder().decode(WLive.self, from: data) else { return }
     DispatchQueue.main.async {
       guard v.from != "watch", v.date == Store.today, v.at > self.liveAt else { return }
@@ -510,7 +660,8 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
       self.phoneActive = v.active
       self.phoneCurrent = v.current
       for (id, list) in v.sets {
-        self.log[id] = numbered(list.map { WSet(setNo: $0.setNo, kg: $0.kg, reps: $0.reps) })
+        let mine = self.log[id] ?? []
+        self.log[id] = numbered(list.map { s in WSet(setNo: s.setNo, kg: s.kg, reps: s.reps, rir: mine.first { $0.setNo == s.setNo }?.rir) })
       }
       self.save()
       let end = v.restEnd > 0 ? Date(timeIntervalSince1970: v.restEnd / 1000) : nil
@@ -522,6 +673,15 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
         }
       } else if self.restEnd != nil {
         self.clearRest()
+      }
+      // the phone started (or ended) the cardio
+      if v.cardioStart > 0 {
+        if self.cardioStart == nil { self.cardioStart = Date(timeIntervalSince1970: v.cardioStart / 1000) }
+      } else if !v.active {
+        self.cardioStart = nil
+      }
+      if v.current == "cardio", self.inWorkout, v.active {
+        if case .cardio? = self.path.last {} else { self.path = [.workout, .cardio] }
       }
       // follow the phone to the exercise it moved to
       if self.inWorkout, v.active, let e = self.exercise(v.current) {
@@ -539,7 +699,11 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   /// removed: set numbers just unticked, so the phone deletes them (the list alone can't say a set went).
   private func sendToPhone(_ e: WExercise, removed: [Int] = []) {
     guard WCSession.isSupported(), WCSession.default.activationState == .activated, let day else { return }
-    let sets = (log[e.id] ?? []).map { s in ["set_no": s.setNo, "kg": s.kg, "reps": s.reps] as [String: Any] }
+    let sets = (log[e.id] ?? []).map { s -> [String: Any] in
+      var v: [String: Any] = ["set_no": s.setNo, "kg": s.kg, "reps": s.reps]
+      if let r = s.rir { v["rir"] = r }
+      return v
+    }
     let body: [String: Any] = ["date": Store.today, "dayId": day.dayId ?? "", "exerciseId": e.id, "sets": sets, "removed": removed]
     guard let data = try? JSONSerialization.data(withJSONObject: body), let json = String(data: data, encoding: .utf8) else { return }
     WCSession.default.transferUserInfo(["sets": json])
@@ -555,6 +719,9 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
     if day?.date != v.date || day?.title != v.title {
       log = [:]
       kgPick = [:]
+      repsPick = [:]
+      swaps = [:]
+      recordsToday = 0
       path = []
       save()
     }

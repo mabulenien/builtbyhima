@@ -186,7 +186,10 @@ export default function ExerciseScreen() {
           });
           setRows(merged);
         }
-        if (lv.current && lv.current !== ex.id && list.some((e) => e.id === lv.current)) {
+        // the watch moved on to the cardio at the end
+        if (lv.current === 'cardio' && planDay) {
+          router.replace(`/cardio-run?day=${planDay.id}&ex=${ex.id}` as never);
+        } else if (lv.current && lv.current !== ex.id && list.some((e) => e.id === lv.current)) {
           router.replace(`/exercise/${lv.current}${dayQuery}` as never);
         }
       }),
@@ -258,6 +261,13 @@ export default function ExerciseScreen() {
     const done = doneSets(rows);
     if (done.length) logSets(planDay?.id, ex.id, done, { date: day0 });
     if (isLast) {
+      // the cardio is the last part of the workout: its own screen, then the report
+      if (planDay && planDay.cardio?.minutes > 0) {
+        publishLive({ current: 'cardio', cardioStart: Date.now(), restEnd: 0, restTotal: 0 });
+        router.push(`/cardio-run?day=${planDay.id}&ex=${ex.id}` as never);
+        return;
+      }
+      const startedAt = getLive().startedAt;
       publishLive({ active: false, current: '', restEnd: 0, restTotal: 0 });
       // the workout is done once at least one set of it is logged ("done today" follows the logged sets)
       const any = done.length > 0 || list.some((e) => todaySets(e.id, day0).length > 0 || (drafts.get(`${day0}|${e.id}`) ?? []).some((r) => r.done));
@@ -270,10 +280,10 @@ export default function ExerciseScreen() {
         return;
       }
       success();
-      showToast(t('ex.doneToast'));
-      // the end of the workout: straight to the Win Shot to share it
-      if (stacked) router.push('/story?done=1' as never);
-      else router.replace('/story?done=1' as never);
+      // the end of the workout: straight to its report (then the Win Shot to share it)
+      const q = `/report?day=${planDay?.id ?? ''}&ex=${ex.id}&start=${startedAt ?? ''}`;
+      if (stacked) router.push(q as never);
+      else router.replace(q as never);
     } else {
       // push, so Back returns to this exercise with its sets still there
       router.push(`/exercise/${list[index + 1].id}${dayQuery}` as never);

@@ -8,9 +8,12 @@ extension Color {
   static let bbhCream = Color(red: 242 / 255, green: 239 / 255, blue: 233 / 255)
   static let bbhCard = Color.white.opacity(0.09)
   static let bbhMuted = Color.white.opacity(0.55)
+  /// lime = act (buttons, live, today's muscles); orange = a record
+  static let bbhLime = Color(red: 212 / 255, green: 255 / 255, blue: 63 / 255)
+  static let bbhBlue = Color(red: 74 / 255, green: 163 / 255, blue: 255 / 255)
 }
 
-private func clock(_ s: Int) -> String {
+func clock(_ s: Int) -> String {
   s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
 }
 
@@ -26,7 +29,7 @@ private func unitWord(_ e: WExercise) -> String {
   return e.isTimed ? "ثانية" : "تكرار"
 }
 
-private func kgText(_ kg: Double) -> String {
+func kgText(_ kg: Double) -> String {
   kg.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(kg)) : String(format: "%.1f", kg)
 }
 
@@ -84,7 +87,7 @@ struct PrimaryButton: View {
       .font(.system(.body, design: .rounded).weight(.bold))
       .foregroundStyle(.black)
       .frame(maxWidth: .infinity, minHeight: 44)
-      .background(Capsule().fill(Color.bbhOrange))
+      .background(Capsule().fill(Color.bbhLime))
     }
     .buttonStyle(.plain)
     .doubleTapAction(doubleTap)
@@ -113,18 +116,89 @@ struct GhostButton: View {
   }
 }
 
+// MARK: the BBH figure
+
+/// The user's own BBH figure (man or woman) with the muscles of the day lit up.
+struct BodyFigure: View {
+  let sex: String
+  let back: Bool
+  let lit: Set<String>
+  var color: Color = .bbhLime
+
+  private var side: String { back ? "back" : "front" }
+  private var parts: [String] {
+    let all = back ? ["back", "glutes", "hams", "delts", "arms", "calves"] : ["chest", "abs", "quads", "delts", "arms", "calves"]
+    return all.filter { lit.contains($0) }
+  }
+
+  var body: some View {
+    let who = sex == "f" ? "f" : "m"
+    ZStack {
+      Image("fig-\(who)-\(side)").resizable().scaledToFit()
+      ForEach(parts, id: \.self) { p in
+        color
+          .mask(Image("fig-\(who)-\(side)-\(p)").resizable().scaledToFit())
+          .shadow(color: color.opacity(0.7), radius: 3)
+      }
+    }
+    .aspectRatio(324.0 / 760.0, contentMode: .fit)
+    .accessibilityHidden(true)
+  }
+}
+
+/// "5 of 6 this week" with one dash per planned day.
+struct WeekDashes: View {
+  @EnvironmentObject var store: Store
+
+  var body: some View {
+    let plan = max(1, store.weekPlan)
+    VStack(alignment: .leading, spacing: 3) {
+      Text(store.t("\(store.weekDone) of \(plan) this week", "\(store.weekDone) من \(plan) هذا الأسبوع"))
+        .font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhMuted)
+      HStack(spacing: 3) {
+        ForEach(0..<plan, id: \.self) { i in
+          Capsule()
+            .fill(i < store.weekDone ? Color.bbhLime : Color.white.opacity(0.16))
+            .frame(width: 11, height: 3)
+        }
+      }
+    }
+  }
+}
+
+/// The screen's edge is the timer: a line around the display that runs down.
+struct EdgeRing: View {
+  let progress: Double
+  var color: Color = .bbhLime
+
+  var body: some View {
+    ZStack {
+      RoundedRectangle(cornerRadius: 38, style: .continuous).stroke(color.opacity(0.14), lineWidth: 6)
+      RoundedRectangle(cornerRadius: 38, style: .continuous)
+        .trim(from: 0, to: max(0.001, min(1, progress)))
+        .stroke(color, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+        .animation(.linear(duration: 1), value: progress)
+    }
+    .padding(2)
+    .ignoresSafeArea()
+    .allowsHitTesting(false)
+  }
+}
+
 // MARK: root
 
 struct RootView: View {
   @EnvironmentObject var store: Store
+  @EnvironmentObject var workout: WorkoutManager
 
   var body: some View {
     NavigationStack(path: $store.path) {
-      DashboardView()
+      TodayView()
         .navigationDestination(for: Route.self) { r in
           switch r {
-          case .workout: HomeView()
-          case .exercise(let e): ExerciseView(exercise: e).id(e.id)
+          case .workout: WorkoutPager(exercise: nil)
+          case .cardio: WorkoutPager(exercise: nil, cardio: true)
+          case .exercise(let e): WorkoutPager(exercise: e).id(e.id)
           }
         }
     }
@@ -135,383 +209,729 @@ struct RootView: View {
   }
 }
 
-// MARK: today
+func startTitle(_ store: Store) -> String {
+  if store.inWorkout { return store.t("Continue", "متابعة") }
+  if store.phoneLive { return store.t("Join", "انضم") }
+  return store.t("Start", "ابدأ")
+}
 
-struct HomeView: View {
+/// Ends the workout on the watch and shows the summary.
+func finishWorkout(_ store: Store, _ workout: WorkoutManager) {
+  let r = workout.end()
+  store.endWorkout()
+  store.summary = WSummary(seconds: r.seconds, kcal: r.kcal, avgHeart: r.avgHeart, sets: store.totalDone,
+                           lifted: store.lifted, records: store.recordsToday)
+}
+
+// MARK: today (first screen)
+
+struct TodayView: View {
   @EnvironmentObject var store: Store
   @EnvironmentObject var workout: WorkoutManager
-  @State private var confirmEnd = false
 
   var body: some View {
     ScrollView {
-      VStack(spacing: 8) {
+      VStack(alignment: .leading, spacing: 10) {
         if let day = store.day {
           if store.isStale {
             Label(store.t("Open BBH on your iPhone to get today's plan.", "افتح BBH على الآيفون لتحديث تمرين اليوم."), systemImage: "arrow.triangle.2.circlepath")
               .font(.footnote).foregroundStyle(Color.bbhMuted).card()
           }
-          header(day)
-          if day.rest {
-            restDay(day)
-          } else {
-            if store.restEnd != nil { RestBanner() }
-            if workout.running { LiveStats() } else { startButton }
-            if workout.denied {
-              Text(store.t("Allow Health for BBH in the Watch app on your iPhone to track heart rate.", "اسمح لـ BBH بالوصول إلى Health من تطبيق Watch على الآيفون لقياس النبض."))
-                .font(.footnote).foregroundStyle(Color.bbhMuted)
-            }
-            ForEach(Array(day.exercises.enumerated()), id: \.element.id) { i, e in
-              ExerciseRow(index: i + 1, exercise: e, isNext: store.nextUp == e && store.totalDone > 0)
-            }
-            if let c = day.cardio { cardio(c) }
-            if workout.running {
-              GhostButton(title: store.t("Finish workout", "إنهاء التمرين"), icon: "flag.checkered") { confirmEnd = true }
-                .padding(.top, 4)
-            }
-          }
+          if day.rest { restDay(day) } else { trainDay(day) }
+          if let st = store.stats { StatsGrid(st: st) }
         } else {
           empty
         }
       }
-      .padding(.horizontal, 2)
-    }
-    .navigationTitle {
-      Text("bbh").font(.system(.headline, design: .rounded).weight(.heavy)) + Text(".").font(.system(.headline, design: .rounded).weight(.heavy)).foregroundColor(.bbhOrange)
+      .padding(.horizontal, 4)
     }
     .onAppear { store.refreshIfNeeded() }
-    .confirmationDialog(store.t("Finish workout?", "إنهاء التمرين؟"), isPresented: $confirmEnd) {
-      Button(store.t("Finish and save", "إنهاء وحفظ")) { finish() }
-      Button(store.t("Keep going", "أكمل"), role: .cancel) {}
-    }
   }
 
-  private func finish() {
-    let r = workout.end()
-    store.endWorkout()
-    store.summary = WSummary(seconds: r.seconds, kcal: r.kcal, avgHeart: r.avgHeart, sets: store.totalDone)
-  }
-
-  private func header(_ day: WDay) -> some View {
-    HStack(spacing: 10) {
-      if !day.rest {
-        ZStack {
-          Ring(progress: store.progress, width: 6)
-          VStack(spacing: -2) {
-            Text("\(store.totalDone)").font(.system(.headline, design: .rounded).weight(.bold).monospacedDigit())
-            Text("/\(store.totalSets)").font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhMuted)
+  private func trainDay(_ day: WDay) -> some View {
+    let done = store.totalSets > 0 && store.totalDone >= store.totalSets
+    return VStack(alignment: .leading, spacing: 8) {
+      HStack(alignment: .top, spacing: 4) {
+        VStack(alignment: .leading, spacing: 4) {
+          WeekDashes()
+          Spacer(minLength: 6)
+          if store.phoneLive && !store.inWorkout {
+            Label(store.t("Live on iPhone", "مباشر على الآيفون"), systemImage: "iphone")
+              .font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundStyle(Color.bbhLime)
           }
-        }
-        .frame(width: 50, height: 50)
-      }
-      VStack(alignment: .leading, spacing: 2) {
-        Text(store.t("TODAY", "اليوم")).font(.system(size: 10, weight: .bold, design: .rounded)).foregroundStyle(Color.bbhOrange)
-        Text(day.title).font(.system(.headline, design: .rounded)).foregroundStyle(Color.bbhCream).lineLimit(2).minimumScaleFactor(0.8)
-        if !day.rest {
-          Text(store.t("\(day.exercises.count) exercises · ~\(day.minutes) min", "\(day.exercises.count) تمارين · ~\(day.minutes) د"))
+          Text(day.title)
+            .font(.system(size: 24, weight: .heavy, design: .rounded)).foregroundStyle(Color.bbhCream)
+            .lineLimit(3).minimumScaleFactor(0.6)
+          Text(done
+               ? store.t("\(store.totalDone) sets · \(kgText(store.lifted)) kg", "\(store.totalDone) جولة · \(kgText(store.lifted)) كجم")
+               : store.t("\(day.exercises.count) exercises, \(day.minutes) min", "\(day.exercises.count) تمارين، \(day.minutes) د"))
             .font(.system(size: 11, design: .rounded)).foregroundStyle(Color.bbhMuted)
         }
+        Spacer(minLength: 0)
+        BodyFigure(sex: store.sex, back: store.figureBack, lit: store.litMuscles, color: done ? .bbhOrange : .bbhLime)
+          .frame(height: 112)
       }
-      Spacer(minLength: 0)
-    }
-    .padding(.vertical, 2)
-  }
-
-  private var startButton: some View {
-    Group {
-      if store.totalSets > 0 && store.totalDone >= store.totalSets {
-        Label(store.t("All sets done. Great work!", "أنهيت كل الجولات. أحسنت!"), systemImage: "checkmark.seal.fill")
-          .font(.system(.footnote, design: .rounded).weight(.semibold)).foregroundStyle(Color.bbhOrange).card(true)
+      if done {
+        Label(store.t("Done for today", "أنهيت تمرين اليوم"), systemImage: "checkmark.seal.fill")
+          .font(.system(.footnote, design: .rounded).weight(.bold)).foregroundStyle(Color.bbhLime)
+          .frame(maxWidth: .infinity, minHeight: 40)
+          .background(Capsule().fill(Color.bbhLime.opacity(0.14)))
       } else {
-        PrimaryButton(title: workout.starting ? "…" : startTitle(store), icon: store.phoneLive ? "iphone" : "play.fill", doubleTap: true) {
+        PrimaryButton(title: workout.starting ? "…" : startTitle(store), icon: store.phoneLive && !store.inWorkout ? "iphone" : "play.fill", doubleTap: true) {
           if !workout.running { workout.start() }
           store.beginWorkout()
         }
+      }
+      if workout.denied {
+        Text(store.t("Allow Health for BBH in the Watch app on your iPhone to track heart rate.", "اسمح لـ BBH بالوصول إلى Health من تطبيق Watch على الآيفون لقياس النبض."))
+          .font(.system(size: 11)).foregroundStyle(Color.bbhMuted)
       }
     }
   }
 
   private func restDay(_ day: WDay) -> some View {
-    VStack(spacing: 8) {
-      VStack(alignment: .leading, spacing: 4) {
-        Image(systemName: "moon.zzz.fill").font(.title3).foregroundStyle(Color.bbhOrange)
-        Text(store.t("Rest day", "يوم راحة")).font(.system(.headline, design: .rounded)).foregroundStyle(Color.bbhCream)
-        Text(store.t("Muscles grow while you recover. Sleep well and hit your protein.", "تنمو العضلات وقت الراحة. نَم جيدًا واحرص على البروتين."))
-          .font(.footnote).foregroundStyle(Color.bbhMuted)
+    // tomorrow's muscles in blue: they are resting for it
+    let tomorrow = store.week.first { $0.date > day.date && !$0.rest }
+    let lit = tomorrow.map { t in t.muscles.map { Set($0) } ?? musclesFrom(t.title) } ?? []
+    let back = lit.intersection(["back", "glutes", "hams"]).count > lit.intersection(["chest", "abs", "quads"]).count
+    return VStack(alignment: .leading, spacing: 8) {
+      HStack(alignment: .top, spacing: 4) {
+        VStack(alignment: .leading, spacing: 4) {
+          WeekDashes()
+          Spacer(minLength: 6)
+          Text(store.t("Rest day", "يوم راحة"))
+            .font(.system(size: 24, weight: .heavy, design: .rounded)).foregroundStyle(Color.bbhCream)
+            .lineLimit(2).minimumScaleFactor(0.6)
+          Text(restLine(day, tomorrow))
+            .font(.system(size: 11, design: .rounded)).foregroundStyle(Color.bbhMuted).lineLimit(4)
+        }
+        Spacer(minLength: 0)
+        BodyFigure(sex: store.sex, back: back, lit: lit, color: .bbhBlue).frame(height: 112)
       }
-      .card()
-      if let c = day.cardio { cardio(c) }
+      if day.cardio != nil {
+        GhostButton(title: workout.running ? store.t("Walking…", "مشي…") : store.t("Start walk", "ابدأ المشي"), icon: "figure.walk") {
+          if workout.running {
+            _ = workout.end()
+          } else {
+            workout.start(walk: true)
+          }
+        }
+      }
     }
   }
 
-  private func cardio(_ c: String) -> some View {
-    HStack(alignment: .top, spacing: 8) {
-      Image(systemName: "figure.walk").foregroundStyle(Color.bbhOrange)
-      VStack(alignment: .leading, spacing: 2) {
-        Text(store.t("Cardio", "الكارديو")).font(.system(.footnote, design: .rounded).weight(.bold)).foregroundStyle(Color.bbhCream)
-        Text(c).font(.system(size: 12)).foregroundStyle(Color.bbhMuted)
-      }
-    }
-    .card()
+  private func restLine(_ day: WDay, _ tomorrow: WDay?) -> String {
+    var parts: [String] = []
+    if let c = day.cardio, !c.isEmpty { parts.append(c) }
+    if let t = tomorrow { parts.append(store.t("Next: \(t.title).", "التالي: \(t.title).")) }
+    if parts.isEmpty { return store.t("Muscles grow while you rest.", "تنمو العضلات وقت الراحة.") }
+    return parts.joined(separator: " ")
   }
 
   private var empty: some View {
     VStack(spacing: 8) {
       ZStack {
-        Circle().fill(Color.bbhOrange.opacity(0.16)).frame(width: 54, height: 54)
-        Image(systemName: "iphone.gen3").font(.title2).foregroundStyle(Color.bbhOrange)
+        Circle().fill(Color.bbhLime.opacity(0.14)).frame(width: 54, height: 54)
+        Image(systemName: "iphone.gen3").font(.title2).foregroundStyle(Color.bbhLime)
       }
       Text(store.t("Open BBH on your iPhone", "افتح BBH على الآيفون")).font(.system(.headline, design: .rounded)).multilineTextAlignment(.center)
       Text(store.t("Your workout for today will appear here.", "تمرين اليوم سيظهر هنا."))
         .font(.footnote).foregroundStyle(Color.bbhMuted).multilineTextAlignment(.center)
     }
+    .frame(maxWidth: .infinity)
     .padding(.top, 8)
   }
 }
 
-struct ExerciseRow: View {
+struct StatsGrid: View {
   @EnvironmentObject var store: Store
-  let index: Int
-  let exercise: WExercise
-  let isNext: Bool
+  let st: WStats
 
   var body: some View {
-    let done = store.setsDone(exercise)
-    let finished = done >= exercise.sets
-    Button {
-      if !store.inWorkout { store.inWorkout = true }
-      store.path = [.workout, .exercise(exercise)]
-    } label: {
-      HStack(spacing: 9) {
-        ZStack {
-          Ring(progress: Double(done) / Double(max(1, exercise.sets)), width: 3.5)
-          if finished {
-            Image(systemName: "checkmark").font(.system(size: 13, weight: .heavy)).foregroundStyle(Color.bbhOrange)
-          } else {
-            Text("\(index)").font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(Color.bbhCream)
-          }
-        }
-        .frame(width: 30, height: 30)
-        VStack(alignment: .leading, spacing: 1) {
-          if isNext {
-            Text(store.t("NEXT", "التالي")).font(.system(size: 9, weight: .heavy, design: .rounded)).foregroundStyle(Color.bbhOrange)
-          }
-          Text(exercise.name)
-            .font(.system(.footnote, design: .rounded).weight(.semibold))
-            .foregroundStyle(finished ? Color.bbhMuted : Color.bbhCream)
-            .lineLimit(2)
-          Text(subtitle).font(.system(size: 11, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhMuted)
-        }
+    LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+      tile(icon: "flame.fill", value: "\(st.streak)", label: store.t("day streak", "أيام متتالية"), progress: nil)
+      if st.weightNow > 0 { tile(icon: "scalemass.fill", value: kgText(st.weightNow), label: weightLabel, progress: weightProgress) }
+      if st.kcalTarget > 0 {
+        tile(icon: "fork.knife", value: "\(st.kcalEaten)", label: store.t("of \(st.kcalTarget) kcal", "من \(st.kcalTarget) سعرة"),
+             progress: Double(st.kcalEaten) / Double(st.kcalTarget))
+      }
+      if st.waterGoal > 0 {
+        let goal = String(format: "%.1f", Double(st.waterGoal) / 1000)
+        tile(icon: "drop.fill", value: String(format: "%.1f", Double(st.waterMl) / 1000), label: store.t("of \(goal) L water", "من \(goal) لتر ماء"),
+             progress: Double(st.waterMl) / Double(st.waterGoal))
+      }
+    }
+  }
+
+  private var weightLabel: String {
+    guard st.weightGoal > 0 else { return store.t("kg now", "كجم الآن") }
+    let left = abs(st.weightGoal - st.weightNow)
+    return left < 0.05 ? store.t("goal reached", "وصلت للهدف") : store.t("\(kgText(left)) kg to goal", "\(kgText(left)) كجم للهدف")
+  }
+
+  private var weightProgress: Double? {
+    guard st.weightGoal > 0, st.weightStart > 0, abs(st.weightGoal - st.weightStart) > 0.05 else { return nil }
+    return max(0, min(1, (st.weightNow - st.weightStart) / (st.weightGoal - st.weightStart)))
+  }
+
+  private func tile(icon: String, value: String, label: String, progress: Double?) -> some View {
+    VStack(alignment: .leading, spacing: 3) {
+      HStack {
+        Image(systemName: icon).font(.system(size: 11)).foregroundStyle(Color.bbhLime)
         Spacer(minLength: 0)
+        if let p = progress { Ring(progress: p, width: 2.5, color: .bbhLime).frame(width: 14, height: 14) }
       }
-      .card(isNext)
+      Text(value).font(.system(.body, design: .rounded).weight(.bold).monospacedDigit()).foregroundStyle(Color.bbhCream)
+        .lineLimit(1).minimumScaleFactor(0.7)
+      Text(label).font(.system(size: 9.5)).foregroundStyle(Color.bbhMuted).lineLimit(2).minimumScaleFactor(0.8)
     }
-    .buttonStyle(.plain)
-  }
-
-  private var subtitle: String {
-    let base = "\(exercise.sets) × \(exercise.reps)"
-    let kg = store.kg(exercise)
-    return exercise.isBodyweight || kg <= 0 ? base : "\(base) · \(kgText(kg)) kg"
+    .padding(8)
+    .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
+    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.bbhCard))
   }
 }
 
-struct LiveStats: View {
-  @EnvironmentObject var workout: WorkoutManager
+// MARK: during the workout: swipe Controls | Set | Body | Plan
 
-  var body: some View {
-    HStack(spacing: 0) {
-      stat(icon: "heart.fill", color: .red, value: workout.heartRate > 0 ? "\(Int(workout.heartRate))" : "--")
-      Divider().frame(height: 24)
-      stat(icon: "flame.fill", color: .bbhOrange, value: "\(Int(workout.kcal))")
-      Divider().frame(height: 24)
-      VStack(spacing: 1) {
-        Image(systemName: "timer").font(.system(size: 11)).foregroundStyle(Color.bbhMuted)
-        if let s = workout.startedAt {
-          Text(s, style: .timer).font(.system(.footnote, design: .rounded).weight(.semibold).monospacedDigit()).foregroundStyle(Color.bbhCream)
-        }
-      }
-      .frame(maxWidth: .infinity)
-    }
-    .padding(.vertical, 8)
-    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.bbhCard))
-  }
-
-  private func stat(icon: String, color: Color, value: String) -> some View {
-    VStack(spacing: 1) {
-      Image(systemName: icon).font(.system(size: 11)).foregroundStyle(color)
-      Text(value).font(.system(.footnote, design: .rounded).weight(.semibold).monospacedDigit()).foregroundStyle(Color.bbhCream)
-    }
-    .frame(maxWidth: .infinity)
-  }
-}
-
-struct RestBanner: View {
-  @EnvironmentObject var store: Store
-
-  var body: some View {
-    TimelineView(.periodic(from: .now, by: 1)) { _ in
-      let left = store.restLeft
-      HStack(spacing: 8) {
-        Ring(progress: store.restTotal == 0 ? 0 : Double(left) / Double(store.restTotal), width: 3.5)
-          .frame(width: 24, height: 24)
-        Text(store.t("Rest", "راحة")).font(.system(.footnote, design: .rounded).weight(.semibold)).foregroundStyle(Color.bbhCream)
-        Spacer(minLength: 0)
-        Text(clock(left)).font(.system(.body, design: .rounded).weight(.bold).monospacedDigit()).foregroundStyle(Color.bbhOrange)
-      }
-      .card(true)
-    }
-  }
-}
-
-// MARK: one exercise
-
-struct ExerciseView: View {
+struct WorkoutPager: View {
   @EnvironmentObject var store: Store
   @EnvironmentObject var workout: WorkoutManager
-  @Environment(\.dismiss) private var dismiss
-  let exercise: WExercise
-
-  @State private var crownKg: Double = 0
+  /// nil = no exercise picked yet: start on the plan
+  let exercise: WExercise?
+  var cardio = false
+  @State private var page = 1
 
   var body: some View {
-    ScrollView {
-      VStack(spacing: 8) {
-        if store.restEnd != nil {
-          restView
-        } else if store.setsDone(exercise) >= exercise.sets {
-          doneView
-        } else {
-          setView
-        }
-        if let note = exercise.note, !note.isEmpty {
-          HStack(alignment: .top, spacing: 6) {
-            Image(systemName: "lightbulb.fill").font(.system(size: 11)).foregroundStyle(Color.bbhOrange)
-            Text(note).font(.system(size: 12)).foregroundStyle(Color.bbhMuted)
-          }
-          .card()
-        }
+    TabView(selection: $page) {
+      ControlsPage().tag(0)
+      Group {
+        if cardio { CardioView() } else if let e = exercise { MainPage(exercise: e) } else { PlanPage() }
       }
-      .padding(.horizontal, 2)
+      .tag(1)
+      BodyPage().tag(2)
+      if exercise != nil || cardio { PlanPage().tag(3) }
     }
-    .navigationTitle(store.t("Set \(min(store.setsDone(exercise) + 1, exercise.sets))/\(exercise.sets)", "جولة \(min(store.setsDone(exercise) + 1, exercise.sets))/\(exercise.sets)"))
-    .onAppear {
-      crownKg = store.kg(exercise)
-      store.opened(exercise)
-    }
-    .onChange(of: crownKg) { _, v in
-      if abs(v - store.kg(exercise)) > 0.01 { store.kgPick[exercise.id] = v }
-    }
+    .tabViewStyle(.page)
+    .navigationBarBackButtonHidden(store.inWorkout)
+    .toolbar(.hidden, for: .navigationBar)
+    .onAppear { if let e = exercise { store.opened(e) } }
   }
+}
 
-  private var dots: some View {
-    let done = store.setsDone(exercise)
-    return HStack(spacing: 4) {
-      ForEach(0..<exercise.sets, id: \.self) { i in
-        Capsule()
-          .fill(i < done ? Color.bbhOrange : (i == done ? Color.bbhCream.opacity(0.6) : Color.white.opacity(0.18)))
-          .frame(height: 5)
-      }
-    }
-  }
+/// The middle page: a set, how hard it was, the rest, or a record.
+struct MainPage: View {
+  @EnvironmentObject var store: Store
+  let exercise: WExercise
 
-  private var setView: some View {
-    let done = store.setsDone(exercise)
-    return VStack(spacing: 8) {
-      ClipView(clip: exercise.clip)
-      Text(exercise.name)
-        .font(.system(.headline, design: .rounded)).foregroundStyle(Color.bbhCream)
-        .multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.8)
-      dots
-      if exercise.isBodyweight {
-        Text("\(exercise.reps)").font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit()).foregroundColor(.bbhCream)
-          + Text(" " + unitWord(exercise)).font(.system(.footnote, design: .rounded)).foregroundColor(.bbhMuted)
+  var body: some View {
+    ZStack {
+      if let r = store.record {
+        RecordView(record: r)
+      } else if let e = store.effortFor {
+        EffortView(exercise: e)
+      } else if store.restEnd != nil {
+        RestView(exercise: exercise)
+      } else if store.setsDone(exercise) >= exercise.sets {
+        DoneView(exercise: exercise)
       } else {
-        weightPicker
-        Text("× \(exercise.reps) " + unitWord(exercise)).font(.system(.footnote, design: .rounded)).foregroundStyle(Color.bbhMuted)
+        SetView(exercise: exercise)
       }
-      if let l = store.lastTime(exercise), l.kg > 0 || l.reps > 0, !exercise.isBodyweight {
-        Text(store.t("Last time \(kgText(l.kg)) kg × \(l.reps)", "آخر مرة \(kgText(l.kg)) كجم × \(l.reps)"))
-          .font(.system(size: 11, design: .rounded)).foregroundStyle(Color.bbhMuted)
+    }
+    .animation(.easeOut(duration: 0.25), value: store.restEnd != nil)
+    .animation(.easeOut(duration: 0.25), value: store.effortFor != nil)
+  }
+}
+
+struct SetView: View {
+  @EnvironmentObject var store: Store
+  @EnvironmentObject var workout: WorkoutManager
+  let exercise: WExercise
+  @State private var crown: Double = 0
+  @State private var swapping = false
+
+  var body: some View {
+    let done = store.setsDone(exercise)
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(alignment: .firstTextBaseline, spacing: 4) {
+        Text(store.displayName(exercise))
+          .font(.system(.footnote, design: .rounded).weight(.bold)).foregroundStyle(Color.bbhCream).lineLimit(1).minimumScaleFactor(0.7)
+        Spacer(minLength: 0)
+        if !(exercise.alts ?? []).isEmpty {
+          Button { swapping = true } label: {
+            Image(systemName: "arrow.left.arrow.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.bbhLime)
+              .frame(width: 26, height: 22)
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel(store.t("Swap exercise", "تبديل التمرين"))
+        }
       }
-      PrimaryButton(title: store.t("Set \(done + 1) done", "أنهيت الجولة \(done + 1)"), icon: "checkmark", doubleTap: true) {
-        if crownKg > 0 { store.kgPick[exercise.id] = crownKg }
+      HStack(spacing: 3) {
+        ForEach(0..<exercise.sets, id: \.self) { i in
+          Capsule().fill(i < done ? Color.bbhLime : (i == done ? Color.bbhCream.opacity(0.7) : Color.white.opacity(0.18))).frame(width: 12, height: 3)
+        }
+        Text(store.t("Set \(done + 1) of \(exercise.sets)", "جولة \(done + 1) من \(exercise.sets)"))
+          .font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhMuted).padding(.leading, 4)
+      }
+      if let note = exercise.note, !note.isEmpty {
+        Text(store.t("Hima: ", "هيما: ") + note).font(.system(size: 10, design: .rounded)).foregroundStyle(Color.bbhMuted).lineLimit(1)
+      }
+      Spacer(minLength: 0)
+      if exercise.isBodyweight || exercise.isTimed { bodyweight } else { weighted }
+      Spacer(minLength: 0)
+      PrimaryButton(title: store.t("Done", "تم"), icon: "checkmark", doubleTap: true) {
+        if !exercise.isBodyweight && !exercise.isTimed { store.kgPick[exercise.id] = crown }
         store.tick(exercise)
         if !workout.running && !workout.denied { workout.start() }
       }
-      if done > 0 {
-        Button(store.t("Undo last set", "تراجع عن آخر جولة")) { store.untick(exercise) }
-          .font(.system(size: 12, design: .rounded)).foregroundStyle(Color.bbhMuted).buttonStyle(.plain)
+    }
+    .padding(.horizontal, 6)
+    .onAppear { crown = exercise.isBodyweight || exercise.isTimed ? Double(store.reps(exercise)) : store.kg(exercise) }
+    .sheet(isPresented: $swapping) { SwapView(exercise: exercise).environmentObject(store) }
+  }
+
+  /// Big weight on the crown, a small ladder of the weights around it, reps under it.
+  private var weighted: some View {
+    HStack(alignment: .center, spacing: 4) {
+      VStack(alignment: .leading, spacing: 0) {
+        HStack(alignment: .lastTextBaseline, spacing: 2) {
+          Text(kgText(crown))
+            .font(.system(size: 50, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+            .lineLimit(1).minimumScaleFactor(0.6)
+            .contentTransition(.numericText())
+          Text(store.t("kg", "كجم")).font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhMuted)
+        }
+        .focusable(true)
+        .digitalCrownRotation($crown, from: 0, through: 400, by: 2.5, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
+        .onChange(of: crown) { _, v in if abs(v - store.kg(exercise)) > 0.01 { store.kgPick[exercise.id] = v } }
+        HStack(spacing: 6) {
+          step("minus") { store.repsPick[exercise.id] = max(1, store.reps(exercise) - 1) }
+          VStack(spacing: -3) {
+            Text("\(store.reps(exercise))").font(.system(size: 18, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+            Text(store.t("reps", "تكرار")).font(.system(size: 8, design: .rounded)).foregroundStyle(Color.bbhMuted)
+          }
+          step("plus") { store.repsPick[exercise.id] = min(99, store.reps(exercise) + 1) }
+        }
       }
-      if workout.running && workout.heartRate > 0 {
-        Label("\(Int(workout.heartRate))", systemImage: "heart.fill")
-          .font(.system(size: 12, design: .rounded).monospacedDigit()).foregroundStyle(.red)
+      Spacer(minLength: 0)
+      VStack(alignment: .trailing, spacing: 1) {
+        ForEach([5.0, 2.5, -2.5, -5.0], id: \.self) { d in
+          if crown + d >= 0 {
+            Text(kgText(crown + d)).font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
+              .foregroundStyle(Color.white.opacity(abs(d) > 3 ? 0.25 : 0.5))
+          }
+          if d == 2.5 { Capsule().fill(Color.bbhLime).frame(width: 16, height: 3).padding(.vertical, 2) }
+        }
+        if let l = store.lastTime(exercise), l.kg > 0 {
+          Text(store.t("Last time", "آخر مرة")).font(.system(size: 8.5, design: .rounded)).foregroundStyle(Color.bbhMuted).padding(.top, 4)
+          Text("\(kgText(l.kg)) × \(l.reps)").font(.system(size: 10, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+        }
       }
     }
   }
 
-  private var weightPicker: some View {
-    HStack(spacing: 6) {
-      Button { crownKg = max(0, crownKg - 2.5) } label: {
-        Image(systemName: "minus").font(.system(size: 13, weight: .bold)).frame(width: 30, height: 30).background(Circle().fill(Color.bbhCard))
-      }
-      .buttonStyle(.plain)
-      VStack(spacing: -4) {
-        Text(kgText(crownKg)).font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+  /// Bodyweight or a hold: the crown sets the reps (or seconds).
+  private var bodyweight: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(alignment: .lastTextBaseline, spacing: 4) {
+        Text("\(Int(crown))")
+          .font(.system(size: 50, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
           .contentTransition(.numericText())
-        Text("kg").font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhOrange)
+        Text(unitWord(exercise)).font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhMuted)
       }
-      .frame(minWidth: 70)
       .focusable(true)
-      .digitalCrownRotation($crownKg, from: 0, through: 400, by: 2.5, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
-      Button { crownKg = min(400, crownKg + 2.5) } label: {
-        Image(systemName: "plus").font(.system(size: 13, weight: .bold)).frame(width: 30, height: 30).background(Circle().fill(Color.bbhCard))
-      }
-      .buttonStyle(.plain)
+      .digitalCrownRotation($crown, from: 1, through: 300, by: 1, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
+      .onChange(of: crown) { _, v in store.repsPick[exercise.id] = Int(v) }
+      Text(store.t("Target \(exercise.reps)", "الهدف \(exercise.reps)")).font(.system(size: 10, design: .rounded)).foregroundStyle(Color.bbhMuted)
     }
-    .foregroundStyle(Color.bbhCream)
   }
 
-  private var restView: some View {
+  private func step(_ icon: String, _ action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Image(systemName: icon).font(.system(size: 10, weight: .heavy)).foregroundStyle(Color.bbhCream)
+        .frame(width: 24, height: 24).background(Circle().fill(Color.bbhCard))
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+/// "How many more could you do?" after a set. Feeds next time's weight.
+struct EffortView: View {
+  @EnvironmentObject var store: Store
+  let exercise: WExercise
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(store.t("How many more could you do?", "كم تكرارًا كان بإمكانك أن تضيف؟"))
+        .font(.system(.footnote, design: .rounded).weight(.bold)).foregroundStyle(Color.bbhCream).lineLimit(2).minimumScaleFactor(0.8)
+      Text(store.t("Hima uses this to set your next weight", "يستخدم هيما هذا لتحديد وزنك القادم"))
+        .font(.system(size: 9.5, design: .rounded)).foregroundStyle(Color.bbhMuted).lineLimit(1).minimumScaleFactor(0.8)
+      LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+        ForEach(0..<4, id: \.self) { n in
+          Button { store.setEffort(exercise, n) } label: {
+            Text(n == 3 ? "3+" : "\(n)")
+              .font(.system(size: 26, weight: .heavy, design: .rounded))
+              .foregroundStyle(n == 1 ? Color.black : Color.bbhCream)
+              .frame(maxWidth: .infinity, minHeight: 44)
+              .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(n == 1 ? Color.bbhLime : Color.bbhCard))
+          }
+          .buttonStyle(.plain)
+        }
+      }
+      Button(store.t("Skip", "تخطّي")) { store.effortFor = nil }
+        .font(.system(size: 11, design: .rounded)).foregroundStyle(Color.bbhMuted).buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
+    }
+    .padding(.horizontal, 6)
+  }
+}
+
+/// Rest: the screen edge runs down, heart rate drops, and the next set is shown.
+struct RestView: View {
+  @EnvironmentObject var store: Store
+  @EnvironmentObject var workout: WorkoutManager
+  let exercise: WExercise
+
+  var body: some View {
     TimelineView(.periodic(from: .now, by: 1)) { _ in
       let left = store.restLeft
-      VStack(spacing: 8) {
-        ZStack {
-          Ring(progress: store.restTotal == 0 ? 0 : Double(left) / Double(store.restTotal), width: 9)
-          VStack(spacing: 0) {
-            Text(store.t("REST", "راحة")).font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundStyle(Color.bbhOrange)
-            Text(clock(left)).font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+      ZStack {
+        EdgeRing(progress: store.restTotal == 0 ? 0 : Double(left) / Double(store.restTotal))
+        VStack(spacing: 2) {
+          Text(store.t("Rest", "راحة")).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(Color.bbhLime)
+          Text(clock(left))
+            .font(.system(size: 52, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+            .contentTransition(.numericText(countsDown: true))
+          if workout.heartRate > 0 {
+            HStack(spacing: 3) {
+              Image(systemName: "heart.fill").font(.system(size: 9)).foregroundStyle(.red)
+              Text(store.restStartHR > 0 ? "\(Int(store.restStartHR)) → \(Int(workout.heartRate))" : "\(Int(workout.heartRate))")
+                .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+            }
+            .environment(\.layoutDirection, .leftToRight)
           }
+          Spacer(minLength: 4)
+          Text(store.t("Next up", "التالي")).font(.system(size: 9.5, design: .rounded)).foregroundStyle(Color.bbhMuted)
+          Text(nextLine).font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream).lineLimit(1).minimumScaleFactor(0.7)
+          HStack(spacing: 6) {
+            GhostButton(title: "+15 s") { store.addRest(15) }
+            GhostButton(title: store.t("Skip", "تخطّي"), doubleTap: true) { store.stopRest() }
+          }
+          .padding(.top, 2)
         }
-        .frame(width: 112, height: 112)
-        Text(store.t("Next: set \(store.setsDone(exercise) + 1) of \(exercise.sets)", "التالي: جولة \(store.setsDone(exercise) + 1) من \(exercise.sets)"))
-          .font(.system(size: 12, design: .rounded)).foregroundStyle(Color.bbhMuted)
-        HStack(spacing: 6) {
-          GhostButton(title: "+30s") { store.addRest(30) }
-          GhostButton(title: store.t("Skip", "تخطّي"), icon: "forward.fill", doubleTap: true) { store.stopRest() }
-        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
       }
     }
   }
 
-  private var doneView: some View {
+  private var nextLine: String {
+    let n = store.setsDone(exercise) + 1
+    if n > exercise.sets, let nx = store.next(after: exercise) { return store.displayName(nx) }
+    let weight = exercise.isBodyweight ? "" : "\(kgText(store.kg(exercise))) kg × "
+    return store.t("Set \(n), \(weight)\(store.reps(exercise))", "جولة \(n)، \(weight)\(store.reps(exercise))")
+  }
+}
+
+struct DoneView: View {
+  @EnvironmentObject var store: Store
+  @EnvironmentObject var workout: WorkoutManager
+  let exercise: WExercise
+
+  var body: some View {
     VStack(spacing: 8) {
       ZStack {
-        Circle().fill(Color.bbhOrange.opacity(0.18)).frame(width: 60, height: 60)
-        Image(systemName: "checkmark").font(.system(size: 26, weight: .heavy)).foregroundStyle(Color.bbhOrange)
+        Circle().fill(Color.bbhLime.opacity(0.16)).frame(width: 52, height: 52)
+        Image(systemName: "checkmark").font(.system(size: 24, weight: .heavy)).foregroundStyle(Color.bbhLime)
       }
-      Text(exercise.name).font(.system(.headline, design: .rounded)).foregroundStyle(Color.bbhCream).multilineTextAlignment(.center).lineLimit(2)
-      Text(store.t("All \(exercise.sets) sets done", "أنهيت جميع الجولات (\(exercise.sets))")).font(.footnote).foregroundStyle(Color.bbhMuted)
+      Text(store.displayName(exercise)).font(.system(.headline, design: .rounded)).foregroundStyle(Color.bbhCream).multilineTextAlignment(.center).lineLimit(2)
       if let n = store.next(after: exercise) {
-        PrimaryButton(title: store.t("Next: \(n.name)", "التالي: \(n.name)"), icon: "arrow.right", doubleTap: true) {
+        PrimaryButton(title: store.t("Next: \(store.displayName(n))", "التالي: \(store.displayName(n))"), icon: "arrow.right", doubleTap: true) {
           store.path = [.workout, .exercise(n)]
           store.opened(n)
         }
+      } else if let c = store.day?.cardio, !c.isEmpty {
+        PrimaryButton(title: store.t("Next: cardio", "التالي: الكارديو"), icon: "figure.walk", doubleTap: true) {
+          store.startCardio()
+          workout.beginCardio()
+          store.path = [.workout, .cardio]
+        }
       } else {
-        PrimaryButton(title: store.t("Back to today", "العودة إلى التمرين"), icon: "list.bullet", doubleTap: true) { dismiss() }
+        PrimaryButton(title: store.t("Finish workout", "إنهاء التمرين"), icon: "flag.checkered", doubleTap: true) { finishWorkout(store, workout) }
       }
       Button(store.t("Undo last set", "تراجع عن آخر جولة")) { store.untick(exercise) }
-        .font(.system(size: 12, design: .rounded)).foregroundStyle(Color.bbhMuted).buttonStyle(.plain)
+        .font(.system(size: 11, design: .rounded)).foregroundStyle(Color.bbhMuted).buttonStyle(.plain)
     }
+    .padding(.horizontal, 6)
+  }
+}
+
+/// A set that beat last time: orange edge, confetti, two taps.
+struct RecordView: View {
+  @EnvironmentObject var store: Store
+  let record: WRecord
+  private let bits: [(CGFloat, CGFloat, Double, Bool)] = (0..<18).map { i in
+    (CGFloat((i * 37) % 100) / 100, CGFloat((i * 53) % 28) / 100, Double((i * 41) % 90) - 45, i % 3 == 0)
+  }
+
+  var body: some View {
+    GeometryReader { g in
+      ZStack {
+        EdgeRing(progress: 1, color: .bbhOrange)
+        ForEach(0..<bits.count, id: \.self) { i in
+          let b = bits[i]
+          Capsule().fill(b.3 ? Color.bbhLime : Color.bbhOrange)
+            .frame(width: 3, height: 8)
+            .rotationEffect(.degrees(b.2))
+            .position(x: g.size.width * (0.08 + b.0 * 0.84), y: g.size.height * (0.06 + b.1))
+        }
+        VStack(spacing: 2) {
+          Spacer(minLength: 0)
+          Text(store.t("New record", "رقم قياسي جديد")).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(Color.bbhOrange)
+          Text("\(kgText(record.kg)) kg × \(record.reps)")
+            .font(.system(size: 34, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+            .lineLimit(1).minimumScaleFactor(0.5)
+            .environment(\.layoutDirection, .leftToRight)
+          Text(record.name).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhCream).lineLimit(1)
+          Text(record.more > 0
+               ? store.t("\(kgText(record.more)) kg more than last time", "\(kgText(record.more)) كجم أكثر من المرة السابقة")
+               : store.t("More reps than last time", "تكرارات أكثر من المرة السابقة"))
+            .font(.system(size: 10, design: .rounded)).foregroundStyle(Color.bbhMuted)
+          Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+      }
+    }
+    .contentShape(Rectangle())
+    .onTapGesture { store.record = nil }
+    .task {
+      try? await Task.sleep(nanoseconds: 2_600_000_000)
+      if store.record == record { store.record = nil }
+    }
+  }
+}
+
+/// Live heart rate, zone, calories and time.
+struct BodyPage: View {
+  @EnvironmentObject var store: Store
+  @EnvironmentObject var workout: WorkoutManager
+
+  private let zoneColors: [Color] = [.gray, .bbhBlue, .green, .bbhLime, .bbhOrange, .red]
+
+  var body: some View {
+    let z = workout.zone
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(spacing: 4) {
+        Image(systemName: "heart.fill").font(.system(size: 10)).foregroundStyle(.red)
+        Text(zoneName(z)).font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhCream)
+      }
+      HStack(alignment: .lastTextBaseline, spacing: 3) {
+        Text(workout.heartRate > 0 ? "\(Int(workout.heartRate))" : "--")
+          .font(.system(size: 50, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+        Text("bpm").font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(.red)
+      }
+      .environment(\.layoutDirection, .leftToRight)
+      HeartGraph(samples: workout.hrSamples).frame(height: 26)
+      HStack(spacing: 3) {
+        ForEach(1...5, id: \.self) { i in
+          Capsule().fill(zoneColors[i].opacity(i == z ? 1 : 0.35)).frame(height: i == z ? 5 : 3)
+        }
+      }
+      HStack(spacing: 6) {
+        tile("\(Int(workout.kcal))", store.t("kcal", "سعرة"))
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+          tile(clock(workout.elapsed), store.t("time", "الوقت"))
+        }
+      }
+    }
+    .padding(.horizontal, 6)
+  }
+
+  private func zoneName(_ z: Int) -> String {
+    switch z {
+    case 1: return store.t("Zone 1, easy", "المنطقة 1، سهل")
+    case 2: return store.t("Zone 2, light", "المنطقة 2، خفيف")
+    case 3: return store.t("Zone 3, steady", "المنطقة 3، ثابت")
+    case 4: return store.t("Zone 4, hard", "المنطقة 4، صعب")
+    case 5: return store.t("Zone 5, max", "المنطقة 5، أقصى")
+    default: return store.t("Heart rate", "نبض القلب")
+    }
+  }
+
+  private func tile(_ value: String, _ label: String) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text(value).font(.system(size: 18, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+        .lineLimit(1).minimumScaleFactor(0.7)
+      Text(label).font(.system(size: 9, design: .rounded)).foregroundStyle(Color.bbhMuted)
+    }
+    .padding(.horizontal, 8).padding(.vertical, 5)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.bbhCard))
+  }
+}
+
+struct HeartGraph: View {
+  let samples: [Double]
+
+  var body: some View {
+    GeometryReader { g in
+      let pts = samples.suffix(60)
+      if pts.count > 1, let lo = pts.min(), let hi = pts.max() {
+        let span = max(10, hi - lo)
+        Path { p in
+          for (i, v) in pts.enumerated() {
+            let x = g.size.width * CGFloat(i) / CGFloat(pts.count - 1)
+            let y = g.size.height * (1 - CGFloat((v - lo) / span))
+            if i == 0 { p.move(to: CGPoint(x: x, y: y)) } else { p.addLine(to: CGPoint(x: x, y: y)) }
+          }
+        }
+        .stroke(Color.red, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+        .environment(\.layoutDirection, .leftToRight)
+      } else {
+        Capsule().fill(Color.white.opacity(0.1)).frame(height: 2).frame(maxHeight: .infinity)
+      }
+    }
+  }
+}
+
+/// Today's exercises: tap one to go to it.
+struct PlanPage: View {
+  @EnvironmentObject var store: Store
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: 5) {
+        ForEach(Array((store.day?.exercises ?? []).enumerated()), id: \.element.id) { i, e in
+          row(i + 1, e)
+        }
+        if let c = store.day?.cardio, !c.isEmpty {
+          Button {
+            if store.cardioStart == nil { store.startCardio() }
+            store.path = [.workout, .cardio]
+          } label: {
+            Label(c, systemImage: "figure.walk").font(.system(size: 11, design: .rounded))
+              .foregroundStyle(store.cardioStart != nil ? Color.bbhLime : Color.bbhMuted).card()
+          }
+          .buttonStyle(.plain)
+        }
+      }
+      .padding(.horizontal, 4)
+    }
+  }
+
+  private func row(_ n: Int, _ e: WExercise) -> some View {
+    let done = store.setsDone(e)
+    let finished = done >= e.sets
+    let current: Bool = {
+      if case .exercise(let open)? = store.path.last { return open.id == e.id }
+      return false
+    }()
+    return Button {
+      if !store.inWorkout { store.inWorkout = true }
+      store.path = [.workout, .exercise(e)]
+      store.opened(e)
+    } label: {
+      HStack(spacing: 7) {
+        ZStack {
+          Circle().fill(finished ? Color.bbhLime.opacity(0.2) : (current ? Color.black.opacity(0.2) : Color.white.opacity(0.1)))
+          if finished {
+            Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy)).foregroundStyle(Color.bbhLime)
+          } else {
+            Text("\(n)").font(.system(size: 10, weight: .bold, design: .rounded)).foregroundStyle(current ? Color.black : Color.bbhCream)
+          }
+        }
+        .frame(width: 20, height: 20)
+        Text(store.displayName(e)).font(.system(size: 12.5, weight: .semibold, design: .rounded))
+          .foregroundStyle(current ? Color.black : Color.bbhCream).lineLimit(1)
+        Spacer(minLength: 0)
+        Text(finished || current
+             ? store.t("\(done) of \(e.sets)", "\(done) من \(e.sets)")
+             : store.t("\(e.sets) sets", "\(e.sets) جولات"))
+          .font(.system(size: 9.5, design: .rounded).monospacedDigit()).foregroundStyle(current ? Color.black.opacity(0.7) : Color.bbhMuted)
+      }
+      .padding(.horizontal, 8).padding(.vertical, 8)
+      .background(Capsule().fill(current ? Color.bbhLime : Color.bbhCard))
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+/// Pause, end, water lock, music.
+struct ControlsPage: View {
+  @EnvironmentObject var store: Store
+  @EnvironmentObject var workout: WorkoutManager
+  @State private var confirmEnd = false
+  @State private var music = false
+
+  var body: some View {
+    LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+      tile(workout.paused ? "play.fill" : "pause.fill", workout.paused ? store.t("Resume", "استئناف") : store.t("Pause", "إيقاف مؤقت"), .bbhCream, Color.bbhCard) {
+        workout.togglePause()
+      }
+      tile("xmark", store.t("End", "إنهاء"), Color(red: 1, green: 0.45, blue: 0.45), Color(red: 0.4, green: 0.08, blue: 0.08)) { confirmEnd = true }
+      tile("drop.fill", store.t("Water lock", "قفل الماء"), .bbhCream, Color.bbhCard) {
+        WKInterfaceDevice.current().enableWaterLock()
+      }
+      tile("music.note", store.t("Music", "الموسيقى"), .bbhCream, Color.bbhCard) { music = true }
+    }
+    .padding(.horizontal, 6)
+    .confirmationDialog(store.t("Finish workout?", "إنهاء التمرين؟"), isPresented: $confirmEnd) {
+      Button(store.t("Finish and save", "إنهاء وحفظ")) { finishWorkout(store, workout) }
+      Button(store.t("Keep going", "أكمل"), role: .cancel) {}
+    }
+    .sheet(isPresented: $music) { NowPlayingView() }
+  }
+
+  private func tile(_ icon: String, _ label: String, _ fg: Color, _ bg: Color, _ action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      VStack(spacing: 5) {
+        Image(systemName: icon).font(.system(size: 18, weight: .bold)).foregroundStyle(fg)
+        Text(label).font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(fg).lineLimit(1).minimumScaleFactor(0.7)
+      }
+      .frame(maxWidth: .infinity, minHeight: 62)
+      .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(bg))
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+/// Machine busy: the same muscles, picked by Hima.
+struct SwapView: View {
+  @EnvironmentObject var store: Store
+  @Environment(\.dismiss) private var dismiss
+  let exercise: WExercise
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 5) {
+        Label(store.t("Machine busy?", "الجهاز مشغول؟"), systemImage: "arrow.left.arrow.right")
+          .font(.system(.footnote, design: .rounded).weight(.bold)).foregroundStyle(Color.bbhCream)
+        Text(store.t("Same muscles, picked by Hima", "نفس العضلات، اختارها هيما"))
+          .font(.system(size: 10, design: .rounded)).foregroundStyle(Color.bbhMuted)
+        if store.swaps[exercise.id] != nil {
+          option(exercise.name) { store.swap(exercise, to: nil) }
+        }
+        ForEach(exercise.alts ?? [], id: \.self) { a in
+          if store.swaps[exercise.id] != a.name { option(a.name) { store.swap(exercise, to: a) } }
+        }
+      }
+      .padding(.horizontal, 4)
+    }
+  }
+
+  private func option(_ name: String, _ action: @escaping () -> Void) -> some View {
+    Button {
+      action()
+      dismiss()
+    } label: {
+      HStack {
+        Text(name).font(.system(size: 12.5, weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhCream).lineLimit(1)
+        Spacer(minLength: 0)
+        Image(systemName: "arrow.left.arrow.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.bbhMuted)
+      }
+      .padding(.horizontal, 10).padding(.vertical, 9)
+      .background(Capsule().fill(Color.bbhCard))
+    }
+    .buttonStyle(.plain)
   }
 }
 
@@ -523,168 +943,85 @@ struct SummaryView: View {
 
   var body: some View {
     ScrollView {
-      VStack(spacing: 10) {
-        ZStack {
-          Ring(progress: store.progress, width: 7)
-          Image(systemName: "trophy.fill").font(.system(size: 24)).foregroundStyle(Color.bbhOrange)
-        }
-        .frame(width: 70, height: 70)
-        Text(store.t("Workout saved", "تم حفظ التمرين")).font(.system(.headline, design: .rounded)).foregroundStyle(Color.bbhCream)
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
-          tile(store.t("Time", "الوقت"), clock(summary.seconds), "timer")
-          tile(store.t("Sets", "الجولات"), "\(summary.sets)/\(store.totalSets)", "checkmark.circle")
-          tile(store.t("Calories", "سعرات"), "\(summary.kcal)", "flame.fill")
-          tile(store.t("Avg heart", "متوسط النبض"), summary.avgHeart > 0 ? "\(summary.avgHeart)" : "--", "heart.fill")
+      VStack(alignment: .leading, spacing: 8) {
+        HStack(alignment: .top, spacing: 4) {
+          VStack(alignment: .leading, spacing: 6) {
+            Text(store.t("\(store.day?.title ?? "Workout") is done", "انتهى \(store.day?.title ?? "التمرين")"))
+              .font(.system(size: 18, weight: .heavy, design: .rounded)).foregroundStyle(Color.bbhCream)
+              .lineLimit(2).minimumScaleFactor(0.6)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4)], alignment: .leading, spacing: 6) {
+              stat(liftedText, store.t("kg lifted", "كجم مرفوعة"), .bbhCream)
+              stat("\(summary.seconds / 60)", store.t("min", "دقيقة"), .bbhCream)
+              stat("\(summary.records)", store.t("records", "أرقام قياسية"), summary.records > 0 ? .bbhOrange : .bbhCream)
+              stat(summary.avgHeart > 0 ? "\(summary.avgHeart)" : "--", store.t("avg bpm", "متوسط النبض"), .bbhCream)
+            }
+          }
+          Spacer(minLength: 0)
+          BodyFigure(sex: store.sex, back: store.figureBack, lit: store.litMuscles).frame(height: 104)
         }
         Text(store.t("Saved to Apple Health and your BBH app.", "حُفظ في Apple Health وفي تطبيق BBH."))
-          .font(.system(size: 11)).foregroundStyle(Color.bbhMuted).multilineTextAlignment(.center)
-        PrimaryButton(title: store.t("Done", "تم")) {
+          .font(.system(size: 10)).foregroundStyle(Color.bbhMuted)
+        PrimaryButton(title: store.t("Finish", "إنهاء"), doubleTap: true) {
           store.summary = nil
           store.path = []
         }
       }
+      .padding(.horizontal, 4)
     }
   }
 
-  private func tile(_ label: String, _ value: String, _ icon: String) -> some View {
-    VStack(alignment: .leading, spacing: 2) {
-      Image(systemName: icon).font(.system(size: 11)).foregroundStyle(Color.bbhOrange)
-      Text(value).font(.system(.body, design: .rounded).weight(.bold).monospacedDigit()).foregroundStyle(Color.bbhCream)
-      Text(label).font(.system(size: 10)).foregroundStyle(Color.bbhMuted)
+  private var liftedText: String {
+    let f = NumberFormatter()
+    f.numberStyle = .decimal
+    f.locale = Locale(identifier: "en_US")
+    f.maximumFractionDigits = 0
+    return f.string(from: NSNumber(value: summary.lifted)) ?? "\(Int(summary.lifted))"
+  }
+
+  private func stat(_ value: String, _ label: String, _ color: Color) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text(value).font(.system(size: 19, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(color)
+        .lineLimit(1).minimumScaleFactor(0.6)
+      Text(label).font(.system(size: 8.5, design: .rounded)).foregroundStyle(Color.bbhMuted).lineLimit(1).minimumScaleFactor(0.7)
     }
-    .padding(8)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.bbhCard))
   }
 }
 
-// MARK: first screen: progress dashboard
-
-func startTitle(_ store: Store) -> String {
-  if store.inWorkout { return store.t("Continue workout", "متابعة التمرين") }
-  if store.phoneLive { return store.t("Join workout", "انضم إلى التمرين") }
-  return store.t("Start workout", "ابدأ التمرين")
-}
-
-struct DashboardView: View {
+/// The cardio at the end of the workout: what Hima set, the time, the heart rate, then Finish.
+struct CardioView: View {
   @EnvironmentObject var store: Store
   @EnvironmentObject var workout: WorkoutManager
 
   var body: some View {
-    ScrollView {
-      VStack(spacing: 8) {
-        if let day = store.day {
-          if store.isStale {
-            Label(store.t("Open BBH on your iPhone to get today's plan.", "افتح BBH على الآيفون لتحديث تمرين اليوم."), systemImage: "arrow.triangle.2.circlepath")
-              .font(.footnote).foregroundStyle(Color.bbhMuted).card()
+    TimelineView(.periodic(from: .now, by: 1)) { _ in
+      let secs = store.cardioStart.map { Int(Date().timeIntervalSince($0)) } ?? 0
+      let goal = cardioMinutes * 60
+      ZStack {
+        if goal > 0 { EdgeRing(progress: min(1, Double(secs) / Double(goal))) }
+        VStack(spacing: 3) {
+          Label(store.t("Cardio", "الكارديو"), systemImage: "figure.walk")
+            .font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(Color.bbhLime)
+          Text(clock(secs))
+            .font(.system(size: 46, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+          if workout.heartRate > 0 {
+            Label("\(Int(workout.heartRate))", systemImage: "heart.fill")
+              .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit()).foregroundStyle(.red)
           }
-          todayCard(day)
-        } else {
-          VStack(spacing: 6) {
-            Image(systemName: "iphone.gen3").font(.title2).foregroundStyle(Color.bbhOrange)
-            Text(store.t("Open BBH on your iPhone", "افتح BBH على الآيفون")).font(.system(.headline, design: .rounded)).multilineTextAlignment(.center)
-            Text(store.t("Your workout and progress will appear here.", "سيظهر هنا تمرينك وتقدّمك."))
-              .font(.footnote).foregroundStyle(Color.bbhMuted).multilineTextAlignment(.center)
+          Text(store.day?.cardio ?? "").font(.system(size: 10, design: .rounded)).foregroundStyle(Color.bbhMuted)
+            .multilineTextAlignment(.center).lineLimit(2)
+          PrimaryButton(title: store.t("Finish workout", "إنهاء التمرين"), icon: "flag.checkered", doubleTap: true) {
+            finishWorkout(store, workout)
           }
-          .padding(.top, 6)
+          .padding(.top, 2)
         }
-        if let st = store.stats { stats(st) }
-      }
-      .padding(.horizontal, 2)
-    }
-    .navigationTitle {
-      Text("bbh").font(.system(.headline, design: .rounded).weight(.heavy)) + Text(".").font(.system(.headline, design: .rounded).weight(.heavy)).foregroundColor(.bbhOrange)
-    }
-    .onAppear { store.refreshIfNeeded() }
-  }
-
-  private func todayCard(_ day: WDay) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Button { store.path = [.workout] } label: {
-        HStack(spacing: 10) {
-          if !day.rest {
-            ZStack {
-              Ring(progress: store.progress, width: 5)
-              Text("\(Int((store.progress * 100).rounded()))%").font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
-            }
-            .frame(width: 40, height: 40)
-          } else {
-            Image(systemName: "moon.zzz.fill").font(.title3).foregroundStyle(Color.bbhOrange).frame(width: 40)
-          }
-          VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 4) {
-              Text(store.t("TODAY", "اليوم")).font(.system(size: 10, weight: .bold, design: .rounded)).foregroundStyle(Color.bbhOrange)
-              if store.phoneLive {
-                Label(store.t("LIVE", "مباشر"), systemImage: "iphone").font(.system(size: 9, weight: .heavy, design: .rounded)).foregroundStyle(.green)
-              }
-            }
-            Text(day.rest ? store.t("Rest day", "يوم راحة") : day.title)
-              .font(.system(.footnote, design: .rounded).weight(.semibold)).foregroundStyle(Color.bbhCream).lineLimit(2)
-            if !day.rest {
-              Text(store.t("\(store.totalDone)/\(store.totalSets) sets · ~\(day.minutes) min", "\(store.totalDone)/\(store.totalSets) جولات · ~\(day.minutes) د"))
-                .font(.system(size: 11, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhMuted)
-            }
-          }
-          Spacer(minLength: 0)
-        }
-      }
-      .buttonStyle(.plain)
-      if !day.rest {
-        if store.totalSets > 0 && store.totalDone >= store.totalSets {
-          Label(store.t("Workout done. Great work!", "أنهيت تمرين اليوم. أحسنت!"), systemImage: "checkmark.seal.fill")
-            .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhOrange)
-        } else {
-          PrimaryButton(title: workout.starting ? "…" : startTitle(store), icon: store.phoneLive && !store.inWorkout ? "iphone" : "play.fill", doubleTap: true) {
-            if !workout.running { workout.start() }
-            store.beginWorkout()
-          }
-        }
-      }
-    }
-    .card(store.phoneLive || store.inWorkout)
-  }
-
-  private func stats(_ st: WStats) -> some View {
-    LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
-      tile(icon: "flame.fill", value: "\(st.streak)", label: store.t("day streak", "أيام متتالية"), progress: nil)
-      tile(icon: "calendar", value: "\(st.trainedWeek)/\(max(st.planWeek, st.trainedWeek))", label: store.t("this week", "هذا الأسبوع"),
-           progress: st.planWeek > 0 ? Double(st.trainedWeek) / Double(st.planWeek) : nil)
-      if st.weightNow > 0 { tile(icon: "scalemass.fill", value: kgText(st.weightNow), label: weightLabel(st), progress: weightProgress(st)) }
-      if st.kcalTarget > 0 {
-        tile(icon: "fork.knife", value: "\(st.kcalEaten)", label: store.t("of \(st.kcalTarget) kcal", "من \(st.kcalTarget) سعرة"),
-             progress: Double(st.kcalEaten) / Double(st.kcalTarget))
-      }
-      if st.waterGoal > 0 {
-        tile(icon: "drop.fill", value: String(format: "%.1f", Double(st.waterMl) / 1000), label: store.t("of \(String(format: "%.1f", Double(st.waterGoal) / 1000)) L water", "من \(String(format: "%.1f", Double(st.waterGoal) / 1000)) لتر ماء"),
-             progress: Double(st.waterMl) / Double(st.waterGoal))
+        .padding(.horizontal, 12)
       }
     }
   }
 
-  private func weightLabel(_ st: WStats) -> String {
-    guard st.weightGoal > 0 else { return store.t("kg now", "كجم الآن") }
-    let left = abs(st.weightGoal - st.weightNow)
-    return left < 0.05 ? store.t("goal reached", "وصلت للهدف") : store.t("\(kgText(left)) kg to goal", "\(kgText(left)) كجم للهدف")
-  }
-
-  private func weightProgress(_ st: WStats) -> Double? {
-    guard st.weightGoal > 0, st.weightStart > 0, abs(st.weightGoal - st.weightStart) > 0.05 else { return nil }
-    return max(0, min(1, (st.weightNow - st.weightStart) / (st.weightGoal - st.weightStart)))
-  }
-
-  private func tile(icon: String, value: String, label: String, progress: Double?) -> some View {
-    VStack(alignment: .leading, spacing: 3) {
-      HStack {
-        Image(systemName: icon).font(.system(size: 11)).foregroundStyle(Color.bbhOrange)
-        Spacer(minLength: 0)
-        if let p = progress { Ring(progress: p, width: 2.5).frame(width: 14, height: 14) }
-      }
-      Text(value).font(.system(.body, design: .rounded).weight(.bold).monospacedDigit()).foregroundStyle(Color.bbhCream)
-        .lineLimit(1).minimumScaleFactor(0.7)
-      Text(label).font(.system(size: 9.5)).foregroundStyle(Color.bbhMuted).lineLimit(2).minimumScaleFactor(0.8)
-    }
-    .padding(8)
-    .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
-    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.bbhCard))
+  /// "Walk 30 minutes" -> 30 (0 when no number)
+  private var cardioMinutes: Int {
+    let text = store.day?.cardio ?? ""
+    return text.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }.first { $0 >= 5 && $0 <= 120 } ?? 0
   }
 }

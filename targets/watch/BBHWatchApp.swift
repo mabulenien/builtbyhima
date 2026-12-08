@@ -14,7 +14,7 @@ struct BBHWatchApp: App {
       RootView()
         .environmentObject(store)
         .environmentObject(workout)
-        .tint(Color.bbhOrange)
+        .tint(Color.bbhLime)
     }
     // BBH's own design for its reminders, per kind
     WKNotificationScene(controller: WorkoutNote.self, category: "workout")
