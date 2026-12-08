@@ -911,7 +911,7 @@ struct SwapView: View {
           option(exercise.name) { store.swap(exercise, to: nil) }
         }
         ForEach(exercise.alts ?? [], id: \.self) { a in
-          if store.swaps[exercise.id] != a.name { option(a.name) { store.swap(exercise, to: a) } }
+          if store.swaps[exercise.id] != a { option(a.name) { store.swap(exercise, to: a) } }
         }
       }
       .padding(.horizontal, 4)

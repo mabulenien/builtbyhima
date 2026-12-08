@@ -72,7 +72,7 @@ export default function CardioRun() {
       <View style={{ alignItems: 'center', marginTop: sc(10) }}>
         <View style={{ width: sc(230), height: sc(230), alignItems: 'center', justifyContent: 'center' }}>
           <Svg width={sc(230)} height={sc(230)} viewBox="0 0 230 230" style={{ position: 'absolute' }}>
-            <Circle cx={115} cy={115} r={R} stroke={c.line} strokeWidth={10} fill="none" />
+            <Circle cx={115} cy={115} r={R} stroke={c.lime} strokeOpacity={0.22} strokeWidth={10} fill="none" />
             <Circle
               cx={115}
               cy={115}

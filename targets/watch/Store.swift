@@ -323,7 +323,7 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   @Published var record: WRecord?
   @Published var recordsToday = 0
   /// exercise swapped on the watch (machine busy): id -> the other exercise's name
-  @Published var swaps: [String: String] = [:]
+  @Published var swaps: [String: WAlt] = [:]
   /// live heart rate from the workout (sent to the phone with the live state)
   @Published var heartRate: Double = 0
   /// heart rate when the rest started, to show how far it has dropped
@@ -418,10 +418,10 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   var weekDone: Int { (stats?.trainedWeek ?? 0) + ((stats?.trainedToday ?? true) || totalDone == 0 ? 0 : 1) }
   var weekPlan: Int { max(stats?.planWeek ?? 0, weekDone) }
 
-  func displayName(_ e: WExercise) -> String { swaps[e.id] ?? e.name }
+  func displayName(_ e: WExercise) -> String { swaps[e.id]?.name ?? e.name }
 
   func swap(_ e: WExercise, to alt: WAlt?) {
-    if let alt { swaps[e.id] = alt.name } else { swaps[e.id] = nil }
+    if let alt { swaps[e.id] = alt } else { swaps[e.id] = nil }
   }
 
   func reps(_ e: WExercise) -> Int {
@@ -706,7 +706,8 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
       if let r = s.rir { v["rir"] = r }
       return v
     }
-    let body: [String: Any] = ["date": Store.today, "dayId": day.dayId ?? "", "exerciseId": e.id, "sets": sets, "removed": removed]
+    // swapped on the watch (machine busy): the sets belong to the exercise really done
+    let body: [String: Any] = ["date": Store.today, "dayId": day.dayId ?? "", "exerciseId": swaps[e.id]?.id ?? e.id, "sets": sets, "removed": removed]
     guard let data = try? JSONSerialization.data(withJSONObject: body), let json = String(data: data, encoding: .utf8) else { return }
     WCSession.default.transferUserInfo(["sets": json])
   }

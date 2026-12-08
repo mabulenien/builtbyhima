@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { View } from 'react-native';
+import Svg, { Polyline } from 'react-native-svg';
 
 import { Icon } from '../components/Icon';
 import { Screen } from '../components/Screen';
@@ -90,6 +91,7 @@ export default function Report() {
             {cardioDone ? stat(String(cardioMin ?? planDay?.cardio?.minutes ?? 0), t('report.cardio')) : null}
           </Row>
         ) : null}
+        {hr.length > 4 ? <HrGraph hr={hr} /> : null}
       </Rise>
       <Rise i={2} style={{ gap: sc(6) }}>
         {rows.map((r) => (
@@ -113,5 +115,24 @@ export default function Report() {
         ))}
       </Rise>
     </Screen>
+  );
+}
+
+// heart rate through the workout, from the watch readings
+function HrGraph({ hr }: { hr: number[] }) {
+  const { c } = useApp();
+  const W = 300, H = 70;
+  const pts = hr.length > 120 ? hr.filter((_, i) => i % Math.ceil(hr.length / 120) === 0) : hr;
+  const lo = Math.min(...pts) - 5, hi = Math.max(...pts) + 5;
+  const line = pts.map((v, i) => `${(i / (pts.length - 1)) * W},${H - ((v - lo) / (hi - lo)) * H}`).join(' ');
+  return (
+    <Card padV={10} padH={12}>
+      <Row between>
+        <Txt size={11} muted>♥ {Math.min(...hr)}–{Math.max(...hr)}</Txt>
+      </Row>
+      <Svg width="100%" height={sc(70)} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+        <Polyline points={line} fill="none" stroke={c.limeText} strokeWidth={2} strokeLinejoin="round" />
+      </Svg>
+    </Card>
   );
 }

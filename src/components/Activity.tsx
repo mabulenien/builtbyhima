@@ -95,6 +95,34 @@ export function ActivityCard() {
   const goal = 10000;
   const wd = (s: string) => new Date(`${s}T12:00:00`).toLocaleDateString(lang === 'ar' ? 'ar' : 'en-GB', { weekday: 'narrow' });
 
+  // not connected yet: no sample numbers, just what it is and one button
+  if (!real) {
+    return (
+      <Card>
+        <Row gap={6}>
+          <Icon name="watch" size={sc(15)} color={c.limeText} />
+          <Label>{L('title')}</Label>
+        </Row>
+        <Txt size={12} muted style={{ marginTop: sc(6) }}>
+          {L('connectD')}
+        </Txt>
+        <Btn
+          small
+          stretch
+          ghost
+          icon="heart"
+          title={L(Platform.OS === 'android' ? 'connectAndroid' : 'connectIos')}
+          style={{ marginTop: sc(12) }}
+          onPress={async () => {
+            const st = await connect();
+            if (st === 'unavailable') showToast(L('needBuild'));
+            else if (st === 'denied') showToast(L('denied'));
+          }}
+        />
+      </Card>
+    );
+  }
+
   return (
     <Card>
       <Row between>
@@ -102,7 +130,6 @@ export function ActivityCard() {
           <Icon name="watch" size={sc(15)} color={c.limeText} />
           <Label>{L('title')}</Label>
         </Row>
-        {real ? null : <Pill>{L('sample')}</Pill>}
       </Row>
       <Row gap={12} align="flex-end" style={{ marginTop: sc(8) }}>
         <View style={{ flex: 1 }}>

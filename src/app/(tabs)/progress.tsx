@@ -605,6 +605,13 @@ function BeforeAfter() {
         {lang === "ar" ? "لا توجد صورتان لهذه الزاوية بعد." : "No two photos from this angle yet."}
       </Txt>
     ) : null}
+    {withPhoto.length >= 2 ? (
+      <Txt size={11} muted style={{ marginTop: sc(6) }}>
+        {lang === "ar"
+          ? "نحتفظ بصور أول متابعة وآخر متابعتين، وتبقى كل الأرقام."
+          : "We keep photos from your first check-in and your last two. All numbers stay."}
+      </Txt>
+    ) : null}
     </View>
   );
 }
