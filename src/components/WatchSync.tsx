@@ -12,11 +12,13 @@ import { ateTotals } from './AteElse';
 import { alternatives } from '../data/sample';
 import { library } from '../data/demos';
 import { useData } from '../state/data';
+import { messageText, motivKey } from '../data/motivationPick';
+import type { StringKey } from '../i18n/strings';
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export function WatchSync() {
-  const { lang, mealsDone, waterMl, waterGoal, goalWeight, sex, mealAte = {}, mealSwap = {}, myFoods } = useApp();
+  const { lang, mealsDone, waterMl, waterGoal, goalWeight, sex, mealAte = {}, mealSwap = {}, myFoods, motiv, checkinDay, workoutDone, t } = useApp();
   const sx = sex === 'female' ? 'f' : 'm';
   const { week, logSets, streak, trainedDates, weights, meals, todaySlot, planMeals } = useData();
   // the watch's first screen is a progress dashboard: send the numbers it shows
@@ -42,6 +44,22 @@ export function WatchSync() {
     kcalTarget: Math.round(Number(meals.kcal) || 0),
     waterMl: Math.round(waterMl),
     waterGoal: Math.round(waterGoal),
+    // the watch's day pages: today's meals (tick "I ate it" there), Hima's word, check-in day
+    meals: meals.meals.map((m) => {
+      const alts = alternatives(planMeals.meals.find((r) => r.id === m.id));
+      const pick = mealSwap[m.id];
+      const dish = pick != null && alts[pick] ? alts[pick] : m;
+      return {
+        id: String(m.id),
+        name: String((lang === 'ar' ? dish.ar : dish.en) ?? ''),
+        kcal: Math.round(Number(dish.kcal) || 0),
+        protein: Math.round(Number(dish.protein) || 0),
+        done: !!mealsDone[m.id],
+      };
+    }),
+    word: messageText(motiv?.plan[motivKey(lang, new Date())], lang) ?? '',
+    checkin: checkinDay != null ? t(`day.${checkinDay}` as StringKey) : '',
+    workoutDone: !!workoutDone,
   };
   const statSig = JSON.stringify(stats);
   // the whole coming week, each day with its date, so the watch has the plan even when the phone app isn't opened.

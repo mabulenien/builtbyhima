@@ -125,13 +125,21 @@ struct WStats: Codable, Hashable {
   let weightStart: Double
   let weightNow: Double
   let weightGoal: Double
-  let kcalEaten: Int
+  var kcalEaten: Int
   let kcalTarget: Int
-  let waterMl: Int
+  var waterMl: Int
   let waterGoal: Int
+  /// today's meals (the watch can tick one as eaten)
+  var meals: [WMeal]
+  /// today's "A word from Hima"
+  let word: String
+  /// check-in weekday, written out ("Friday")
+  let checkin: String
+  let workoutDone: Bool
 
   enum CodingKeys: String, CodingKey {
-    case streak, trainedWeek, planWeek, trainedToday, weightStart, weightNow, weightGoal, kcalEaten, kcalTarget, waterMl, waterGoal
+    case streak, trainedWeek, planWeek, trainedToday, weightStart, weightNow, weightGoal, kcalEaten, kcalTarget, waterMl, waterGoal,
+      meals, word, checkin, workoutDone
   }
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -146,7 +154,19 @@ struct WStats: Codable, Hashable {
     kcalTarget = c.int(.kcalTarget, 0)
     waterMl = c.int(.waterMl, 0)
     waterGoal = c.int(.waterGoal, 0)
+    meals = (try? c.decode([WMeal].self, forKey: .meals)) ?? []
+    word = (try? c.decode(String.self, forKey: .word)) ?? ""
+    checkin = (try? c.decode(String.self, forKey: .checkin)) ?? ""
+    workoutDone = c.bool(.workoutDone)
   }
+}
+
+struct WMeal: Codable, Hashable, Identifiable {
+  let id: String
+  let name: String
+  let kcal: Int
+  let protein: Int
+  var done: Bool
 }
 
 /// The coming 7 days, as the phone sent them.
@@ -717,6 +737,48 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
         }
       }
     }
+  }
+
+  // MARK: the day pages: water and meals, done on the watch, saved on the phone
+
+  /// Water drunk: shown here at once, added on the phone (same as the reminder's +250 button).
+  func addWater(_ ml: Int) {
+    guard ml == 250 || ml == 500 else { return }
+    stats?.waterMl += ml
+    WKInterfaceDevice.current().play(.click)
+    sendAction(ml == 250 ? "w250" : "w500")
+    saveForWidget()
+  }
+
+  /// A meal eaten, ticked on the watch.
+  func ateMeal(_ m: WMeal) {
+    guard var st = stats, let i = st.meals.firstIndex(where: { $0.id == m.id }), !st.meals[i].done else { return }
+    st.meals[i].done = true
+    st.kcalEaten += m.kcal
+    stats = st
+    WKInterfaceDevice.current().play(.success)
+    sendAction("eaten", mealId: m.id)
+  }
+
+  /// The next meal not eaten yet.
+  var nextMeal: WMeal? { stats?.meals.first { !$0.done } }
+
+  /// Today in one number: workout, meals and water, a third each (the same as the phone's Home ring).
+  var dayPercent: Int {
+    guard let st = stats else { return 0 }
+    let workout: Double = (day?.rest ?? false) || st.workoutDone || (totalSets > 0 && totalDone >= totalSets) ? 1 : progress
+    let meals = st.meals.isEmpty ? 0 : Double(st.meals.filter(\.done).count) / Double(st.meals.count)
+    let water = st.waterGoal > 0 ? min(1, Double(st.waterMl) / Double(st.waterGoal)) : 0
+    return Int(((workout + meals + water) / 3 * 100).rounded())
+  }
+
+  private func sendAction(_ action: String, mealId: String? = nil) {
+    var body: [String: Any] = ["id": "dash-\(UUID().uuidString)", "action": action, "category": "dash", "at": Date().timeIntervalSince1970 * 1000]
+    if let mealId { body["mealId"] = mealId }
+    guard let json = try? JSONSerialization.data(withJSONObject: body), let s = String(data: json, encoding: .utf8),
+          WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
+    WCSession.default.transferUserInfo(["action": s])
+    if WCSession.default.isReachable { WCSession.default.sendMessage(["action": s], replyHandler: nil, errorHandler: nil) }
   }
 
   // MARK: phone link
