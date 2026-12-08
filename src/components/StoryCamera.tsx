@@ -19,146 +19,172 @@ import { success } from "./ui";
 import { SCALE } from "../theme/scale";
 
 export type OverlayStat = { value: string; label: string };
+/** 0 = quote, 1 = big day, 2 = glass card */
+export type ShotLook = 0 | 1 | 2;
+export const LOOKS: { en: string; ar: string }[] = [
+  { en: "Quote", ar: "اقتباس" },
+  { en: "Big day", ar: "رقم اليوم" },
+  { en: "Glass", ar: "زجاجي" },
+];
+
+const ORANGE = "#FC931F";
 
 /**
- * What sits on top of the photo: the bbh. logo at the top, and at the bottom a soft dark fade
- * with the day number and the chosen stats. `w` is the width it is drawn at (camera screen or card),
- * everything scales from it so the live preview and the saved picture look the same.
+ * What sits on top of the photo ("Win Shot"): the bbh. logo and date at the top, and at the bottom
+ * a motivational quote, the day number and the chosen stats, in one of 3 looks. `w` is the width it
+ * is drawn at (camera screen or card); everything scales from it so the preview and the saved picture match.
  */
 export function PhotoOverlay({
   w,
   h,
   day,
   stats,
+  look = 2,
+  quote,
 }: {
   w: number;
   h: number;
   day: string | null;
   stats: OverlayStat[];
+  look?: ShotLook;
+  quote?: string;
 }) {
+  const { lang } = useApp();
+  const ar = lang === "ar";
   const u = (v: number) => (v * w) / 236;
   const S = (v: number) => u(v) / SCALE;
-  return (
-    <View
-      pointerEvents="none"
-      style={{
-        position: "absolute",
-        left: 0,
-        top: 0,
-        width: w,
-        height: h,
-        justifyContent: "space-between",
-      }}
+  const date = new Date()
+    .toLocaleDateString("en-US", { month: "short", day: "2-digit" })
+    .toUpperCase();
+  const dayWord = ar ? "اليوم" : "DAY";
+  const quoteTxt = quote ? (ar ? quote : `“${quote}”`) : null;
+
+  const top = (
+    <LinearGradient
+      colors={["rgba(0,0,0,0.5)", "rgba(0,0,0,0)"]}
+      style={{ height: u(70), paddingHorizontal: u(14), paddingTop: u(14) }}
     >
-      <LinearGradient
-        colors={["rgba(0,0,0,0.45)", "rgba(0,0,0,0)"]}
-        style={{ height: u(70), paddingHorizontal: u(14), paddingTop: u(14) }}
-      >
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <Logo kind="mark" height={u(16)} onDark />
-          <View
-            style={{
-              borderRadius: 999,
-              paddingVertical: u(3),
-              paddingHorizontal: u(8),
-              backgroundColor: "rgba(255,255,255,0.16)",
-            }}
-          >
-            <Txt
-              size={S(7.5)}
-              w={800}
-              latin
-              style={{ color: "#fff", letterSpacing: u(1) }}
-            >
-              BBH APP
+      <View style={{ flexDirection: ar ? "row-reverse" : "row", alignItems: "center", justifyContent: "space-between" }}>
+        <Logo kind="mark" height={u(13)} onDark />
+        <Txt size={S(6.5)} w={700} latin style={{ color: "rgba(255,255,255,0.75)", letterSpacing: u(1.2) }}>
+          {date}
+        </Txt>
+      </View>
+    </LinearGradient>
+  );
+  const handle = (
+    <Txt size={S(6.5)} w={700} latin style={{ color: "rgba(255,255,255,0.55)", textAlign: "center", letterSpacing: u(1.4), marginTop: u(10) }}>
+      @BBH.APP
+    </Txt>
+  );
+  const align = ar ? ("right" as const) : ("left" as const);
+
+  let bottom: React.ReactNode;
+  if (look === 0) {
+    // the quote is the hero; day / streak / workouts in one clean line under a thin rule
+    const items = [...(day ? [{ value: day, label: ar ? "اليوم" : "Day" }] : []), ...stats];
+    bottom = (
+      <>
+        {quoteTxt ? (
+          <>
+            <View style={{ width: u(18), height: u(2.5), borderRadius: 2, backgroundColor: ORANGE, marginBottom: u(9), alignSelf: ar ? "flex-end" : "flex-start" }} />
+            <Txt size={S(ar ? 15 : 15.5)} w={800} style={{ color: "#fff", lineHeight: u(ar ? 25 : 19.5), textAlign: align }}>
+              {quote}
             </Txt>
-          </View>
-        </View>
-      </LinearGradient>
-      <LinearGradient
-        colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.55)", "rgba(0,0,0,0.78)"]}
-        style={{
-          paddingHorizontal: u(14),
-          paddingBottom: u(14),
-          paddingTop: u(50),
-          gap: u(8),
-        }}
-      >
-        {day ? (
-          <View
-            style={{ flexDirection: "row", alignItems: "flex-end", gap: u(6) }}
-          >
-            <Txt size={S(54)} v="num" latin style={{ color: "#fff" }}>
-              {day}
-            </Txt>
-            <View style={{ paddingBottom: u(8) }}>
-              <Txt
-                size={S(10)}
-                w={800}
-                latin
-                style={{ color: "#FC931F", letterSpacing: u(2) }}
-              >
-                DAY
-              </Txt>
-              <View
-                style={{
-                  width: u(18),
-                  height: u(2),
-                  backgroundColor: "#FC931F",
-                  borderRadius: 1,
-                  marginTop: u(2),
-                }}
-              />
-            </View>
-          </View>
+          </>
         ) : null}
-        {stats.length ? (
-          <View style={{ flexDirection: "row", gap: u(5) }}>
-            {stats.map((s) => (
-              <View
-                key={s.label}
-                style={{
-                  flex: 1,
-                  borderRadius: u(10),
-                  paddingVertical: u(6),
-                  alignItems: "center",
-                  backgroundColor: "rgba(255,255,255,0.14)",
-                  borderWidth: 1,
-                  borderColor: "rgba(255,255,255,0.18)",
-                }}
-              >
-                <Txt size={S(15)} v="num" latin style={{ color: "#fff" }}>
+        {items.length ? (
+          <View style={{ flexDirection: ar ? "row-reverse" : "row", borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.22)", paddingTop: u(9), marginTop: u(12) }}>
+            {items.slice(0, 3).map((s) => (
+              <View key={s.label} style={{ flex: 1, alignItems: ar ? "flex-end" : "flex-start" }}>
+                <Txt size={S(16)} v="num" latin style={{ color: "#fff" }}>
                   {s.value}
                 </Txt>
-                <Txt
-                  size={S(6.8)}
-                  w={700}
-                  style={{ color: "rgba(255,255,255,0.75)" }}
-                >
+                <Txt size={S(6)} w={700} style={{ color: "rgba(255,255,255,0.62)", letterSpacing: ar ? 0 : u(0.8) }}>
+                  {ar ? s.label : s.label.toUpperCase()}
+                </Txt>
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </>
+    );
+  } else if (look === 1) {
+    // huge day number, the quote under it, stats as small pills
+    bottom = (
+      <>
+        {day ? (
+          <View style={{ alignItems: ar ? "flex-end" : "flex-start" }}>
+            <Txt size={S(8)} w={800} style={{ color: ORANGE, letterSpacing: ar ? 0 : u(2.4) }}>
+              {ar ? "يوم من رحلتي" : "DAY OF MY JOURNEY"}
+            </Txt>
+            <Txt size={S(92)} v="num" latin style={{ color: "#fff", lineHeight: u(92), marginTop: u(2) }}>
+              {day}
+            </Txt>
+          </View>
+        ) : null}
+        {quoteTxt ? (
+          <Txt size={S(11.5)} w={600} style={{ color: "rgba(255,255,255,0.95)", lineHeight: u(ar ? 20 : 16), marginTop: u(8), textAlign: align, fontStyle: ar ? "normal" : "italic" }}>
+            {quoteTxt}
+          </Txt>
+        ) : null}
+        {stats.length ? (
+          <View style={{ flexDirection: ar ? "row-reverse" : "row", flexWrap: "wrap", gap: u(5), marginTop: u(12) }}>
+            {stats.map((s) => (
+              <View key={s.label} style={{ flexDirection: ar ? "row-reverse" : "row", gap: u(3), borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,255,255,0.3)", paddingVertical: u(3.5), paddingHorizontal: u(8), backgroundColor: "rgba(0,0,0,0.25)" }}>
+                <Txt size={S(7.5)} w={800} latin style={{ color: ORANGE }}>
+                  {s.value}
+                </Txt>
+                <Txt size={S(7.5)} w={600} style={{ color: "#fff" }}>
                   {s.label}
                 </Txt>
               </View>
             ))}
           </View>
         ) : null}
-        <Txt
-          size={S(7.5)}
-          w={700}
-          latin
-          style={{
-            color: "rgba(255,255,255,0.7)",
-            textAlign: "center",
-            letterSpacing: u(0.6),
-          }}
-        >
-          @bbh.app
-        </Txt>
+      </>
+    );
+  } else {
+    // soft frosted card: day tag, quote, stats
+    bottom = (
+      <View style={{ borderRadius: u(15), overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.16)", backgroundColor: "rgba(18,18,18,0.55)", paddingHorizontal: u(13), paddingTop: u(12), paddingBottom: u(11) }}>
+        {day ? (
+          <Txt size={S(7)} w={800} style={{ color: ORANGE, letterSpacing: ar ? 0 : u(2), textAlign: align }}>
+            {`${dayWord} ${day}`}
+          </Txt>
+        ) : null}
+        {quote ? (
+          <Txt size={S(ar ? 13 : 13.5)} w={800} style={{ color: "#fff", lineHeight: u(ar ? 22 : 17.5), marginTop: u(6), textAlign: align }}>
+            {quote}
+          </Txt>
+        ) : null}
+        {stats.length ? (
+          <View style={{ flexDirection: ar ? "row-reverse" : "row", justifyContent: "space-between", borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.14)", paddingTop: u(8), marginTop: u(11) }}>
+            {stats.slice(0, 3).map((s) => (
+              <View key={s.label} style={{ alignItems: ar ? "flex-end" : "flex-start" }}>
+                <Txt size={S(14)} v="num" latin style={{ color: "#fff" }}>
+                  {s.value}
+                </Txt>
+                <Txt size={S(5.8)} w={700} style={{ color: "rgba(255,255,255,0.6)", letterSpacing: ar ? 0 : u(0.7) }}>
+                  {ar ? s.label : s.label.toUpperCase()}
+                </Txt>
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </View>
+    );
+  }
+
+  return (
+    <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width: w, height: h, justifyContent: "space-between" }}>
+      {top}
+      <LinearGradient
+        colors={look === 2 ? ["rgba(0,0,0,0)", "rgba(0,0,0,0.35)"] : ["rgba(0,0,0,0)", "rgba(0,0,0,0.55)", "rgba(0,0,0,0.88)"]}
+        style={{ paddingHorizontal: u(look === 2 ? 11 : 16), paddingBottom: u(12), paddingTop: u(60) }}
+      >
+        {bottom}
+        {handle}
       </LinearGradient>
     </View>
   );
@@ -171,12 +197,20 @@ export function StoryCamera({
   onPhoto,
   day,
   stats,
+  look,
+  quote,
+  onLook,
+  onQuote,
 }: {
   open: boolean;
   onClose: () => void;
   onPhoto: (uri: string) => void;
   day: string | null;
   stats: OverlayStat[];
+  look: ShotLook;
+  quote: string;
+  onLook: (l: ShotLook) => void;
+  onQuote: () => void;
 }) {
   const { lang } = useApp();
   const ar = lang === "ar";
@@ -186,6 +220,7 @@ export function StoryCamera({
   const [facing, setFacing] = useState<CameraType>("back");
   const [busy, setBusy] = useState(false);
   const cam = useRef<CameraView>(null);
+  const swipeX = useRef(0);
 
   // a 9:16 frame centred on the screen, like the story it becomes
   const fw = Math.min(
@@ -238,7 +273,7 @@ export function StoryCamera({
             <Icon name="close" size={22} color="#fff" />
           </Pressable>
           <Txt w={800} size={14} color="#fff">
-            {ar ? "ستوري بصورة" : "Photo story"}
+            {ar ? "لقطة الإنجاز" : "Win Shot"}
           </Txt>
           <Pressable
             onPress={() => setFacing((f) => (f === "back" ? "front" : "back"))}
@@ -254,6 +289,14 @@ export function StoryCamera({
         >
           {permission?.granted ? (
             <View
+              onTouchStart={(e) => (swipeX.current = e.nativeEvent.pageX)}
+              onTouchEnd={(e) => {
+                const dx = e.nativeEvent.pageX - swipeX.current;
+                if (Math.abs(dx) < 40) return;
+                // swipe left = next look (mirrored in Arabic)
+                const step = (dx < 0) !== ar ? 1 : -1;
+                onLook((((look + step) % 3) + 3) % 3 as ShotLook);
+              }}
               style={{
                 width: fw,
                 height: fh,
@@ -268,7 +311,7 @@ export function StoryCamera({
                 facing={facing}
                 mirror={facing === "front"}
               />
-              <PhotoOverlay w={fw} h={fh} day={day} stats={stats} />
+              <PhotoOverlay w={fw} h={fh} day={day} stats={stats} look={look} quote={quote} />
             </View>
           ) : (
             <View
@@ -277,8 +320,8 @@ export function StoryCamera({
               <Icon name="cam" size={34} color="#FC931F" />
               <Txt w={700} size={14} color="#fff" align="center">
                 {ar
-                  ? "اسمح للكاميرا لتلتقط صورة الستوري."
-                  : "Allow the camera to take your story photo."}
+                  ? "اسمح للكاميرا لتلتقط لقطة الإنجاز."
+                  : "Allow the camera to take your Win Shot."}
               </Txt>
               <Pressable
                 onPress={() =>
@@ -307,6 +350,23 @@ export function StoryCamera({
           )}
         </View>
 
+        {permission?.granted ? (
+          <View style={{ flexDirection: "row", justifyContent: "center", gap: 8, paddingTop: 10 }}>
+            {LOOKS.map((l, i) => (
+              <Pressable key={l.en} onPress={() => onLook(i as ShotLook)} style={{ borderRadius: 99, paddingVertical: 7, paddingHorizontal: 13, backgroundColor: look === i ? "#FC931F" : "rgba(255,255,255,0.12)" }}>
+                <Txt w={800} size={12} color={look === i ? "#000" : "#fff"}>
+                  {ar ? l.ar : l.en}
+                </Txt>
+              </Pressable>
+            ))}
+            <Pressable onPress={onQuote} accessibilityLabel="new quote" style={{ borderRadius: 99, paddingVertical: 7, paddingHorizontal: 12, backgroundColor: "rgba(255,255,255,0.12)", flexDirection: "row", alignItems: "center", gap: 5 }}>
+              <Icon name="refresh" size={14} color="#fff" />
+              <Txt w={800} size={12} color="#fff">
+                {ar ? "اقتباس" : "Quote"}
+              </Txt>
+            </Pressable>
+          </View>
+        ) : null}
         <View
           style={{ height: 96, alignItems: "center", justifyContent: "center" }}
         >

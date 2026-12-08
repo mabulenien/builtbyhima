@@ -130,7 +130,8 @@ export default function ExerciseScreen() {
       set({ workoutDone: true });
       success();
       showToast(t('ex.doneToast'));
-      goBack();
+      // the end of the workout: straight to the Win Shot to share it
+      router.replace('/story?done=1' as never);
     } else {
       router.replace(`/exercise/${list[index + 1].id}${dayQuery}` as never);
     }

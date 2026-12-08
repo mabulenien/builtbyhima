@@ -291,7 +291,7 @@ export default function Progress() {
               >
                 <Icon name="cam" size={sc(19)} color={c.limeText} />
                 <Txt w={800} size={13} style={{ marginTop: sc(6) }}>
-                  {lang === "ar" ? "ستوري بصورة" : "Photo story"}
+                  {lang === "ar" ? "لقطة الإنجاز" : "Win Shot"}
                 </Txt>
                 <Txt size={10.5} muted>
                   {lang === "ar"

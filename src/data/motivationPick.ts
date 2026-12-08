@@ -80,3 +80,11 @@ export function planMotivation(
 }
 
 export const motivKey = (lang: 'en' | 'ar', d: Date) => `${lang}:${ymd(d)}`;
+
+/** A quote to share with other people: no coach voice, short enough for a story. Different each time. */
+export function shareQuote(lang: 'en' | 'ar', not?: string): string {
+  const set = lang === 'ar' ? motivationAR : motivationEN;
+  const re = lang === 'ar' ? COACH_AR : COACH_EN;
+  const pool = [...set.i, ...set.m, ...set.s].filter((q) => q.length <= 90 && !re.test(q) && q !== not && !/\?|\byou\b.*\byour coach\b/i.test(q));
+  return pool[Math.floor(Math.random() * pool.length)];
+}

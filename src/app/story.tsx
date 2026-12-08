@@ -8,13 +8,16 @@ import Svg, {
   Polyline,
   Stop,
 } from "react-native-svg";
+import { useLocalSearchParams } from "expo-router";
 import { captureRef } from "react-native-view-shot";
 
 import { useActivity } from "../components/Activity";
 import { Icon } from "../components/Icon";
 import {
+  LOOKS,
   PhotoOverlay,
   StoryCamera,
+  type ShotLook,
   type OverlayStat,
 } from "../components/StoryCamera";
 import { Logo } from "../components/Logo";
@@ -23,6 +26,7 @@ import { Screen } from "../components/Screen";
 import { Txt } from "../components/Txt";
 import {
   Btn,
+  Card,
   IconBtn,
   Press,
   Rise,
@@ -32,6 +36,7 @@ import {
   success,
 } from "../components/ui";
 import { useInbody } from "../data/inbody";
+import { shareQuote } from "../data/motivationPick";
 import { goBack } from "../data/nav";
 import { useL } from "../i18n/local";
 import { useApp, useDir } from "../state/app";
@@ -44,7 +49,12 @@ const W = {
     "Made for Instagram, Snapchat and TikTok stories",
     "مصمَّمة لقصص إنستغرام وسناب شات وتيك توك",
   ],
-  photo: ["Photo", "صورة"],
+  photo: ["Win Shot", "لقطة الإنجاز"],
+  look: ["Look", "الشكل"],
+  newQuote: ["New quote", "اقتباس آخر"],
+  doneTitle: ["Workout done. Great job 💪", "انتهى التمرين. أحسنت 💪"],
+  doneSub: ["Take your Win Shot and share it.", "التقط لقطة الإنجاز وشاركها."],
+  notNow: ["Not now", "ليس الآن"],
   takePhoto: ["Open camera", "افتح الكاميرا"],
   retake: ["Retake", "إعادة"],
   photoHint: [
@@ -141,6 +151,12 @@ export default function Story() {
     workouts: true,
   });
   const [theme, setTheme] = useState<Theme>("ink");
+  const { lang } = useApp();
+  const params = useLocalSearchParams<{ done?: string }>();
+  const fromWorkout = params.done === "1";
+  const [look, setLook] = useState<ShotLook>(2);
+  const [quote, setQuote] = useState(() => shareQuote(lang === "ar" ? "ar" : "en"));
+  const newQuote = () => setQuote((q) => shareQuote(lang === "ar" ? "ar" : "en", q));
   const [hideKg, setHideKg] = useState(false);
   const { dayNumber, streak, workoutsDone, session } = useData();
   const activity = useActivity();
@@ -159,7 +175,7 @@ export default function Story() {
     picks.workouts
       ? { value: String(demo ? 46 : workoutsDone), label: L("workouts") }
       : null,
-  ].filter(Boolean) as OverlayStat[];
+  ].filter((x) => x && x.value !== "0") as OverlayStat[];
   const [busy, setBusy] = useState(false);
 
   async function share() {
@@ -234,6 +250,19 @@ export default function Story() {
         </Row>
       </Rise>
 
+      {fromWorkout ? (
+        <Rise i={0}>
+          <Card highlight>
+            <Txt w={800} size={15}>
+              {L("doneTitle")}
+            </Txt>
+            <Txt size={11.5} muted style={{ marginTop: sc(2) }}>
+              {L("doneSub")}
+            </Txt>
+          </Card>
+        </Rise>
+      ) : null}
+
       <Rise i={1}>
         <View style={{ flexDirection: d.row, gap: sc(6) }}>
           {kinds.map((k) => {
@@ -278,6 +307,8 @@ export default function Story() {
               uri={photo}
               day={dayText}
               stats={overlayStats}
+              look={look}
+              quote={quote}
               onOpen={() => setCam(true)}
               hint={L("photoHint")}
             />
@@ -290,6 +321,28 @@ export default function Story() {
       {kind === "photo" ? (
         <Rise i={3}>
           <View style={{ gap: sc(8) }}>
+            <View style={{ flexDirection: d.row, gap: sc(6), flexWrap: "wrap" }}>
+              {LOOKS.map((l, i) => {
+                const on = look === i;
+                return (
+                  <Press key={l.en} onPress={() => setLook(i as ShotLook)}>
+                    <View style={{ borderRadius: 999, paddingVertical: sc(7), paddingHorizontal: sc(12), backgroundColor: on ? c.lime : c.panel2 }}>
+                      <Txt w={800} size={11.5} color={on ? c.onLime : c.muted}>
+                        {lang === "ar" ? l.ar : l.en}
+                      </Txt>
+                    </View>
+                  </Press>
+                );
+              })}
+              <Press onPress={newQuote}>
+                <View style={{ flexDirection: d.row, alignItems: "center", gap: sc(5), borderRadius: 999, paddingVertical: sc(7), paddingHorizontal: sc(12), backgroundColor: c.panel2 }}>
+                  <Icon name="refresh" size={sc(13)} color={c.limeText} />
+                  <Txt w={800} size={11.5} color={c.limeText}>
+                    {L("newQuote")}
+                  </Txt>
+                </View>
+              </Press>
+            </View>
             <Row between>
               <Txt w={700} size={12.5}>
                 {L("show")}
@@ -347,6 +400,10 @@ export default function Story() {
         onClose={() => setCam(false)}
         day={dayText}
         stats={overlayStats}
+        look={look}
+        quote={quote}
+        onLook={setLook}
+        onQuote={newQuote}
         onPhoto={(uri) => {
           setPhoto(uri);
           setCam(false);
@@ -390,12 +447,16 @@ function PhotoCard({
   uri,
   day,
   stats,
+  look,
+  quote,
   onOpen,
   hint,
 }: {
   uri: string | null;
   day: string | null;
   stats: OverlayStat[];
+  look: ShotLook;
+  quote: string;
   onOpen: () => void;
   hint: string;
 }) {
@@ -441,7 +502,7 @@ function PhotoCard({
         style={{ width: Wd, height: Hd }}
         resizeMode="cover"
       />
-      <PhotoOverlay w={Wd} h={Hd} day={day} stats={stats} />
+      <PhotoOverlay w={Wd} h={Hd} day={day} stats={stats} look={look} quote={quote} />
     </View>
   );
 }
