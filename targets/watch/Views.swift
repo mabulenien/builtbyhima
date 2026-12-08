@@ -483,7 +483,7 @@ struct SetView: View {
       PrimaryButton(title: store.t("Done", "تم"), icon: "checkmark", doubleTap: true) {
         if !exercise.isBodyweight && !exercise.isTimed { store.kgPick[exercise.id] = crown }
         store.tick(exercise)
-        if !workout.running && !workout.denied { workout.start() }
+        if store.inWorkout && !workout.running && !workout.denied { workout.start() }
       }
     }
     .padding(.horizontal, 6)

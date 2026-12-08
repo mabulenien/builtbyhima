@@ -106,6 +106,8 @@ final class WorkoutManager: NSObject, ObservableObject, HKWorkoutSessionDelegate
       hrSamples = []
       paused = false
     }
+    Store.shared.endHealthWorkout = { [weak self] in _ = self?.end() }
+    armIdleCheck()
     // the live state also goes through the mirrored session (faster than WatchConnectivity)
     Store.shared.mirrorSend = { [weak self] data in
       guard let self, let s = self.session else { return }
@@ -113,6 +115,28 @@ final class WorkoutManager: NSObject, ObservableObject, HKWorkoutSessionDelegate
         s.sendToRemoteWorkoutSession(data: data) { _, _ in }
       }
     }
+  }
+
+  private var idleTimer: Timer?
+
+  /// A workout left open (no set, rest or cardio for 30 min, or a walk past 3 h) ends by itself and is saved,
+  /// so the app stops coming back to the screen.
+  private func armIdleCheck() {
+    idleTimer?.invalidate()
+    let t = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
+      guard let self, self.running else { return }
+      let store = Store.shared
+      let idle = Date().timeIntervalSince(store.lastActivity)
+      let resting = store.restEnd != nil
+      let tooLong = self.elapsed > 3 * 3600
+      if tooLong || (!self.cardio && !self.walking && !resting && idle > 30 * 60) {
+        _ = self.end()
+        if store.inWorkout { store.endWorkout() }
+        store.path = []
+      }
+    }
+    RunLoop.main.add(t, forMode: .common)
+    idleTimer = t
   }
 
   /// The iPhone gets the same workout live (heart rate, calories, the shared state). watchOS 10+.
@@ -148,7 +172,11 @@ final class WorkoutManager: NSObject, ObservableObject, HKWorkoutSessionDelegate
     session = nil
     builder = nil
     Store.shared.mirrorSend = nil
+    Store.shared.endHealthWorkout = nil
     Store.shared.heartRate = 0
+    idleTimer?.invalidate()
+    idleTimer = nil
+    walking = false
     return result
   }
 

@@ -332,6 +332,10 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   @Published var cardioStart: Date?
   /// sends the live state through the mirrored Health workout too (set by WorkoutManager)
   var mirrorSend: ((Data) -> Void)?
+  /// ends the Health workout on the watch (set by WorkoutManager): a running workout keeps the app on screen
+  var endHealthWorkout: (() -> Void)?
+  /// last time a set, rest or exercise changed: a forgotten workout ends by itself
+  var lastActivity = Date()
 
   private let dayKey = "bbh.day"
   private let weekKey = "bbh.week"
@@ -465,6 +469,7 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
     let before = lastTime(e)
     sets.append(WSet(setNo: no, kg: w, reps: r))
     log[e.id] = numbered(sets)
+    lastActivity = Date()
     save()
     sendToPhone(e)
     // beat last time: more weight, or the same weight for more reps
@@ -591,6 +596,7 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   /// Start (or join) today's workout on the watch and open the right exercise.
   func beginWorkout() {
     inWorkout = true
+    lastActivity = Date()
     if let e = joinTarget {
       path = [.workout, .exercise(e)]
       publishLive(current: e.id)
@@ -667,8 +673,18 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
       guard v.from != "watch", v.date == Store.today, v.at > self.liveAt else { return }
       self.liveAt = v.at
       self.phoneSeen = Date(timeIntervalSince1970: v.at / 1000)
+      let phoneEnded = self.phoneActive && !v.active
       self.phoneActive = v.active
       self.phoneCurrent = v.current
+      self.lastActivity = Date()
+      // finished on the phone: finish here too, or the open Health workout keeps bringing the app back
+      if phoneEnded && self.inWorkout {
+        self.inWorkout = false
+        self.cardioStart = nil
+        self.clearRest()
+        self.path = []
+        self.endHealthWorkout?()
+      }
       for (id, list) in v.sets {
         let mine = self.log[id] ?? []
         self.log[id] = numbered(list.map { s in WSet(setNo: s.setNo, kg: s.kg, reps: s.reps, rir: mine.first { $0.setNo == s.setNo }?.rir) })
