@@ -85,6 +85,7 @@ const TEXT = {
   trialNote: ['One free week per person and per phone.', 'أسبوع مجاني واحد لكل شخص ولكل هاتف.'],
   terms: ['Terms · Privacy', 'الشروط · الخصوصية'],
   results: ['Real results', 'نتائج حقيقية'],
+  resultsWeeks: ['Each one in 10 weeks or less', 'كل تحوّل خلال 10 أسابيع أو أقل'],
   resultsNote: ['Real Hima clients, shared with their permission. Results vary with effort, food and sleep.', 'عملاء حقيقيون لهيما، تُعرض صورهم بإذنهم. تختلف النتائج حسب الالتزام والأكل والنوم.'],
   before: ['Before', 'قبل'],
   after: ['After', 'بعد'],
@@ -322,9 +323,14 @@ export default function Pro() {
 
       {hima ? (
         <View style={{ gap: sc(8), marginTop: sc(4) }}>
-          <Txt w={800} size={14}>
-            {L('results')}
-          </Txt>
+          <Row between>
+            <Txt w={800} size={14}>
+              {L('results')}
+            </Txt>
+            <Txt size={11} w={700} color={c.limeText}>
+              {L('resultsWeeks')}
+            </Txt>
+          </Row>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -sc(18) }} contentContainerStyle={{ paddingHorizontal: sc(18), gap: sc(10) }}>
             {RESULTS.map((src, i) => (
               <View key={i} style={{ width: sc(230), height: sc(230), borderRadius: sc(16), overflow: 'hidden', backgroundColor: c.panel2 }}>
