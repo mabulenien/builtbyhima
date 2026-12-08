@@ -122,6 +122,8 @@ type Ctx = {
   signUp: (email: string, password: string) => Promise<string | null>;
   /** finishes sign-up with the emailed code; null when it worked */
   verifyEmail: (email: string, password: string, code: string) => Promise<string | null>;
+  /** Sign up or sign in with the Apple account (iPhone). null = signed in; 'cancel' = closed by the user */
+  signInApple: () => Promise<string | null>;
   /** forgot password, step 1: email a code. null when it was sent */
   resetSend: (email: string) => Promise<string | null>;
   /** forgot password, step 2: check the code, set the new password, log in. null when it worked */
@@ -567,6 +569,31 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     return error ? 'failed' : null;
   }, []);
 
+  const signInApple = useCallback(async () => {
+    try {
+      const Apple = await import('expo-apple-authentication');
+      if (!(await Apple.isAvailableAsync())) return 'failed';
+      const cred = await Apple.signInAsync({
+        requestedScopes: [Apple.AppleAuthenticationScope.FULL_NAME, Apple.AppleAuthenticationScope.EMAIL],
+      });
+      if (!cred.identityToken) return 'failed';
+      const { data: res, error } = await supabase.auth.signInWithIdToken({ provider: 'apple', token: cred.identityToken });
+      if (error || !res.user) return /fetch|network/i.test(error?.message ?? '') ? 'offline' : 'failed';
+      // Apple gives the name only the very first time: keep it (and the app language) on a new account
+      const given = [cred.fullName?.givenName, cred.fullName?.familyName].filter(Boolean).join(' ').trim();
+      const { data: prof } = await supabase.from('profiles').select('full_name, onboarded').eq('id', res.user.id).maybeSingle();
+      const patch: Record<string, string> = {};
+      const name = given || app.name;
+      if (name && !prof?.full_name) patch.full_name = name;
+      if (prof && !prof.onboarded) patch.lang = app.lang;
+      if (Object.keys(patch).length) await supabase.from('profiles').update(patch).eq('id', res.user.id);
+      await claimThisDevice();
+      return null;
+    } catch (e) {
+      return (e as { code?: string })?.code === 'ERR_REQUEST_CANCELED' ? 'cancel' : 'failed';
+    }
+  }, [app.name, app.lang]);
+
   const signIn = useCallback(async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
     if (!error) {
@@ -866,6 +893,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       setTodayWorkout,
       signUp,
       verifyEmail,
+      signInApple,
       resetSend,
       resetConfirm,
       signIn,
@@ -883,7 +911,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     };
     // dayKey: today's slot, the streak and todaySets are worked out again when the day changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, pos, dayKey, setTodayWorkout, authReady, session, app.weight, app.lastCheckin, signUp, verifyEmail, resetSend, resetConfirm, signIn, signOut, deleteAccount, saveProfile, addCheckin, logSets, photoUrl, saveWorkout, saveMeals, refresh]);
+  }, [data, pos, dayKey, setTodayWorkout, authReady, session, app.weight, app.lastCheckin, signUp, verifyEmail, signInApple, resetSend, resetConfirm, signIn, signOut, deleteAccount, saveProfile, addCheckin, logSets, photoUrl, saveWorkout, saveMeals, refresh]);
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }

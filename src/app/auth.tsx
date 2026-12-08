@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, TextInput, View } from 'react-native';
 
 import { Icon } from '../components/Icon';
 import { Screen } from '../components/Screen';
@@ -12,6 +12,14 @@ import { useApp, useDir } from '../state/app';
 import { useData } from '../state/data';
 import { sc } from '../theme/scale';
 import { latinDigits } from '../lib/digits';
+
+// Sign in with Apple needs build 16; an older build without the native part simply hides the button
+let AppleAuthentication: typeof import('expo-apple-authentication') | null = null;
+try {
+  AppleAuthentication = require('expo-apple-authentication');
+} catch {
+  AppleAuthentication = null;
+}
 
 // Account: create one at the end of onboarding, or log in on a new phone.
 export default function Auth() {
@@ -40,7 +48,8 @@ export default function Auth() {
   // the answers from onboarding become the profile, then into the app
   const finish = async () => {
     const profile = {
-      full_name: app.name.trim(),
+      // a name from the Apple account is kept when onboarding had none
+      ...(app.name.trim() ? { full_name: app.name.trim() } : {}),
       sex: app.sex,
       goal: app.goal,
       coached: app.coached,
@@ -98,6 +107,28 @@ export default function Auth() {
     // the account was already made by an earlier code: log him in instead of sending him away
     if (r === 'email_taken' && !(await data.signIn(email.trim().toLowerCase(), password))) return finish();
     setErr(r ?? 'failed');
+  };
+
+  // Sign in with Apple: shown on iPhone only
+  const [appleOk, setAppleOk] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || !AppleAuthentication) return;
+    AppleAuthentication.isAvailableAsync().then(setAppleOk, () => setAppleOk(false));
+  }, []);
+  const apple = async () => {
+    if (busy) return;
+    setErr(null);
+    setBusy(true);
+    const error = await data.signInApple();
+    if (error) {
+      setBusy(false);
+      return error === 'cancel' ? undefined : setErr(error === 'offline' ? 'offline' : 'apple_failed');
+    }
+    if (signup) return finish();
+    setBusy(false);
+    success();
+    router.dismissAll();
+    router.replace('/');
   };
 
   const submit = async () => {
@@ -270,7 +301,18 @@ export default function Auth() {
             <ActivityIndicator color={c.limeText} />
           </View>
         ) : (
-          <Btn title={t(signup ? 'auth.create' : 'auth.login')} onPress={submit} />
+          <View style={{ gap: sc(10) }}>
+            <Btn title={t(signup ? 'auth.create' : 'auth.login')} onPress={submit} />
+            {appleOk && AppleAuthentication ? (
+              <AppleAuthentication.AppleAuthenticationButton
+                buttonType={signup ? AppleAuthentication.AppleAuthenticationButtonType.SIGN_UP : AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+                buttonStyle={app.isDark ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+                cornerRadius={sc(16)}
+                style={{ height: sc(50), width: '100%' }}
+                onPress={apple}
+              />
+            ) : null}
+          </View>
         )
       }
     >

@@ -14,7 +14,8 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       },
-      "appleTeamId": "L5HAR7YT93"
+      "appleTeamId": "L5HAR7YT93",
+      "usesAppleSignIn": true
     },
     "android": {
       "package": "com.builtbyhima.app",
@@ -62,6 +63,7 @@
           "backgroundColor": "#030A0D"
         }
       ],
+      "expo-apple-authentication",
       "expo-asset",
       [
         "expo-local-authentication",
