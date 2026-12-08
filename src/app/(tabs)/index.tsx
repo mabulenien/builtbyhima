@@ -159,7 +159,7 @@ export default function Home() {
         <Card highlight>
           <Label lime>{t(coached ? 'home.himaSays' : 'home.focus')}</Label>
           <Txt w={700} size={13} style={{ marginTop: sc(4), lineHeight: sc(18) }}>
-            “{quote}”
+            {lang === 'ar' ? `«${quote}»` : `“${quote}”`}
           </Txt>
         </Card>
       </Rise>
