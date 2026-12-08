@@ -38,6 +38,10 @@ const restLabel = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).p
 
 type SetRow = { kg: string; reps: string; done: boolean };
 
+// what was typed and ticked today, per exercise, so Back / Next / a refresh never lose it
+const drafts = new Map<string, SetRow[]>();
+const today = () => new Date().toDateString();
+
 // 05 · Exercise logging: demo stage, sets table, auto rest timer, new-best alert
 export default function ExerciseScreen() {
   const { id, day } = useLocalSearchParams<{ id: string; day?: string }>();
@@ -52,18 +56,34 @@ export default function ExerciseScreen() {
   const ex = list[index];
   const restSeconds = ex.rest ?? DEFAULT_REST;
 
+  const draftKey = `${today()}|${planDay?.id ?? ''}|${ex.id}`;
+  // top of the rep range ("5–6" -> 6): only add weight when last time reached it
+  const topReps = Math.max(...(ex.reps.match(/\d+/g) ?? ['0']).map(Number));
   const initial = useMemo<SetRow[]>(
     () =>
+      drafts.get(draftKey) ??
       Array.from({ length: ex.sets }, (_, i) => {
         const last = ex.last[i] ?? ex.last[ex.last.length - 1];
-        // first time: empty weight box; after that, a little more than last time
+        // first time: empty weight box; after that, last time's weight (+2.5 kg only if every rep was done)
         if (!last) return { kg: ex.bodyweight ? '0' : '', reps: String(parseInt(ex.reps, 10) || ''), done: false };
-        return { kg: ex.bodyweight ? '0' : String(last.kg > 0 ? last.kg + 2.5 : 0), reps: String(last.reps), done: false };
+        const up = last.kg > 0 && topReps > 0 && last.reps >= topReps ? 2.5 : 0;
+        return { kg: ex.bodyweight ? '0' : String(last.kg > 0 ? last.kg + up : 0), reps: String(last.reps), done: false };
       }),
-    [ex],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [draftKey],
   );
-  const [rows, setRows] = useState<SetRow[]>(initial);
-  const [rest, setRest] = useState(0);
+  const [rows, setRowsRaw] = useState<SetRow[]>(initial);
+  const setRows = (r: SetRow[]) => {
+    drafts.set(draftKey, r);
+    setRowsRaw(r);
+  };
+  const [rest, setRestRaw] = useState(0);
+  // the rest timer counts to a clock time, so it stays right when the screen sleeps
+  const restEnd = useRef(0);
+  const setRest = (sec: number) => {
+    restEnd.current = sec > 0 ? Date.now() + sec * 1000 : 0;
+    setRestRaw(sec);
+  };
   const [playing, setPlaying] = useState(true);
   const [stageW, setStageW] = useState(0);
   const demo = demos[ex.id];
@@ -73,7 +93,7 @@ export default function ExerciseScreen() {
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
-    setRows(initial);
+    setRowsRaw(initial);
     setRest(0);
     setBest(null);
   }, [initial]);
@@ -86,9 +106,10 @@ export default function ExerciseScreen() {
     }
     if (!timer.current) {
       timer.current = setInterval(() => {
-        setRest((r) => {
-          if (r <= 1) success();
-          return Math.max(0, r - 1);
+        const left = Math.max(0, Math.ceil((restEnd.current - Date.now()) / 1000));
+        setRestRaw((r) => {
+          if (r > 0 && left === 0) success();
+          return left;
         });
       }, 1000);
     }
@@ -103,10 +124,21 @@ export default function ExerciseScreen() {
   const lastBest = ex.last.length ? Math.max(...ex.last.map((l) => l.kg * l.reps)) : Infinity;
   const active = rows.findIndex((r) => !r.done);
 
+  const doneSets = (rs: SetRow[]) =>
+    rs
+      .map((r, i) => ({ set_no: i + 1, kg: ex.bodyweight ? 0 : parseFloat(r.kg) || 0, reps: parseInt(r.reps, 10) || 0, done: r.done }))
+      .filter((r) => r.done && r.reps > 0)
+      .map(({ done: _d, ...r }) => r);
   const toggle = (i: number) => {
     const row = rows[i];
     const done = !row.done;
-    setRows(rows.map((r, j) => (j === i ? { ...r, done } : r)));
+    const nextRows = rows.map((r, j) => (j === i ? { ...r, done } : r));
+    setRows(nextRows);
+    // every ticked set is saved the moment it is ticked (kept on the phone if there is no signal)
+    if (done) {
+      const s = doneSets(nextRows);
+      if (s.length) logSets(planDay?.id, ex.id, s);
+    }
     if (done) {
       thud();
       // a superset's first move has no rest: go straight to the next one
@@ -121,10 +153,7 @@ export default function ExerciseScreen() {
   const isLast = index === list.length - 1;
   const next = () => {
     // save the sets that were ticked, for "last time" and the streak
-    const done = rows
-      .map((r, i) => ({ set_no: i + 1, kg: ex.bodyweight ? 0 : parseFloat(r.kg) || 0, reps: parseInt(r.reps, 10) || 0, done: r.done }))
-      .filter((r) => r.done && r.reps > 0)
-      .map(({ done: _d, ...r }) => r);
+    const done = doneSets(rows);
     if (done.length) logSets(planDay?.id, ex.id, done);
     if (isLast) {
       set({ workoutDone: true });
@@ -133,7 +162,8 @@ export default function ExerciseScreen() {
       // the end of the workout: straight to the Win Shot to share it
       router.replace('/story?done=1' as never);
     } else {
-      router.replace(`/exercise/${list[index + 1].id}${dayQuery}` as never);
+      // push, so Back returns to this exercise with its sets still there
+      router.push(`/exercise/${list[index + 1].id}${dayQuery}` as never);
     }
   };
 

@@ -45,7 +45,7 @@ function ex(id: string, en: string, ar: string, sets: number, reps: string, prim
   return { id, en, ar, sets, reps, primary, rest, ...o, last: Array.from({ length: sets }, () => ({ kg, reps: low })) };
 }
 
-const toFailure = { en: 'Last set to failure.', ar: 'الجولة الأخيرة حتى الإخفاق.' };
+const toFailure = { en: 'Last set to failure.', ar: 'المجموعة الأخيرة حتى الإخفاق.' };
 
 const abs = (): Exercise[] => [
   ex('leg-raise', 'Hanging leg raise', 'رفع الساقين معلّقاً', 3, '12–15', 'abs', 0, 90, { bodyweight: true }),
@@ -71,7 +71,7 @@ export const week: PlanDay[] = [
       ex('incline-db', 'Incline dumbbell press', 'ضغط الصدر العلوي بالدمبل', 4, '8–10', 'chest', 30, COMPOUND, { secondary: 'delts' }),
       ex('shoulder-press', 'Seated dumbbell shoulder press', 'ضغط الكتف بالدمبل جالساً', 3, '8–10', 'delts', 22.5, COMPOUND, { secondary: 'arms' }),
       ex('cable-lateral', 'Cable lateral raise', 'الرفرفة الجانبية بالكابل', 4, '12–15', 'delts', 7.5, ISOLATION, {
-        note: { en: 'Drop set on the last set: lower the weight and keep going.', ar: 'الجولة الأخيرة بنظام التنازل: خفّف الوزن وواصل.' },
+        note: { en: 'Drop set on the last set: lower the weight and keep going.', ar: 'المجموعة الأخيرة بنظام التنازل: خفّف الوزن وواصل.' },
       }),
       ex('dips', 'Weighted dips', 'المتوازي بأوزان إضافية', 3, '8–10', 'chest', 15, COMPOUND, { secondary: 'arms' }),
       ex('rope-ext', 'Overhead rope triceps extension', 'تمديد الترايسبس بالحبل فوق الرأس', 3, '12', 'arms', 20, ISOLATION, { note: toFailure }),
@@ -111,7 +111,7 @@ export const week: PlanDay[] = [
         note: { en: '10 reps each leg.', ar: '10 تكرارات لكل ساق.' },
       }),
       ex('leg-ext', 'Leg extension', 'تمديد الساقين', 3, '12–15', 'quads', 50, ISOLATION, {
-        note: { en: 'Rest-pause on the last set: stop, breathe 15 seconds, then squeeze out more reps.', ar: 'الجولة الأخيرة بنظام الراحة القصيرة: توقّف 15 ثانية ثم أكمل تكرارات إضافية.' },
+        note: { en: 'Rest-pause on the last set: stop, breathe 15 seconds, then squeeze out more reps.', ar: 'المجموعة الأخيرة بنظام الراحة القصيرة: توقّف 15 ثانية ثم أكمل تكرارات إضافية.' },
       }),
       ex('lying-curl', 'Lying leg curl', 'ثني الساقين مستلقياً', 3, '12', 'hams', 40, ISOLATION, { note: toFailure }),
       ex('calf', 'Standing calf raise', 'رفع السمانة واقفاً', 4, '10–12', 'calves', 80, ISOLATION, { note: toFailure }),

@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '../../data/nav';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { Chip, ChipRow, Choices, Finder, Sheet, StepPage, Stepper } from '../../components/Build';
@@ -50,6 +50,11 @@ export default function BuildWorkout() {
   // the coach opened this for one of his clients: start from that client's plan and save it to them
   const { client } = useLocalSearchParams<{ client?: string }>();
   const [target] = useState(() => (client && editTarget.current?.row.id === client ? editTarget.current : null));
+  // opened for a client without that client's plan loaded: leave, so nothing is saved over it
+  useEffect(() => {
+    if (client && !target) goBack();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // start from the person's own saved plan when there is one, otherwise from a suggestion
   const [draft, setDraft] = useState<Draft>(() => (target ? (target.days ? planToDraft(target.days) : null) : !coached && data.profile ? planToDraft(data.planDays) : null) ?? suggestedDraft(4, target?.row.goal ?? goal));

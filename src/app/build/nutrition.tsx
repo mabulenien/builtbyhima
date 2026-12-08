@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '../../data/nav';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { TextInput, View } from 'react-native';
 
 import { Chip, ChipRow, Choices, Finder, Sheet, StepPage, Stepper } from '../../components/Build';
@@ -37,6 +37,11 @@ export default function BuildNutrition() {
   // the coach opened this for one of his clients: use that client's numbers and save it to them
   const { client } = useLocalSearchParams<{ client?: string }>();
   const [forClient] = useState(() => (client && editTarget.current?.row.id === client ? editTarget.current : null));
+  // opened for a client without that client's plan loaded: leave, so nothing is saved over it
+  useEffect(() => {
+    if (client && !forClient) goBack();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const goal = forClient ? (forClient.row.goal ?? 'fit') : app.goal;
   const sex = forClient ? (forClient.row.sex ?? 'male') : app.sex;
 

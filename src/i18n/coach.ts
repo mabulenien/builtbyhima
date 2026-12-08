@@ -91,6 +91,7 @@ const text = {
   save: ['Save', 'حفظ'],
   cancel: ['Cancel', 'إلغاء'],
   saved: ['Saved', 'تم الحفظ'],
+  planLoading: ['Loading this client\u2019s plan. Try again in a second.', 'جارٍ تحميل خطة العميل. حاول بعد لحظة.'],
   failed: ['Could not save. Check your internet and try again.', 'تعذّر الحفظ. تحقّق من الإنترنت وحاول مجدداً.'],
   weightNow: ['Weight now', 'الوزن الحالي'],
   change: ['Since start', 'منذ البداية'],

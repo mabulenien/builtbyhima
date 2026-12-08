@@ -119,6 +119,34 @@ type Ctx = {
 
 const DataContext = createContext<Ctx | null>(null);
 const CACHE = 'bbh:data';
+const OUTBOX = 'bbh:outbox-sets';
+type OutRow = { client_id: string; performed_on: string; exercise_id: string; set_no: number; [k: string]: unknown };
+const outKey = (r: OutRow) => `${r.client_id}|${r.performed_on}|${r.exercise_id}|${r.set_no}`;
+async function readOutbox(): Promise<OutRow[]> {
+  try {
+    return JSON.parse((await AsyncStorage.getItem(OUTBOX)) || '[]');
+  } catch {
+    return [];
+  }
+}
+async function addToOutbox(rows: OutRow[]) {
+  const map = new Map((await readOutbox()).map((r) => [outKey(r), r]));
+  for (const r of rows) map.set(outKey(r), r);
+  await AsyncStorage.setItem(OUTBOX, JSON.stringify([...map.values()])).catch(() => {});
+}
+/** send the sets that could not go up before; keep any that still fail */
+async function flushOutbox() {
+  const rows = await readOutbox();
+  if (!rows.length) return;
+  const r = await supabase
+    .from('set_logs')
+    .upsert(rows, { onConflict: 'client_id,performed_on,exercise_id,set_no' })
+    .then(
+      (x) => !x.error,
+      () => false,
+    );
+  if (r) await AsyncStorage.removeItem(OUTBOX).catch(() => {});
+}
 const DAY = 86400000;
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -237,6 +265,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
   const refresh = useCallback(async () => {
     if (!uid) return;
+    await flushOutbox();
     const [p, w, m, c, s] = await Promise.all([
       supabase.from('profiles').select('*').eq('id', uid).maybeSingle(),
       supabase.from('workout_plans').select('start_date, days').eq('client_id', uid).eq('is_active', true).maybeSingle(),
@@ -275,6 +304,15 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       setData(blank());
     }
   }, [uid, refresh]);
+
+  // back online / back in the app: send any sets still waiting
+  useEffect(() => {
+    if (!uid) return;
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') flushOutbox();
+    });
+    return () => sub.remove();
+  }, [uid]);
 
   // copy the profile into the app's settings, so every screen shows the real person
   const profile = data.profile;
@@ -440,26 +478,32 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     [uid, refresh],
   );
 
+  // Sets are kept on the phone first, then sent. Any that fail (no signal) wait in an outbox
+  // and go up the next time the app opens or comes back online, so nothing ticked is lost.
   const logSets = useCallback(
     async (dayId: string | undefined, exerciseId: string, sets: SetDone[]) => {
-      const uid = await currentUid();
-      if (!uid || !sets.length) return;
+      const id = await currentUid();
+      if (!sets.length) return;
       const performed_on = ymd(new Date());
-      await supabase
+      setData((d) => {
+        const next = {
+          ...d,
+          history: { ...d.history, [exerciseId]: sets.map((s) => ({ kg: s.kg, reps: s.reps })) },
+          trained: d.trained.includes(performed_on) ? d.trained : [performed_on, ...d.trained],
+        };
+        if (uid) AsyncStorage.setItem(`${CACHE}:${uid}`, JSON.stringify(next)).catch(() => {});
+        return next;
+      });
+      if (!id) return;
+      const rows = sets.map((s) => ({ client_id: id, performed_on, day_id: dayId ?? null, exercise_id: exerciseId, ...s }));
+      const ok = await supabase
         .from('set_logs')
-        .upsert(
-          sets.map((s) => ({ client_id: uid, performed_on, day_id: dayId ?? null, exercise_id: exerciseId, ...s })),
-          { onConflict: 'client_id,performed_on,exercise_id,set_no' },
-        )
+        .upsert(rows, { onConflict: 'client_id,performed_on,exercise_id,set_no' })
         .then(
-          () => {},
-          () => {},
+          (r) => !r.error,
+          () => false,
         );
-      setData((d) => ({
-        ...d,
-        history: { ...d.history, [exerciseId]: sets.map((s) => ({ kg: s.kg, reps: s.reps })) },
-        trained: d.trained.includes(performed_on) ? d.trained : [performed_on, ...d.trained],
-      }));
+      if (!ok) await addToOutbox(rows);
     },
     [uid],
   );

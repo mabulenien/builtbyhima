@@ -109,6 +109,8 @@ export default function CoachClient() {
     showToast(k('saved'));
   };
   const edit = (kind: 'workout' | 'nutrition') => {
+    // never open the builder before the real plan is here: saving an empty builder would replace it
+    if (!detail) return showToast(k('planLoading'));
     editTarget.current = { row, days: detail?.workout?.days ?? null, meals: detail?.meals ?? null };
     router.push(`/build/${kind}?client=${id}` as never);
   };
@@ -153,9 +155,11 @@ export default function CoachClient() {
           {sub}
         </Txt>
       </View>
-      <Pill big onPress={onPress}>
-        {action}
-      </Pill>
+      <View style={{ opacity: detail ? 1 : 0.4 }}>
+        <Pill big onPress={onPress}>
+          {action}
+        </Pill>
+      </View>
     </Row>
   );
 
@@ -419,7 +423,7 @@ export default function CoachClient() {
         <Card padV={2} padH={12}>
           {planRow('train', k('workoutPlan'), k('workoutD', { n: n(trainDays) }), k('edit'), () => edit('workout'))}
           <Divider />
-          {planRow('food', k('mealsPlan'), detail?.meals ? k('mealsD', { k: n(detail.meals.kcal.toLocaleString('en-US')), p: n(detail.meals.protein), m: n(detail.meals.meals.length) }) : '–', builderMeals ? k('edit') : k('rebuild'), () => (builderMeals || !detail?.meals ? edit('nutrition') : setAskMeals(true)))}
+          {planRow('food', k('mealsPlan'), detail?.meals ? k('mealsD', { k: n(detail.meals.kcal.toLocaleString('en-US')), p: n(detail.meals.protein), m: n(detail.meals.meals.length) }) : '–', builderMeals ? k('edit') : k('rebuild'), () => (!detail ? showToast(k('planLoading')) : builderMeals || !detail.meals ? edit('nutrition') : setAskMeals(true)))}
           {askMeals ? (
             <View style={{ gap: sc(8), paddingBottom: sc(12) }}>
               <Txt size={12} color={c.orange} style={{ lineHeight: sc(18) }}>
