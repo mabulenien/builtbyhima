@@ -77,15 +77,15 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "BuiltByHima uses the camera to take your weekly progress photos, scan food barcodes and photograph your InBody result sheet.",
+          "cameraPermission": "BuiltByHima uses the camera to take your weekly progress photos, scan food barcodes, photograph your InBody result sheet and take photos you send to your coach or post in the community.",
           "recordAudioAndroid": false
         }
       ],
       [
         "expo-image-picker",
         {
-          "cameraPermission": "BuiltByHima uses the camera to take your weekly progress photos, scan food barcodes and photograph your InBody result sheet.",
-          "photosPermission": "BuiltByHima lets you choose progress photos you already took."
+          "cameraPermission": "BuiltByHima uses the camera to take your weekly progress photos, scan food barcodes, photograph your InBody result sheet and take photos you send to your coach or post in the community.",
+          "photosPermission": "BuiltByHima lets you choose photos you already took: progress photos, meals, and photos you send to your coach or post in the community."
         }
       ],
       [
@@ -99,7 +99,7 @@
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "BuiltByHima reads your steps and active calories from Apple Health (including Apple Watch) to show your daily activity, and only puts them on the community leaderboard if you choose to.",
+          "NSHealthShareUsageDescription": "BuiltByHima reads your steps, active calories, exercise minutes, sleep, resting heart rate and heart rate variability from Apple Health (including Apple Watch and other watches or rings you connect) to show your daily activity and how recovered you are. Steps are only put on the community leaderboard if you choose to.",
           "NSHealthUpdateUsageDescription": "BuiltByHima can save your workouts to Apple Health, only if you allow it.",
           "background": false
         }

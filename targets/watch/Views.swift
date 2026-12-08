@@ -413,7 +413,7 @@ struct WorkoutPager: View {
     }
     .tabViewStyle(.page)
     .navigationBarBackButtonHidden(store.inWorkout)
-    .toolbar(.hidden, for: .navigationBar)
+    .toolbar(store.inWorkout ? .hidden : .visible, for: .navigationBar)
     .onAppear { if let e = exercise { store.opened(e) } }
   }
 }
@@ -563,7 +563,7 @@ struct EffortView: View {
     VStack(alignment: .leading, spacing: 6) {
       Text(store.t("How many more could you do?", "كم تكرارًا كان بإمكانك أن تضيف؟"))
         .font(.system(.footnote, design: .rounded).weight(.bold)).foregroundStyle(Color.bbhCream).lineLimit(2).minimumScaleFactor(0.8)
-      Text(store.t("Hima uses this to set your next weight", "يستخدم هيما هذا لتحديد وزنك القادم"))
+      Text(store.t("3+ adds 2.5 kg to your next set", "3+ تضيف 2.5 كجم لجولتك القادمة"))
         .font(.system(size: 9.5, design: .rounded)).foregroundStyle(Color.bbhMuted).lineLimit(1).minimumScaleFactor(0.8)
       LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
         ForEach(0..<4, id: \.self) { n in

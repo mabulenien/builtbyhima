@@ -15,6 +15,7 @@ import { goalProgress } from '../../../data/progress';
 import { useK } from '../../../i18n/coach';
 import { useApp, useDir } from '../../../state/app';
 import { useCoach } from '../../../state/coach';
+import { reportedCount } from '../reports';
 import { sc } from '../../../theme/scale';
 
 /** Where a reason takes the coach: the chat for messages, the client page for the rest. */
@@ -27,10 +28,12 @@ export default function CoachToday() {
   const k = useK();
   const wide = useWide();
   const { rows, payments, weights, loaded, demo, refresh } = useCoach();
+  const [reports, setReports] = useState(0);
   useFocusEffect(
     useCallback(() => {
       refresh();
-    }, [refresh]),
+      if (!demo) reportedCount().then(setReports, () => setReports(0));
+    }, [refresh, demo]),
   );
 
   const curs = currenciesOf(payments);
@@ -248,6 +251,20 @@ export default function CoachToday() {
           )
         }
       />
+
+      {reports > 0 ? (
+        <Rise i={0}>
+          <Card pad={11} highlight onPress={() => router.push('/coach/reports' as never)}>
+            <Row gap={8}>
+              <Icon name="flag" size={sc(15)} color={c.orange} />
+              <Txt size={12.5} w={700} style={{ flex: 1 }}>
+                {lang === 'ar' ? `منشورات مُبلّغ عنها: ${n(reports)}` : `Reported posts to review: ${reports}`}
+              </Txt>
+              <Icon name="chev" size={sc(14)} color={c.muted} />
+            </Row>
+          </Card>
+        </Rise>
+      ) : null}
 
       {demo && !wide ? (
         <Rise i={0}>

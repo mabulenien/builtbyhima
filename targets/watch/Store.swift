@@ -487,6 +487,8 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
     guard var sets = log[e.id], !sets.isEmpty else { return }
     sets[sets.count - 1].rir = rir
     log[e.id] = sets
+    // 3 or more reps left: the next set goes up 2.5 kg (0 left keeps the weight)
+    if rir >= 3 && !e.isBodyweight && setsDone(e) < e.sets { kgPick[e.id] = kg(e) + 2.5 }
     save()
     sendToPhone(e)
   }
