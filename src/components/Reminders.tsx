@@ -90,6 +90,8 @@ export function Reminders() {
     motiv,
     set,
     workoutDone,
+    mealsDone,
+    waterMl,
   } = useApp();
   const { week, meals, streak, workoutsDone } = useData();
   const ar = lang === "ar";
@@ -198,7 +200,8 @@ export function Reminders() {
             url: "/(tabs)/train",
           });
         }
-        if (reminders.workout && !plan.rest) {
+        // today's reminder is skipped once the workout is done
+        if (reminders.workout && !plan.rest && !(i === 0 && workoutDone)) {
           const [h, m] = ramadan ? [16, 0] : [18, 0];
           const first = plan.exercises[0];
           jobs.push({
@@ -226,6 +229,7 @@ export function Reminders() {
           const times = mealTimes(meals.meals.length, ramadan);
           const wd = (day.getDay() + 1) % 7; // 0 = Saturday
           meals.meals.slice(0, times.length).forEach((meal, mi) => {
+            if (i === 0 && mealsDone[meal.id]) return; // already eaten today
             const dish = meal.options?.find((o) => o.days.includes(wd)) ?? meal;
             const [h, m] = times[mi];
             const date = at(day, h, m);
@@ -256,25 +260,20 @@ export function Reminders() {
             });
           });
         }
-        if (reminders.water) {
-          const hours = ramadan ? [18, 20, 22, 0, 2] : [10, 12, 14, 16, 18, 20];
+        if (reminders.water && !(i === 0 && waterMl >= waterGoal)) {
+          // three a day is enough; none left today once the goal is reached
+          const hours = ramadan ? [19, 22, 1] : [10, 14, 18];
           const goal = (waterGoal / 1000).toFixed(1);
           const lines = ar
             ? [
                 `ابدأ يومك بكوب كامل. هدفك ${goal} لتر.`,
-                "كوب الآن. العطش يُشبه الجوع أحياناً.",
-                "نصف اليوم. هل أنت في نصف الطريق لهدفك؟",
-                "كوب قبل التمرين = أداء أقوى.",
-                "كوب الآن، وسجّله في التطبيق.",
-                `آخر كوب لليوم. أكمل الـ${goal} لتر.`,
+                "منتصف اليوم. هل قطعت نصف الطريق إلى هدفك؟",
+                `المرحلة الأخيرة. أكمل ${goal} لتر.`,
               ]
             : [
                 `Start the day with a full glass. Goal today: ${goal} L.`,
-                "A glass now. Thirst often feels like hunger.",
                 "Halfway through the day. Halfway to your goal?",
-                "A glass before training means a stronger session.",
-                "A glass now, then log it in the app.",
-                `Last glass of the day. Finish your ${goal} L.`,
+                `Last stretch. Finish your ${goal} L.`,
               ];
           hours.forEach((h, wi) => {
             const date = at(day, h, 0);
@@ -341,6 +340,8 @@ export function Reminders() {
     reminders.motivation,
     motivSig,
     workoutDone,
+    Object.keys(mealsDone).filter((k) => mealsDone[k]).join(","),
+    waterMl >= waterGoal,
     streak,
     lang,
     ramadan,

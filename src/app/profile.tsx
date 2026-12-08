@@ -110,7 +110,7 @@ export default function Profile() {
           <Card highlight>
             <Row between>
               <Label lime>{t('me.package')}</Label>
-              <Pill lime>{t('me.active')}</Pill>
+              {data.profile && !data.profile.package_name ? <Pill>{t('me.pending')}</Pill> : <Pill lime>{t('me.active')}</Pill>}
             </Row>
             <Txt v="display" size={18} style={{ marginTop: sc(5), marginBottom: sc(8) }}>
               {data.profile?.package_name || t('me.pkgName')}
