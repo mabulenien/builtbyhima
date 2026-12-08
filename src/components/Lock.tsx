@@ -10,7 +10,7 @@ import { Logo } from './Logo';
 import { Txt } from './Txt';
 
 // App lock. When it is switched on in the profile, the app asks for Face ID / fingerprint
-// (or the phone's passcode) when it opens, and again after a minute in the background.
+// (or the phone's passcode) when it opens from fully closed only.
 
 const AWAY_MS = 60_000;
 
@@ -72,21 +72,7 @@ export function Lock() {
     if (on && locked) unlock();
   }, [on, locked, unlock]);
 
-  // lock again after a while in the background
-  useEffect(() => {
-    if (!on) return;
-    const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'background') leftAt.current = Date.now();
-      else if (s === 'active' && leftAt.current && !asking.current) {
-        if (Date.now() - leftAt.current > AWAY_MS) {
-          setFails(0);
-          setLocked(true);
-        }
-        leftAt.current = 0;
-      }
-    });
-    return () => sub.remove();
-  }, [on]);
+  // owner's rule: Face ID only when the app starts fresh (fully closed, then opened), never on return from the background
 
   if (!on || !locked) return null;
   // first try: only a dark cover under the opening animation (no second intro screen)
