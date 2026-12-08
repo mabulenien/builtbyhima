@@ -6,6 +6,7 @@
 const en = {
   // common
   'common.continue': 'Continue',
+  'common.save': 'Save',
   'common.back': 'Back',
   'common.done': 'Done',
   'common.kg': 'kg',
@@ -111,6 +112,11 @@ const en = {
   'ob.body.goal': 'Goal weight',
   'ob.body.tap': 'Tap a number to type it',
   'ob.finish': "Let's go",
+  'ob.pick': 'Tap the answer that fits you',
+  'ob.body.need': 'Set your weight and height first',
+  'me.details': 'My details',
+  'me.detailsD': 'Name, goal, check-in day, weight, height',
+  'me.detailsSaved': 'Your details are saved',
 
   // days (index 0 = Saturday, Egyptian week)
   'day.0': 'Sat',
@@ -130,6 +136,10 @@ const en = {
 
   // 03 home
   'home.hi': 'Hi {name}',
+  'home.hiThere': 'Hi there',
+  'home.day1': 'Day 1',
+  'home.day1D': 'Start {w} kg · goal {g} kg',
+  'home.atGoal': 'You reached your goal weight',
   'home.today': 'today',
   'home.workout': 'Workout',
   'home.meals': 'Meals',
@@ -434,6 +444,7 @@ export type StringKey = keyof typeof en;
 
 const ar: Record<StringKey, string> = {
   'common.continue': 'متابعة',
+  'common.save': 'حفظ',
   'common.back': 'رجوع',
   'common.done': 'تم',
   'common.kg': 'كجم',
@@ -536,6 +547,11 @@ const ar: Record<StringKey, string> = {
   'ob.body.goal': 'الوزن المستهدف',
   'ob.body.tap': 'اضغط على الرقم لتعديله',
   'ob.finish': 'لنبدأ',
+  'ob.pick': 'اختر الإجابة التي تناسبك',
+  'ob.body.need': 'أدخل وزنك وطولك أولًا',
+  'me.details': 'بياناتي',
+  'me.detailsD': 'الاسم والهدف ويوم المتابعة والوزن والطول',
+  'me.detailsSaved': 'حُفظت بياناتك',
 
   'day.0': 'سبت',
   'day.1': 'أحد',
@@ -553,6 +569,10 @@ const ar: Record<StringKey, string> = {
   'dayFull.6': 'الجمعة',
 
   'home.hi': 'أهلاً {name}',
+  'home.hiThere': 'أهلاً بك',
+  'home.day1': 'اليوم الأول',
+  'home.day1D': 'البداية {w} كجم · الهدف {g} كجم',
+  'home.atGoal': 'وصلت إلى وزنك المستهدف',
   'home.today': 'اليوم',
   'home.workout': 'التمرين',
   'home.meals': 'الوجبات',

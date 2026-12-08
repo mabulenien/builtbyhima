@@ -205,6 +205,12 @@ export default function Profile() {
 
       <Rise i={4}>
         <Card padV={4} padH={12}>
+          <Press onPress={() => router.push('/onboarding?edit=1' as never)}>
+            <ItemRow icon="me" title={t('me.details')} sub={t('me.detailsD')}>
+              {chev}
+            </ItemRow>
+          </Press>
+          <Divider />
           <Press onPress={() => router.navigate('/(tabs)/progress')}>
             <ItemRow icon="chart" title={t('me.progress')}>
               {chev}

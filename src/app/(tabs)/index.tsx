@@ -47,9 +47,12 @@ export default function Home() {
     pool[(new Date().getDate() + new Date().getMonth()) % pool.length][lang];
   const current = weights[weights.length - 1];
   const lost = weights[0] - current;
-  const toGo = Math.max(0, current - goalWeight);
+  // works both ways: losing weight or gaining it (goal above the start)
+  const toGo = Math.abs(current - goalWeight);
   const trend = weights;
-  const goalPct = Math.max(0, Math.min(1, lost / Math.max(0.1, weights[0] - goalWeight)));
+  const way = Math.sign(weights[0] - goalWeight) || 1;
+  const goalPct = Math.max(0, Math.min(1, (lost * way) / Math.max(0.1, Math.abs(weights[0] - goalWeight))));
+  const dayOne = weights.length < 2;
 
   return (
     <Screen tabs>
@@ -62,7 +65,7 @@ export default function Home() {
                 {longDate(new Date(), lang)}
               </Txt>
               <Txt w={800} size={16}>
-                {t('home.hi', { name: name || '…' })}
+                {name ? t('home.hi', { name }) : t('home.hiThere')}
               </Txt>
             </View>
           </Row>
@@ -187,10 +190,10 @@ export default function Home() {
           <Row gap={12} style={{ marginTop: sc(8) }}>
             <View style={{ flex: 1 }}>
               <Txt v="num" size={24} lime>
-                {t(lost >= 0 ? 'home.lost' : 'home.gained', { n: Math.abs(lost).toFixed(1) })}
+                {dayOne ? t('home.day1') : t(lost >= 0 ? 'home.lost' : 'home.gained', { n: Math.abs(lost).toFixed(1) })}
               </Txt>
               <Txt size={11} muted>
-                {t('home.toGo', { n: toGo.toFixed(1) })}
+                {toGo < 0.1 ? t('home.atGoal') : dayOne ? t('home.day1D', { w: current.toFixed(1), g: goalWeight.toFixed(1) }) : t('home.toGo', { n: toGo.toFixed(1) })}
               </Txt>
             </View>
             <MiniChart data={trend} color={c.lime} />

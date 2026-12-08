@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '../data/nav';
 import React, { useState } from 'react';
 import { TextInput, View } from 'react-native';
@@ -21,19 +21,35 @@ export default function Onboarding() {
   const { c, t, n, set } = app;
   const d = useDir();
   const [step, setStep] = useState(1);
+  // opened from Profile > My details: everything is already answered, and Finish saves and goes back
+  const edit = useLocalSearchParams<{ edit?: string }>().edit === '1';
+  // nothing is chosen for the person: each answer is empty until they tap it
+  const [picked, setPicked] = useState<Record<string, boolean>>(() =>
+    edit ? { sex: true, goal: true, how: true, day: true, weight: true, height: true } : ({} as Record<string, boolean>),
+  );
+  const pick = (k: string) => setPicked((p) => (p[k] ? p : { ...p, [k]: true }));
 
   const data = useData();
   const [saving, setSaving] = useState(false);
 
   const next = async () => {
     if (step === 1 && !app.name.trim()) return app.showToast(t('ob.name.ph'));
+    if (step === 1 && !picked.sex) return app.showToast(t('ob.pick'));
+    if (step === 2 && !picked.goal) return app.showToast(t('ob.pick'));
+    if (step === 3 && !picked.how) return app.showToast(t('ob.pick'));
+    if (step === 4 && !picked.day) return app.showToast(t('ob.pick'));
+    if (step === 5 && !(picked.weight && picked.height)) return app.showToast(t('ob.body.need'));
     if (step < TOTAL) return setStep(step + 1);
+    if (edit && !data.session) {
+      success();
+      return goBack();
+    }
     if (!data.session) {
       // last step: make the account, which saves these answers
       router.push('/auth?mode=signup');
       return;
     }
-    // already signed in (set up on a new account): save the answers now
+    // signed in (a new account, or editing My details): save the answers now
     if (saving) return;
     setSaving(true);
     const err = await data.saveProfile({
@@ -48,9 +64,14 @@ export default function Onboarding() {
       lang: app.lang,
       onboarded: true,
     });
+    // edits also reach the app at once (the profile copy follows after a refresh)
     setSaving(false);
     if (err) return app.showToast(t('auth.err.failed'));
     success();
+    if (edit) {
+      app.showToast(t('me.detailsSaved'));
+      return goBack();
+    }
     set({ onboarded: true });
     router.replace('/(tabs)');
   };
@@ -65,7 +86,7 @@ export default function Onboarding() {
   };
 
   return (
-    <Screen gap={14} footer={<Btn title={step === TOTAL ? t('ob.finish') : t('common.continue')} onPress={next} />}>
+    <Screen gap={14} footer={<Btn title={step === TOTAL ? t(edit ? 'common.save' : 'ob.finish') : t('common.continue')} onPress={next} />}>
       <Row between style={{ marginTop: sc(2) }}>
         <IconBtn name="back" mirror onPress={back} label={t('common.back')} />
         <Txt size={11} muted>
@@ -105,7 +126,7 @@ export default function Onboarding() {
             <Label style={{ marginTop: sc(6) }}>{t('ob.sex')}</Label>
             <Row gap={8}>
               {(['male', 'female'] as const).map((s) => (
-                <Choice key={s} on={app.sex === s} onPress={() => set({ sex: s })} title={t(s === 'male' ? 'ob.male' : 'ob.female')} />
+                <Choice key={s} on={!!picked.sex && app.sex === s} onPress={() => (pick('sex'), set({ sex: s }))} title={t(s === 'male' ? 'ob.male' : 'ob.female')} />
               ))}
             </Row>
           </>
@@ -115,8 +136,8 @@ export default function Onboarding() {
           (['fat', 'muscle', 'fit'] as Goal[]).map((g) => (
             <Choice
               key={g}
-              on={app.goal === g}
-              onPress={() => set({ goal: g })}
+              on={!!picked.goal && app.goal === g}
+              onPress={() => (pick('goal'), set({ goal: g }))}
               title={t(`ob.goal.${g}` as StringKey)}
               sub={t(`ob.goal.${g}.d` as StringKey)}
               check
@@ -125,8 +146,8 @@ export default function Onboarding() {
 
         {step === 3 && (
           <>
-            <Choice on={app.coached} onPress={() => set({ coached: true })} title={t('ob.how.hima')} sub={t('ob.how.hima.d')} check />
-            <Choice on={!app.coached} onPress={() => set({ coached: false })} title={t('ob.how.own')} sub={t('ob.how.own.d')} check />
+            <Choice on={!!picked.how && app.coached} onPress={() => (pick('how'), set({ coached: true }))} title={t('ob.how.hima')} sub={t('ob.how.hima.d')} check />
+            <Choice on={!!picked.how && !app.coached} onPress={() => (pick('how'), set({ coached: false }))} title={t('ob.how.own')} sub={t('ob.how.own.d')} check />
           </>
         )}
 
@@ -137,9 +158,9 @@ export default function Onboarding() {
             </Txt>
             <Row gap={6} style={{ flexWrap: 'wrap' }}>
               {[0, 1, 2, 3, 4, 5, 6].map((i) => {
-                const on = app.checkinDay === i;
+                const on = !!picked.day && app.checkinDay === i;
                 return (
-                  <Press key={i} onPress={() => set({ checkinDay: i })}>
+                  <Press key={i} onPress={() => (pick('day'), set({ checkinDay: i }))}>
                     <View
                       style={{
                         paddingVertical: sc(9),
@@ -164,9 +185,9 @@ export default function Onboarding() {
             <Txt size={12} muted>
               {t('ob.body.tap')}
             </Txt>
-            <Stepper label={t('ob.body.weight')} unit={t('common.kg')} value={app.weight} step={0.5} min={30} max={300} onChange={(v) => set({ weight: v })} />
-            <Stepper label={t('ob.body.height')} unit={t('common.cm')} value={app.height} step={1} min={120} max={230} onChange={(v) => set({ height: v })} />
-            <Stepper label={t('ob.body.goal')} unit={t('common.kg')} value={app.goalWeight} step={0.5} min={30} max={300} onChange={(v) => set({ goalWeight: v })} />
+            <Stepper label={t('ob.body.weight')} unit={t('common.kg')} value={app.weight} step={0.5} min={30} max={300} onChange={(v) => (pick('weight'), set({ weight: v, ...(picked.goalW ? {} : { goalWeight: Math.round((app.goal === 'fat' ? v * 0.92 : app.goal === 'muscle' ? v + 4 : v) * 2) / 2 }) }))} />
+            <Stepper label={t('ob.body.height')} unit={t('common.cm')} value={app.height} step={1} min={120} max={230} onChange={(v) => (pick('height'), set({ height: v }))} />
+            <Stepper label={t('ob.body.goal')} unit={t('common.kg')} value={app.goalWeight} step={0.5} min={30} max={300} onChange={(v) => (pick('goalW'), set({ goalWeight: v }))} />
           </>
         )}
       </Rise>

@@ -58,7 +58,7 @@ export default function Progress() {
       ...new Set([0, Math.round(last / 3), Math.round((2 * last) / 3), last]),
     ];
   }, [weights.length]);
-  const toGoal = Math.max(0, current - goalWeight);
+  const toGoal = Math.abs(current - goalWeight);
 
   // chart geometry (same proportions as the mockup)
   const W = 290;
@@ -148,10 +148,10 @@ export default function Progress() {
                 </View>
                 <View>
                   <Txt v="num" size={18} lime align="end">
-                    {n(signed(-lost))} {t("common.kg")}
+                    {weights.length < 2 ? t("home.day1") : `${n(signed(-lost))} ${t("common.kg")}`}
                   </Txt>
                   <Txt size={11} muted align="end">
-                    {t("pr.toGoal", { n: toGoal.toFixed(1) })}
+                    {toGoal < 0.1 ? t("home.atGoal") : t("pr.toGoal", { n: toGoal.toFixed(1) })}
                   </Txt>
                 </View>
               </Row>
