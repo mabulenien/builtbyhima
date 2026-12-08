@@ -1,7 +1,9 @@
 import ExpoModulesCore
 import WatchConnectivity
 
-// Sends today's workout (JSON text) to the BBH Apple Watch app.
+// Sends the coming week's workouts (JSON text) to the BBH Apple Watch app, and receives the sets
+// ticked on the watch. The last week sent is kept on the phone, so the watch can ask for it any
+// time (WatchConnectivity wakes this app in the background), even when nobody opened the app today.
 public class WatchBridgeModule: Module {
   public func definition() -> ModuleDefinition {
     Name("WatchBridge")
@@ -25,8 +27,14 @@ public class WatchBridgeModule: Module {
       WatchLink.shared.listening = false
     }
 
+    /// Old builds' JS: today's workout only.
     Function("sendToday") { (json: String) in
-      WatchLink.shared.send(json)
+      WatchLink.shared.send(today: json, week: nil)
+    }
+
+    /// {"lang","days":[day, day, ...]} for the next 7 days.
+    Function("sendWeek") { (json: String) in
+      WatchLink.shared.send(today: nil, week: json)
     }
 
     Function("watchReady") { () -> Bool in
@@ -37,9 +45,18 @@ public class WatchBridgeModule: Module {
   }
 }
 
+/// Starts the watch link as soon as the app launches (also when iOS wakes it in the background for the watch).
+public class WatchBridgeAppDelegate: ExpoAppDelegateSubscriber {
+  public func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+    WatchLink.shared.activate()
+    return true
+  }
+}
+
 final class WatchLink: NSObject, WCSessionDelegate {
   static let shared = WatchLink()
-  private var pending: String?
+  private let weekKey = "bbh.watch.week"
+  private let todayKey = "bbh.watch.today"
   var onSets: ((String) -> Void)?
   var listening = false
   /// sets that came in before the app was listening
@@ -52,25 +69,48 @@ final class WatchLink: NSObject, WCSessionDelegate {
     if s.activationState == .notActivated { s.activate() }
   }
 
-  func send(_ json: String) {
-    pending = json
+  func send(today: String?, week: String?) {
+    let d = UserDefaults.standard
+    if let today { d.set(today, forKey: todayKey) }
+    if let week { d.set(week, forKey: weekKey) }
     activate()
-    flush()
+    flush(queue: true)
   }
 
-  private func flush() {
+  private var context: [String: Any] {
+    var ctx: [String: Any] = ["at": Date().timeIntervalSince1970]
+    if let w = UserDefaults.standard.string(forKey: weekKey) { ctx["week"] = w }
+    if let t = UserDefaults.standard.string(forKey: todayKey) { ctx["today"] = t }
+    return ctx
+  }
+
+  /// Latest plan as the app context (the watch reads it at launch), and once in the background
+  /// queue (delivered even if the watch app isn't running right now).
+  private func flush(queue: Bool) {
     guard WCSession.isSupported() else { return }
     let s = WCSession.default
-    guard s.activationState == .activated, let json = pending else { return }
-    do {
-      try s.updateApplicationContext(["today": json, "at": Date().timeIntervalSince1970])
-    } catch {
-      // No paired watch or the watch app is not installed: nothing to do.
+    guard s.activationState == .activated, s.isPaired, s.isWatchAppInstalled else { return }
+    let ctx = context
+    guard ctx["week"] != nil || ctx["today"] != nil else { return }
+    try? s.updateApplicationContext(ctx)
+    if queue, let w = ctx["week"] as? String {
+      s.outstandingUserInfoTransfers.filter { $0.userInfo["week"] != nil }.forEach { $0.cancel() }
+      s.transferUserInfo(["week": w])
     }
   }
 
   func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
-    flush()
+    flush(queue: false)
+  }
+
+  func sessionWatchStateDidChange(_ session: WCSession) {
+    // e.g. the watch app was just installed
+    flush(queue: true)
+  }
+
+  /// The watch asks for the plan (it opened and has nothing for today).
+  func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+    replyHandler(context)
   }
 
   func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {

@@ -34,6 +34,7 @@ const W = {
   save: ['Save', 'حفظ'],
   cancel: ['Cancel', 'إلغاء'],
   remove: ['Remove', 'حذف'],
+  mineHint: ['Tap one to edit it, or × to remove it.', 'اضغط على المكمّل لتعديله، أو × لحذفه.'],
   saved: ['Saved. You will get a reminder.', 'حُفظ. سيصلك تذكير.'],
   savedWeb: ['Saved', 'حُفظ'],
   nTitle: ['Supplement time', 'موعد المكمّل'],
@@ -77,7 +78,7 @@ export default function Supplements() {
     success();
     const ok = s.reminders ? await askNotifications() : false;
     showToast(L(ok ? 'saved' : 'savedWeb'));
-  }} onRemove={s.items.some((x) => x.id === edit.id) ? () => {
+  }} mine={s.items.some((x) => x.id === edit.id) ? undefined : { items: s.items, remove: s.remove }} onRemove={s.items.some((x) => x.id === edit.id) ? () => {
     s.remove(edit.id);
     setEdit(null);
   } : undefined} />;
@@ -146,7 +147,7 @@ export default function Supplements() {
               {s.doses.map((x, i) => {
                 const done = s.done.includes(x.key);
                 return (
-                  <Press key={x.key} onPress={() => s.toggle(x.key)} accessibilityLabel={nm(x.item)}>
+                  <Press key={x.key} onPress={() => s.toggle(x.key)} onLongPress={() => setEdit(x.item)} accessibilityLabel={nm(x.item)}>
                     <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(12), paddingVertical: sc(10), borderTopWidth: i ? 1 : 0, borderTopColor: c.line, opacity: done ? 0.55 : 1 }}>
                       <Txt v="num" size={13} muted style={{ width: sc(62) }} latin>
                         {showTime(x.time)}
@@ -199,16 +200,26 @@ export default function Supplements() {
         <Rise i={4}>
           <Card>
             <Label>{L('mine')}</Label>
+            <Txt size={10.5} muted style={{ marginTop: sc(2) }}>
+              {L('mineHint')}
+            </Txt>
             <View style={{ flexDirection: d.row, flexWrap: 'wrap', gap: sc(8), marginTop: sc(8) }}>
               {s.items.map((it) => (
-                <Press key={it.id} onPress={() => setEdit(it)}>
-                  <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(6), borderRadius: 999, paddingVertical: sc(7), paddingHorizontal: sc(12), backgroundColor: c.panel2 }}>
-                    <View style={{ width: sc(8), height: sc(8), borderRadius: sc(4), backgroundColor: it.color }} />
-                    <Txt w={700} size={12}>
-                      {nm(it)}
-                    </Txt>
-                  </View>
-                </Press>
+                <View key={it.id} style={{ flexDirection: d.row, alignItems: 'center', borderRadius: 999, backgroundColor: c.panel2 }}>
+                  <Press onPress={() => setEdit(it)}>
+                    <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(6), paddingVertical: sc(7), paddingStart: sc(12), paddingEnd: sc(6) }}>
+                      <View style={{ width: sc(8), height: sc(8), borderRadius: sc(4), backgroundColor: it.color }} />
+                      <Txt w={700} size={12}>
+                        {nm(it)}
+                      </Txt>
+                    </View>
+                  </Press>
+                  <Press onPress={() => s.remove(it.id)} accessibilityLabel={`${L('remove')} ${nm(it)}`}>
+                    <View style={{ paddingVertical: sc(7), paddingStart: sc(4), paddingEnd: sc(10) }}>
+                      <Icon name="close" size={sc(12)} color={c.muted} />
+                    </View>
+                  </Press>
+                </View>
               ))}
             </View>
           </Card>
@@ -224,7 +235,7 @@ export default function Supplements() {
   );
 }
 
-function Editor({ initial, onSave, onCancel, onRemove }: { initial: Supp; onSave: (s: Supp) => void; onCancel: () => void; onRemove?: () => void }) {
+function Editor({ initial, onSave, onCancel, onRemove, mine }: { initial: Supp; onSave: (s: Supp) => void; onCancel: () => void; onRemove?: () => void; mine?: { items: Supp[]; remove: (id: string) => void } }) {
   const { c, lang, showToast } = useApp();
   const d = useDir();
   const L = useL(W);
@@ -277,6 +288,29 @@ function Editor({ initial, onSave, onCancel, onRemove }: { initial: Supp; onSave
           </Txt>
         </Row>
       </Rise>
+      {mine?.items.length ? (
+        <Rise i={1}>
+          <Card>
+            <Label>{L('mine')}</Label>
+            {mine.items.map((x, i) => (
+              <View key={x.id} style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10), paddingVertical: sc(9), borderTopWidth: i ? 1 : 0, borderTopColor: c.line }}>
+                <View style={{ width: sc(8), height: sc(8), borderRadius: sc(4), backgroundColor: x.color }} />
+                <Txt w={700} size={13} style={{ flex: 1 }}>
+                  {lang === 'ar' ? x.ar ?? x.name : x.name}
+                </Txt>
+                <Press onPress={() => mine.remove(x.id)} accessibilityLabel={L('remove')}>
+                  <Row gap={5}>
+                    <Icon name="trash" size={sc(14)} color={c.muted} />
+                    <Txt size={12} muted w={700}>
+                      {L('remove')}
+                    </Txt>
+                  </Row>
+                </Press>
+              </View>
+            ))}
+          </Card>
+        </Rise>
+      ) : null}
       <Rise i={1}>
         <Label>{L('pick')}</Label>
         <View style={{ flexDirection: d.row, flexWrap: 'wrap', gap: sc(7), marginTop: sc(8) }}>

@@ -2,9 +2,33 @@ import Foundation
 import WatchConnectivity
 import WatchKit
 
+// The phone's numbers may come as 75, 75.0 or "75": accept all of them.
+extension KeyedDecodingContainer {
+  func num(_ k: Key) -> Double? {
+    if let v = try? decodeIfPresent(Double.self, forKey: k) { return v }
+    if let v = try? decodeIfPresent(String.self, forKey: k) { return Double(v) }
+    return nil
+  }
+  func int(_ k: Key, _ dflt: Int) -> Int { num(k).map { Int($0.rounded()) } ?? dflt }
+  func str(_ k: Key) -> String? {
+    if let v = try? decodeIfPresent(String.self, forKey: k) { return v }
+    return num(k).map { String(Int($0)) }
+  }
+  func bool(_ k: Key) -> Bool {
+    if let v = try? decodeIfPresent(Bool.self, forKey: k) { return v }
+    return (num(k) ?? 0) != 0
+  }
+}
+
 struct WLast: Codable, Hashable {
   let kg: Double
   let reps: Int
+  enum CodingKeys: String, CodingKey { case kg, reps }
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    kg = c.num(.kg) ?? 0
+    reps = c.int(.reps, 0)
+  }
 }
 
 struct WExercise: Codable, Identifiable, Hashable {
@@ -17,6 +41,19 @@ struct WExercise: Codable, Identifiable, Hashable {
   /// weight per set from last time (may be empty)
   let last: [WLast]?
   let bodyweight: Bool?
+
+  enum CodingKeys: String, CodingKey { case id, name, sets, reps, rest, note, last, bodyweight }
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    id = c.str(.id) ?? UUID().uuidString
+    name = c.str(.name) ?? ""
+    sets = max(1, c.int(.sets, 3))
+    reps = c.str(.reps) ?? "10"
+    rest = c.int(.rest, 90)
+    note = c.str(.note)
+    last = (try? c.decodeIfPresent([WLast].self, forKey: .last)) ?? nil
+    bodyweight = c.bool(.bodyweight)
+  }
 
   var isBodyweight: Bool { bodyweight ?? false }
   /// low end of "8–10" (or the number itself)
@@ -35,6 +72,25 @@ struct WDay: Codable {
   let minutes: Int
   let cardio: String?
   let exercises: [WExercise]
+
+  enum CodingKeys: String, CodingKey { case date, lang, dayId, title, rest, minutes, cardio, exercises }
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    date = c.str(.date) ?? ""
+    lang = c.str(.lang)
+    dayId = c.str(.dayId)
+    title = c.str(.title) ?? ""
+    rest = c.bool(.rest)
+    minutes = c.int(.minutes, 60)
+    cardio = c.str(.cardio)
+    exercises = (try? c.decodeIfPresent([WExercise].self, forKey: .exercises)) ?? []
+  }
+}
+
+/// The coming 7 days, as the phone sent them.
+struct WWeek: Codable {
+  let lang: String?
+  let days: [WDay]
 }
 
 struct WSet: Codable, Hashable {
@@ -55,6 +111,10 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   static let shared = Store()
 
   @Published var day: WDay?
+  /// the coming days the phone sent (so the watch knows tomorrow's workout without the phone)
+  @Published var week: [WDay] = []
+  /// last time the phone sent the plan (nil = never)
+  @Published var lastSync: Date?
   /// sets done today, per exercise id
   @Published var log: [String: [WSet]] = [:]
   /// weight picked on the watch for the next set, per exercise id
@@ -65,6 +125,8 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
   @Published var summary: WSummary?
 
   private let dayKey = "bbh.day"
+  private let weekKey = "bbh.week"
+  private let syncKey = "bbh.sync"
   private let logKey = "bbh.log"
   private let logDateKey = "bbh.logDate"
   private var restTimer: Timer?
@@ -73,6 +135,9 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
     super.init()
     let d = UserDefaults.standard
     if let data = d.data(forKey: dayKey), let v = try? JSONDecoder().decode(WDay.self, from: data) { day = v }
+    if let data = d.data(forKey: weekKey), let v = try? JSONDecoder().decode(WWeek.self, from: data) { week = v.days }
+    lastSync = d.object(forKey: syncKey) as? Date
+    pickToday()
     if d.string(forKey: logDateKey) == Store.today,
        let data = d.data(forKey: logKey), let v = try? JSONDecoder().decode([String: [WSet]].self, from: data) {
       log = v
@@ -105,6 +170,7 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
 
   /// Clears yesterday's ticks when the date changes while the app stays open.
   func rollDay() {
+    pickToday()
     if UserDefaults.standard.string(forKey: logDateKey) != Store.today && !log.isEmpty {
       log = [:]
       save()
@@ -217,23 +283,69 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
     WCSession.default.transferUserInfo(["sets": json])
   }
 
-  private func apply(_ ctx: [String: Any]) {
-    guard let text = ctx["today"] as? String, let data = text.data(using: .utf8),
-          let v = try? JSONDecoder().decode(WDay.self, from: data) else { return }
-    DispatchQueue.main.async {
-      if self.day?.date != v.date || self.day?.title != v.title {
-        self.log = [:]
-        self.kgPick = [:]
-        self.path = []
-        self.save()
-      }
-      self.day = v
-      UserDefaults.standard.set(data, forKey: self.dayKey)
+  /// Today's workout from the stored week (the phone may not have been opened today).
+  func pickToday() {
+    guard let v = week.first(where: { $0.date == Store.today }) else { return }
+    setDay(v)
+  }
+
+  private func setDay(_ v: WDay) {
+    if day?.date != v.date || day?.title != v.title {
+      log = [:]
+      kgPick = [:]
+      path = []
+      save()
     }
+    day = v
+    if let data = try? JSONEncoder().encode(v) { UserDefaults.standard.set(data, forKey: dayKey) }
+  }
+
+  private func apply(_ ctx: [String: Any]) {
+    let weekData = (ctx["week"] as? String)?.data(using: .utf8)
+    let todayData = (ctx["today"] as? String)?.data(using: .utf8)
+    let w = weekData.flatMap { try? JSONDecoder().decode(WWeek.self, from: $0) }
+    let t = todayData.flatMap { try? JSONDecoder().decode(WDay.self, from: $0) }
+    guard w != nil || t != nil else { return }
+    DispatchQueue.main.async {
+      if let w, let weekData {
+        self.week = w.days
+        UserDefaults.standard.set(weekData, forKey: self.weekKey)
+      }
+      if let today = self.week.first(where: { $0.date == Store.today }) {
+        self.setDay(today)
+      } else if let t {
+        self.setDay(t)
+      }
+      self.lastSync = Date()
+      UserDefaults.standard.set(self.lastSync, forKey: self.syncKey)
+    }
+  }
+
+  /// Asks the iPhone for the plan (iOS wakes the BBH app in the background to answer).
+  func askPhone() {
+    guard WCSession.isSupported(), WCSession.default.activationState == .activated, WCSession.default.isReachable else { return }
+    WCSession.default.sendMessage(["want": "week"], replyHandler: { [weak self] reply in
+      self?.apply(reply)
+    }, errorHandler: nil)
+  }
+
+  /// Nothing for today yet: ask the phone.
+  func refreshIfNeeded() {
+    rollDay()
+    if day == nil || isStale { askPhone() }
   }
 
   func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
     apply(session.receivedApplicationContext)
+    DispatchQueue.main.async { self.refreshIfNeeded() }
+  }
+
+  func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+    apply(userInfo)
+  }
+
+  func sessionReachabilityDidChange(_ session: WCSession) {
+    if session.isReachable { DispatchQueue.main.async { self.refreshIfNeeded() } }
   }
 
   func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {

@@ -81,6 +81,8 @@ const en = {
   'lock.title': 'Locked for your privacy',
   'lock.btn': 'Unlock with Face ID',
   'lock.prompt': 'Unlock BuiltByHima',
+  'lock.passcode': 'Use Passcode',
+  'lock.usePasscode': 'Use iPhone passcode',
 
   // 02 onboarding
   'ob.step': 'Step {n} of {total} · about 1 min',
@@ -505,6 +507,8 @@ const ar: Record<StringKey, string> = {
   'lock.title': 'مقفل لحماية خصوصيتك',
   'lock.btn': 'افتح بـ Face ID',
   'lock.prompt': 'افتح BuiltByHima',
+  'lock.passcode': 'استخدم رمز الدخول',
+  'lock.usePasscode': 'استخدم رمز الدخول للآيفون',
 
   'ob.step': 'الخطوة {n} من {total} · دقيقة واحدة تقريباً',
   'ob.name.title': 'ما\nاسمك؟',

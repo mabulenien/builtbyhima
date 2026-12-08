@@ -50,8 +50,10 @@ export function Press({
   haptic = true,
   disabled,
   accessibilityLabel,
+  onLongPress,
 }: {
   onPress?: () => void;
+  onLongPress?: () => void;
   style?: StyleProp<ViewStyle>;
   children: React.ReactNode;
   haptic?: boolean;
@@ -69,6 +71,7 @@ export function Press({
         if (haptic) tap();
         onPress?.();
       }}
+      onLongPress={onLongPress}
       style={({ pressed }) => [style, { opacity: pressed ? 0.75 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] }]}
     >
       {children}

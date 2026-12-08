@@ -44,12 +44,9 @@ if (Platform.OS !== 'web') {
   });
 }
 
+// new people start with an empty list and add their own
 const sample: Saved = {
   items: [
-    { id: 'd3', name: 'Vitamin D3', ar: 'فيتامين د3', doseAr: 'كبسولة واحدة', dose: '1 capsule', times: ['09:00'], withFood: true, color: '#F5C542' },
-    { id: 'o3', name: 'Omega-3', ar: 'أوميغا 3', doseAr: 'كبسولتان', dose: '2 softgels', times: ['14:00'], withFood: true, color: '#5AB8FF' },
-    { id: 'cr', name: 'Creatine', ar: 'كرياتين', doseAr: '5 غ', dose: '5 g', times: ['18:00'], withFood: false, color: '#D4FF3F' },
-    { id: 'mg', name: 'Magnesium', ar: 'مغنيسيوم', doseAr: 'قرص واحد', dose: '1 tablet', times: ['22:00'], withFood: false, color: '#B79CFF' },
   ],
   taken: {},
   reminders: true,

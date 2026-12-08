@@ -1,7 +1,8 @@
-// Keeps the Apple Watch app up to date with today's workout (names in the app's language),
+// Keeps the Apple Watch app up to date with the coming week's workouts (names in the app's language),
 // and saves the sets ticked on the watch like sets ticked in the app.
 import { useEffect } from 'react';
-import { onWatchSets, sendTodayToWatch } from '../../modules/watch-bridge';
+import { AppState } from 'react-native';
+import { onWatchSets, sendWeekToWatch } from '../../modules/watch-bridge';
 import { dayList } from '../data/plan';
 import { useApp } from '../state/app';
 import { useData } from '../state/data';
@@ -11,33 +12,46 @@ const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 export function WatchSync() {
   const { lang } = useApp();
   const { week, logSets } = useData();
-  const day = week?.[0];
+  // the whole coming week, each day with its date, so the watch has the plan even when the phone app isn't opened
+  const sig = (week ?? []).map((d) => `${d.id}:${d.rest ? 1 : 0}:${d.exercises.length}`).join('|');
   useEffect(() => {
-    if (!day) return;
+    if (!week?.length) return;
     const ar = lang === 'ar';
-    const payload = {
-      date: ymd(new Date()),
-      lang,
-      dayId: day.id,
-      title: ar ? day.ar : day.en,
-      rest: !!day.rest,
-      minutes: day.minutes,
-      cardio: day.cardio ? `${day.cardio.minutes} min · ${ar ? day.cardio.ar : day.cardio.en}` : null,
-      exercises: day.rest
-        ? []
-        : dayList(day).map((e) => ({
-            id: e.id,
-            name: ar ? e.ar : e.en,
-            sets: e.sets,
-            reps: e.reps,
-            rest: e.rest ?? 90,
-            note: e.note ? (ar ? e.note.ar : e.note.en) : null,
-            bodyweight: !!e.bodyweight,
-            last: (e.last ?? []).map((l) => ({ kg: l.kg, reps: l.reps })),
-          })),
-    };
-    sendTodayToWatch(JSON.stringify(payload));
-  }, [day, lang]);
+    const int = (v: unknown, dflt: number) => Math.round(Number(v)) || dflt;
+    const now = new Date();
+    const days = week.slice(0, 7).map((day, i) => {
+      const date = new Date(now);
+      date.setDate(now.getDate() + i);
+      return {
+        date: ymd(date),
+        lang,
+        dayId: String(day.id),
+        title: String((ar ? day.ar : day.en) ?? ''),
+        rest: !!day.rest,
+        minutes: int(day.minutes, 60),
+        cardio: day.cardio?.minutes ? `${int(day.cardio.minutes, 0)} min · ${ar ? day.cardio.ar : day.cardio.en}` : null,
+        exercises: day.rest
+          ? []
+          : dayList(day).map((e) => ({
+              id: String(e.id),
+              name: String((ar ? e.ar : e.en) ?? ''),
+              sets: int(e.sets, 3),
+              reps: String(e.reps ?? '10'),
+              rest: int(e.rest, 90),
+              note: e.note ? String(ar ? e.note.ar : e.note.en) : null,
+              bodyweight: !!e.bodyweight,
+              last: (e.last ?? []).map((l) => ({ kg: Number(l.kg) || 0, reps: int(l.reps, 0) })),
+            })),
+      };
+    });
+    sendWeekToWatch(JSON.stringify({ lang, days }), JSON.stringify(days[0]));
+    // send again whenever the app comes back to the front (a new day, or the watch app was just installed)
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') sendWeekToWatch(JSON.stringify({ lang, days }), JSON.stringify(days[0]));
+    });
+    return () => sub.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig, lang, new Date().toDateString()]);
 
   useEffect(
     () =>

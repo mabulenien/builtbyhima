@@ -15,10 +15,15 @@ import { Txt } from './Txt';
 const AWAY_MS = 60_000;
 
 /** Asks the phone to check the person. True when they passed. */
-export async function askFace(message: string) {
+export async function askFace(message: string, passcodeLabel?: string) {
   if (Platform.OS === 'web') return true;
   try {
-    const r = await LocalAuthentication.authenticateAsync({ promptMessage: message });
+    // the phone's passcode is always allowed: iOS shows the passcode button as soon as Face ID fails
+    const r = await LocalAuthentication.authenticateAsync({
+      promptMessage: message,
+      fallbackLabel: passcodeLabel,
+      disableDeviceFallback: false,
+    });
     return r.success;
   } catch {
     return false;
@@ -40,20 +45,26 @@ export function Lock() {
   const { session } = useData();
   const on = lock && !!session && Platform.OS !== 'web';
   const [locked, setLocked] = useState(on);
+  // failed tries since it locked: the first one runs quietly behind the opening animation
+  const [fails, setFails] = useState(0);
   const asking = useRef(false);
   const leftAt = useRef(0);
 
   const unlock = useCallback(async () => {
     if (asking.current) return;
     asking.current = true;
-    const ok = await askFace(t('lock.prompt'));
+    const ok = await askFace(t('lock.prompt'), t('lock.passcode'));
     asking.current = false;
-    if (ok) setLocked(false);
+    if (ok) {
+      setLocked(false);
+      setFails(0);
+    } else setFails((f) => f + 1);
   }, [t]);
 
   // lock when it is switched on / the person logs in; open when switched off
   useEffect(() => {
     setLocked(on);
+    setFails(0);
   }, [on]);
 
   // ask as soon as it is locked
@@ -67,7 +78,10 @@ export function Lock() {
     const sub = AppState.addEventListener('change', (s) => {
       if (s === 'background') leftAt.current = Date.now();
       else if (s === 'active' && leftAt.current && !asking.current) {
-        if (Date.now() - leftAt.current > AWAY_MS) setLocked(true);
+        if (Date.now() - leftAt.current > AWAY_MS) {
+          setFails(0);
+          setLocked(true);
+        }
         leftAt.current = 0;
       }
     });
@@ -75,7 +89,16 @@ export function Lock() {
   }, [on]);
 
   if (!on || !locked) return null;
-  return <LockView title={t('lock.title')} btn={t('lock.btn')} onUnlock={unlock} />;
+  // first try: only a dark cover under the opening animation (no second intro screen)
+  if (fails === 0) return <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 99, backgroundColor: '#030A0D' }} />;
+  return (
+    <LockView
+      title={t('lock.title')}
+      btn={t('lock.btn')}
+      onUnlock={unlock}
+      passcode={fails >= 2 ? t('lock.usePasscode') : undefined}
+    />
+  );
 }
 
 /** Face ID glyph, drawn thin so it reads as Apple-like, not as a sticker. */
@@ -89,7 +112,7 @@ function FaceGlyph({ size, color }: { size: number; color: string }) {
   );
 }
 
-export function LockView({ title, btn, onUnlock }: { title: string; btn: string; onUnlock: () => void }) {
+export function LockView({ title, btn, onUnlock, passcode }: { title: string; btn: string; onUnlock: () => void; passcode?: string }) {
   const fade = useRef(new Animated.Value(0)).current;
   const breathe = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -147,6 +170,13 @@ export function LockView({ title, btn, onUnlock }: { title: string; btn: string;
         <Txt size={12} color="rgba(242,240,234,0.6)" style={{ marginTop: sc(12), letterSpacing: 0.3 }}>
           {btn}
         </Txt>
+        {passcode ? (
+          <Pressable onPress={onUnlock} accessibilityRole="button" hitSlop={12} style={{ marginTop: sc(22) }}>
+            <Txt size={13} w={700} color="#FC931F">
+              {passcode}
+            </Txt>
+          </Pressable>
+        ) : null}
       </Animated.View>
     </View>
   );

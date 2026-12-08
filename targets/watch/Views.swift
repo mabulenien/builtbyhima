@@ -161,7 +161,7 @@ struct HomeView: View {
     .navigationTitle {
       Text("bbh").font(.system(.headline, design: .rounded).weight(.heavy)) + Text(".").font(.system(.headline, design: .rounded).weight(.heavy)).foregroundColor(.bbhOrange)
     }
-    .onAppear { store.rollDay() }
+    .onAppear { store.refreshIfNeeded() }
     .confirmationDialog(store.t("Finish workout?", "إنهاء التمرين؟"), isPresented: $confirmEnd) {
       Button(store.t("Finish and save", "إنهاء وحفظ")) { finish() }
       Button(store.t("Keep going", "أكمل"), role: .cancel) {}
@@ -244,7 +244,7 @@ struct HomeView: View {
         Image(systemName: "iphone.gen3").font(.title2).foregroundStyle(Color.bbhOrange)
       }
       Text(store.t("Open BBH on your iPhone", "افتح BBH على الآيفون")).font(.system(.headline, design: .rounded)).multilineTextAlignment(.center)
-      Text(store.t("Your workout for today will appear here.", "تمرين اليوم هيظهر هنا."))
+      Text(store.t("Your workout for today will appear here.", "تمرين اليوم سيظهر هنا."))
         .font(.footnote).foregroundStyle(Color.bbhMuted).multilineTextAlignment(.center)
     }
     .padding(.top, 8)
