@@ -148,7 +148,7 @@ export default function Progress() {
                 </View>
                 <View>
                   <Txt v="num" size={18} lime align="end">
-                    {weights.length < 2 ? t("home.day1") : `${n(signed(-lost))} ${t("common.kg")}`}
+                    {checkins.length === 0 ? t("home.day1") : `${n(signed(-lost))} ${t("common.kg")}`}
                   </Txt>
                   <Txt size={11} muted align="end">
                     {toGoal < 0.1 ? t("home.atGoal") : t("pr.toGoal", { n: toGoal.toFixed(1) })}

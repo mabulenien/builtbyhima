@@ -7,6 +7,7 @@ import { Cardio } from '../../components/Cardio';
 import { Icon } from '../../components/Icon';
 import { live3d } from '../../components/Live3D';
 import { BODY_BG, Mannequin } from '../../components/Mannequin';
+import { PlanWaiting } from '../../components/PlanWaiting';
 import { Screen } from '../../components/Screen';
 import { Label, Txt } from '../../components/Txt';
 import { Card, Divider, Pill, Press, Rise, Row } from '../../components/ui';
@@ -24,7 +25,7 @@ const days = nextDays(7); // the plan is a 7-day cycle that starts today
 export default function Train() {
   const { c, t, n, lang, coached, sex } = useApp();
   const d = useDir();
-  const { week, program } = useData();
+  const { week, program, workoutWaiting } = useData();
   const [sel, setSel] = useState(0);
   const orangeDim = c.mode === 'dark' ? '#C9672F' : '#F29A6C';
   const day = week[sel % week.length];
@@ -35,6 +36,19 @@ export default function Train() {
   }, [dayIds, sex]);
   const isRest = !!day.rest;
 
+  if (workoutWaiting)
+    return (
+      <Screen tabs>
+        <Rise i={0}>
+          <Txt v="display" size={26}>
+            {t('train.title')}
+          </Txt>
+        </Rise>
+        <Rise i={1}>
+          <PlanWaiting kind="workout" />
+        </Rise>
+      </Screen>
+    );
   return (
     <Screen tabs>
       <Rise i={0}>

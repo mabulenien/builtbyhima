@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BuildEntry } from "../../components/Build";
 import { Icon } from "../../components/Icon";
+import { PlanWaiting } from "../../components/PlanWaiting";
 import { Screen } from "../../components/Screen";
 import { Label, Txt } from "../../components/Txt";
 import {
@@ -71,7 +72,7 @@ export default function Food() {
     coached,
     snaps,
   } = useApp();
-  const { meals: todayPlan, planMeals } = useData();
+  const { meals: todayPlan, planMeals, mealsWaiting } = useData();
   const ar = lang === "ar";
   const tr = (en: string, a: string) => (ar ? a : en);
   const [swapFor, setSwapFor] = useState<string | null>(null);
@@ -147,6 +148,19 @@ export default function Food() {
 
   const swapMeal = meals.find((m) => m.id === swapFor);
 
+  if (mealsWaiting)
+    return (
+      <Screen tabs>
+        <Rise i={0}>
+          <Txt v="display" size={26}>
+            {t("food.title")}
+          </Txt>
+        </Rise>
+        <Rise i={1}>
+          <PlanWaiting kind="meals" />
+        </Rise>
+      </Screen>
+    );
   return (
     <Screen tabs>
       <Rise i={0}>

@@ -67,7 +67,7 @@ type SetDone = { set_no: number; kg: number; reps: number };
 /** Latest logged sets per exercise id. */
 type History = Record<string, { kg: number; reps: number }[]>;
 
-type Cached = { startDate: string; days: PlanDay[]; meals: MealPlan; checkins: Checkin[]; history: History; profile: Profile | null; trained: string[] };
+type Cached = { startDate: string; days: PlanDay[]; meals: MealPlan; checkins: Checkin[]; history: History; profile: Profile | null; trained: string[]; noWorkout?: boolean; noMeals?: boolean };
 
 type Ctx = {
   /** the saved login has been checked */
@@ -78,6 +78,9 @@ type Ctx = {
   week: PlanDay[];
   todayWorkout: PlanDay;
   meals: MealPlan;
+  /** a coached client whose coach has not sent the workout / meal plan yet (the sample is not shown as theirs) */
+  workoutWaiting: boolean;
+  mealsWaiting: boolean;
   /** oldest first */
   checkins: Checkin[];
   /** start weight then every check-in, oldest first (at least 2 points) */
@@ -291,6 +294,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       checkins: ((c.data ?? []) as Checkin[]).map((x) => ({ ...x, weight_kg: Number(x.weight_kg), body_fat_pct: x.body_fat_pct == null ? null : Number(x.body_fat_pct) })),
       history,
       trained: [...new Set((s.data ?? []).map((r) => r.performed_on as string))],
+      noWorkout: !w.error && !w.data,
+      noMeals: !m.error && !m.data,
     };
     loaded.current = uid;
     setData(next);
@@ -608,6 +613,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       week,
       todayWorkout: week[0],
       meals: mealsFor(data.meals),
+      workoutWaiting: !!p?.coached && p.role !== 'coach' && !!data.noWorkout,
+      mealsWaiting: !!p?.coached && p.role !== 'coach' && !!data.noMeals,
       checkins: data.checkins,
       weights: ws,
       program,

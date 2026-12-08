@@ -7,6 +7,7 @@ import { ActivityCard } from '../../components/Activity';
 import { Icon } from '../../components/Icon';
 import { live3d } from '../../components/Live3D';
 import { limeShades, Mannequin } from '../../components/Mannequin';
+import { PlanWaiting } from '../../components/PlanWaiting';
 import { Screen } from '../../components/Screen';
 import { Label, Txt } from '../../components/Txt';
 import { Avatar, Bar, Btn, Card, IconBtn, Press, Rise, Ring, Row } from '../../components/ui';
@@ -26,7 +27,7 @@ export default function Home() {
   const { c, t, n, lang, sex, name, mealsDone, waterMl, waterGoal, workoutDone, showToast, checkinDay, lastCheckin, coached, goalWeight, isCoach, set, motiv } = useApp();
   const k = useK();
   const dir = useDir();
-  const { meals: mealPlan, todayWorkout, weights, streak } = useData();
+  const { meals: mealPlan, todayWorkout, weights, streak, workoutWaiting, checkins } = useData();
 
   // get today's 3D exercises ready in the background, so each one opens instantly
   const todayIds = dayList(todayWorkout).map((e) => e.id).join(',');
@@ -52,7 +53,7 @@ export default function Home() {
   const trend = weights;
   const way = Math.sign(weights[0] - goalWeight) || 1;
   const goalPct = Math.max(0, Math.min(1, (lost * way) / Math.max(0.1, Math.abs(weights[0] - goalWeight))));
-  const dayOne = weights.length < 2;
+  const dayOne = checkins.length === 0;
 
   return (
     <Screen tabs>
@@ -144,6 +145,11 @@ export default function Home() {
         </Card>
       </Rise>
 
+      {workoutWaiting ? (
+        <Rise i={3}>
+          <PlanWaiting kind="workout" />
+        </Rise>
+      ) : (
       <Rise i={3}>
         <Card>
           <Row>
@@ -173,6 +179,7 @@ export default function Home() {
           </Row>
         </Card>
       </Rise>
+      )}
 
       <Rise i={4}>
         <Card onPress={() => router.navigate('/(tabs)/progress')}>
