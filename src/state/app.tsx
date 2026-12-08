@@ -65,6 +65,8 @@ type Persisted = {
   coachDemo: boolean;
   /** today's meal swaps: meal id -> index of the alternative picked (resets every day) */
   mealSwap: Record<string, number>;
+  /** today's "I ate something else": meal id -> foods and amounts eaten instead (resets every day) */
+  mealAte?: Record<string, { id: string; qty: number }[]>;
   /** weekly grocery list: ticked items and the person's own items */
   grocery: { week: string; done: Record<string, boolean>; mine: { id: string; name: string }[] };
   /** photos of meals taken today ("Snap a meal"), local files */
@@ -168,7 +170,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (raw) {
           const saved = { ...defaults, ...JSON.parse(raw) } as Persisted;
           // a new day starts with nothing ticked
-          if (saved.day !== todayKey()) Object.assign(saved, { day: todayKey(), mealsDone: {}, mealSwap: {}, snaps: [], waterLog: [], workoutDone: false, cardioDone: false, cardioMin: undefined });
+          if (saved.day !== todayKey()) Object.assign(saved, { day: todayKey(), mealsDone: {}, mealSwap: {}, mealAte: {}, snaps: [], waterLog: [], workoutDone: false, cardioDone: false, cardioMin: undefined });
           setState(saved);
         } else setState((s) => ({ ...s, day: todayKey() }));
       })
@@ -185,7 +187,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const sub = AppState.addEventListener('change', (st) => {
       if (st !== 'active') return;
       setState((s) =>
-        s.day === todayKey() ? s : { ...s, day: todayKey(), mealsDone: {}, mealSwap: {}, snaps: [], waterLog: [], workoutDone: false, cardioDone: false, cardioMin: undefined },
+        s.day === todayKey() ? s : { ...s, day: todayKey(), mealsDone: {}, mealSwap: {}, mealAte: {}, snaps: [], waterLog: [], workoutDone: false, cardioDone: false, cardioMin: undefined },
       );
     });
     return () => sub.remove();

@@ -1,6 +1,5 @@
 import { router } from 'expo-router';
-import { getLocales } from 'expo-localization';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { Icon } from '../components/Icon';
@@ -9,15 +8,16 @@ import { Screen } from '../components/Screen';
 import { Txt } from '../components/Txt';
 import { Btn, Card, IconBtn, Press, Rise, Row } from '../components/ui';
 import { goBack } from '../data/nav';
-import { startTrial } from '../lib/device';
+import { buy, iapAvailable, manageSubscription, onPurchase, restore, SKU, storePrices, type Verified } from '../lib/iap';
+import { supabase } from '../lib/supabase';
 import { useData } from '../state/data';
 import { useApp, useDir } from '../state/app';
 import { sc } from '../theme/scale';
 
-// Packages and prices (agreed 2026-11-30). Two ways to use the app:
-//  · Train with Hima: 1:1 coaching, paid per 3 months.
-//  · Coach yourself: the app guides you, monthly or yearly.
-// Paying is not switched on yet: the buttons only say so.
+// Packages and prices (owner, 2026-12-08). Two ways to use the app, both paid with Apple In-App Purchase:
+//  · 1-on-1 with Hima: 1, 3 or 6 months, renews until cancelled.
+//  · Coach yourself: monthly, or yearly with 7 days free.
+// Prices show in the buyer's currency from the App Store; the dollar prices are only a fallback.
 
 const TEXT = {
   title: ['Choose your plan', 'اختر باقتك'],
@@ -33,9 +33,17 @@ const TEXT = {
   s2: ['Your calories and meals, with barcode scan', 'سعراتك ووجباتك مع مسح الباركود'],
   s3: ['Live 3D exercise demos', 'عرض ثلاثي الأبعاد للتمارين'],
   s4: ['Progress tracking and photos', 'متابعة التقدّم والصور'],
+  months1: ['1 month', 'شهر واحد'],
   months3: ['3 months', '3 أشهر'],
+  months6: ['6 months', '6 أشهر'],
+  per1: ['/month', '/شهر'],
   per3: ['/3 months', '/3 أشهر'],
+  per6: ['/6 months', '/6 أشهر'],
   himaEq: ['works out to about {x} a month', 'أي نحو {x} شهرياً'],
+  renew3: ['Renews every 3 months', 'يتجدّد كل 3 أشهر'],
+  renew6: ['Renews every 6 months', 'يتجدّد كل 6 أشهر'],
+  popular: ['MOST CHOSEN', 'الأكثر اختياراً'],
+  best: ['BEST VALUE', 'أفضل قيمة'],
   yearly: ['Yearly', 'سنوي'],
   yearlyD: ['7 days free, then {x} every year', '7 أيام مجاناً، ثم {x} سنوياً'],
   yearlyEq: ['works out to {x} a month', 'أي {x} شهرياً'],
@@ -47,9 +55,21 @@ const TEXT = {
   joinHima: ['Start with Hima', 'ابدأ مع هيما'],
   trial: ['Start my free week', 'جرّب أسبوعاً مجاناً'],
   subMonthly: ['Subscribe monthly', 'اشترك شهرياً'],
-  fineHima: ['One payment for 3 months of coaching. Renew when it ends.', 'دفعة واحدة لثلاثة أشهر من التدريب. جدّد عند انتهائها.'],
-  fineSelf: ['Cancel anytime in Settings.', 'يمكنك الإلغاء في أي وقت من الإعدادات.'],
-  soon: ['Payment is not open yet. It is coming soon.', 'الدفع غير متاح بعد. سيتوفر قريباً.'],
+  apple: [
+    'Payment is charged to your Apple ID when you confirm. The subscription renews automatically unless you cancel at least 24 hours before the period ends; renewal is charged within 24 hours before then. Manage or cancel it in your App Store account settings.',
+    'يُخصم المبلغ من حساب Apple ID عند التأكيد. يتجدّد الاشتراك تلقائياً ما لم تُلغِه قبل نهاية المدة بـ 24 ساعة على الأقل، ويُخصم التجديد خلال الـ 24 ساعة السابقة لنهايتها. يمكنك إدارة الاشتراك أو إلغاؤه من إعدادات حسابك في App Store.',
+  ],
+  soon: ['Payment opens in the next app update.', 'الدفع متاح في التحديث القادم للتطبيق.'],
+  signIn: ['Make your account first, then subscribe.', 'أنشئ حسابك أولاً، ثم اشترك.'],
+  done: ['You are subscribed. Welcome!', 'تم الاشتراك. أهلاً بك!'],
+  doneHima: ['You are in! Hima will build your plan.', 'تم الاشتراك! سيبدأ هيما في إعداد خطتك.'],
+  failed: ['The payment did not go through. Nothing was charged.', 'لم تكتمل عملية الدفع. لم يُخصم أي مبلغ.'],
+  restored: ['Your subscription is back.', 'تمت استعادة اشتراكك.'],
+  nothing: ['No subscription found for this Apple ID.', 'لا يوجد اشتراك لهذا الحساب في Apple.'],
+  active: ['Your plan: {x}', 'باقتك: {x}'],
+  until: ['Renews or ends on {x}', 'يتجدّد أو ينتهي في {x}'],
+  manage: ['Manage subscription', 'إدارة الاشتراك'],
+  wait: ['Opening…', 'جارٍ الفتح…'],
   restore: ['Restore purchases', 'استعادة الاشتراك'],
   trialOn: ['Your free week has started. It ends on {x}.', 'بدأ أسبوعك المجاني. ينتهي في {x}.'],
   trialUsed: ['This phone or this email already had a free week. You can still subscribe.', 'حصل هذا الهاتف أو هذا البريد على أسبوع مجاني من قبل. يمكنك الاشتراك مباشرة.'],
@@ -64,21 +84,65 @@ export default function Pro() {
   const L = (k: keyof typeof TEXT, x?: string) => TEXT[k][lang === 'ar' ? 1 : 0].replace('{x}', x ?? '');
   const [pack, setPack] = useState<'hima' | 'self'>(coached ? 'hima' : 'self');
   const [plan, setPlan] = useState<'yearly' | 'monthly'>('yearly');
-  const { session } = useData();
-  // The free week: one per person and per phone (checked on our server, and Apple / Google
-  // also give an introductory offer only once per store account).
-  const trial = async () => {
-    if (!session) return showToast(L('trialSignIn'));
-    const r = await startTrial();
-    if (r.ok && r.endsAt) showToast(L('trialOn', new Date(r.endsAt).toLocaleDateString(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'long' })));
-    else if (r.error === 'used') showToast(L('trialUsed'));
-    else showToast(L('soon'));
+  const [months, setMonths] = useState<1 | 3 | 6>(3);
+  const { session, refresh } = useData();
+  const [prices, setPrices] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [mine, setMine] = useState<{ product_id: string; kind: string; expires_at: string | null } | null>(null);
+  const day = (iso: string) => new Date(iso).toLocaleDateString(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+
+  const loadMine = async () => {
+    if (!session) return;
+    const { data } = await supabase
+      .from('subscriptions')
+      .select('product_id, kind, expires_at, revoked_at')
+      .eq('user_id', session.user.id)
+      .is('revoked_at', null)
+      .order('expires_at', { ascending: false })
+      .limit(1);
+    const s = data?.[0];
+    setMine(s && (!s.expires_at || new Date(s.expires_at) > new Date()) ? s : null);
   };
-  // Egypt pays in pounds, everyone else in dollars
-  const egypt = getLocales()[0]?.regionCode === 'EG';
-  const egp = (v: string) => (lang === 'ar' ? `${v} ج.م` : `EGP ${v}`);
-  const himaPrice = egypt ? egp('4,500') : '$199';
-  const himaMonth = egypt ? egp('1,500') : '$66';
+
+  useEffect(() => {
+    storePrices().then(setPrices);
+    loadMine();
+    return onPurchase(async (v: Verified) => {
+      setBusy(false);
+      if (v.ok && v.active) {
+        showToast(L(v.kind === 'hima' ? 'doneHima' : 'done'));
+        await refresh();
+        loadMine();
+      } else if (v.error !== 'cancelled') showToast(L('failed'));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.user.id]);
+
+  const price = (sku: string, fallback: string) => prices[sku] ?? fallback;
+  const himaSku = months === 1 ? SKU.hima1 : months === 6 ? SKU.hima6 : SKU.hima3;
+
+  const pay = async (sku: string) => {
+    if (!session) return showToast(L('signIn'));
+    if (!iapAvailable()) return showToast(L('soon'));
+    setBusy(true);
+    const opened = await buy(sku, session.user.id);
+    if (!opened) {
+      setBusy(false);
+      showToast(L('failed'));
+    }
+    setTimeout(() => setBusy(false), 60_000);
+  };
+
+  const doRestore = async () => {
+    if (!session) return showToast(L('signIn'));
+    if (!iapAvailable()) return showToast(L('soon'));
+    const r = await restore();
+    if (r.some((x) => x.ok && x.active)) {
+      showToast(L('restored'));
+      await refresh();
+      loadMine();
+    } else showToast(L('nothing'));
+  };
 
   const tab = (id: 'hima' | 'self') => {
     const on = pack === id;
@@ -140,9 +204,16 @@ export default function Pro() {
       gap={12}
       footer={
         <View style={{ gap: sc(10) }}>
-          <Btn title={hima ? L('joinHima') : L(plan === 'yearly' ? 'trial' : 'subMonthly')} onPress={hima || plan !== 'yearly' ? () => showToast(L('soon')) : trial} />
-          <Txt size={9.5} muted align="center" style={{ lineHeight: sc(14) }}>
-            {hima ? L('fineHima') : `${L('fineSelf')} ${L('trialNote')}`}
+          {mine ? (
+            <Btn title={L('manage')} onPress={() => manageSubscription().then((ok) => !ok && showToast(L('soon')))} />
+          ) : (
+            <Btn
+              title={busy ? L('wait') : hima ? L('joinHima') : L(plan === 'yearly' ? 'trial' : 'subMonthly')}
+              onPress={() => !busy && pay(hima ? himaSku : plan === 'yearly' ? SKU.selfYearly : SKU.selfMonthly)}
+            />
+          )}
+          <Txt size={9} muted align="center" style={{ lineHeight: sc(13) }}>
+            {L('apple')}
           </Txt>
           <Press onPress={() => router.push('/legal' as never)}>
             <Txt size={10.5} w={600} muted align="center" style={{ textDecorationLine: 'underline' }}>
@@ -154,15 +225,11 @@ export default function Pro() {
     >
       <Row between style={{ marginTop: sc(8) }}>
         <IconBtn name="close" onPress={goBack} label="close" />
-        {hima ? (
-          <View />
-        ) : (
-          <Press onPress={() => showToast(L('soon'))}>
-            <Txt size={11} muted>
-              {L('restore')}
-            </Txt>
-          </Press>
-        )}
+        <Press onPress={doRestore}>
+          <Txt size={11} muted>
+            {L('restore')}
+          </Txt>
+        </Press>
       </Row>
 
       <Rise i={0} style={{ alignItems: 'center', gap: sc(8), marginTop: sc(2) }}>
@@ -193,12 +260,28 @@ export default function Pro() {
       </Rise>
 
       <View style={{ gap: sc(12), marginTop: sc(6) }}>
+        {mine ? (
+          <Card padV={12} padH={14} style={{ borderWidth: 2 }} border={c.limeText}>
+            <Txt w={700} size={13}>
+              {L('active', L(mine.kind === 'hima' ? 'hima' : 'self'))}
+            </Txt>
+            {mine.expires_at ? (
+              <Txt size={11} muted>
+                {n(L('until', day(mine.expires_at)))}
+              </Txt>
+            ) : null}
+          </Card>
+        ) : null}
         {hima ? (
-          priceCard(true, undefined, L('months3'), L('himaEq', himaMonth), himaPrice, L('per3'))
+          <>
+            {priceCard(months === 1, () => setMonths(1), L('months1'), L('monthlyD'), price(SKU.hima1, '$89'), L('per1'))}
+            {priceCard(months === 3, () => setMonths(3), L('months3'), L('renew3'), price(SKU.hima3, '$199'), L('per3'), undefined, L('popular'))}
+            {priceCard(months === 6, () => setMonths(6), L('months6'), L('renew6'), price(SKU.hima6, '$349'), L('per6'), undefined, L('best'))}
+          </>
         ) : (
           <>
-            {priceCard(plan === 'yearly', () => setPlan('yearly'), L('yearly'), L('yearlyD', '$49.99'), '$49.99', L('perYear'), L('yearlyEq', '$4.17'), L('save'))}
-            {priceCard(plan === 'monthly', () => setPlan('monthly'), L('monthly'), L('monthlyD'), '$7.99', L('perMonth'))}
+            {priceCard(plan === 'yearly', () => setPlan('yearly'), L('yearly'), L('yearlyD', price(SKU.selfYearly, '$49.99')), price(SKU.selfYearly, '$49.99'), L('perYear'), prices[SKU.selfYearly] ? undefined : L('yearlyEq', '$4.17'), L('save'))}
+            {priceCard(plan === 'monthly', () => setPlan('monthly'), L('monthly'), L('monthlyD'), price(SKU.selfMonthly, '$7.99'), L('perMonth'))}
           </>
         )}
       </View>

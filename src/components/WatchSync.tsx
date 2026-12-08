@@ -8,18 +8,21 @@ import { openExercise, startLive, subscribeLive } from '../state/live';
 import { dayList } from '../data/plan';
 import { useApp } from '../state/app';
 import { live3d } from './Live3D';
+import { ateTotals } from './AteElse';
 import { useData } from '../state/data';
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export function WatchSync() {
-  const { lang, mealsDone, waterMl, waterGoal, goalWeight, sex } = useApp();
+  const { lang, mealsDone, waterMl, waterGoal, goalWeight, sex, mealAte = {}, myFoods } = useApp();
   const sx = sex === 'female' ? 'f' : 'm';
   const { week, logSets, streak, trainedDates, weights, meals } = useData();
   // the watch's first screen is a progress dashboard: send the numbers it shows
   const today = ymd(new Date());
   const weekAgo = ymd(new Date(Date.now() - 6 * 86400000));
-  const eaten = meals.meals.filter((m) => mealsDone[m.id]).reduce((a, m) => a + (Number(m.kcal) || 0), 0);
+  const eaten = meals.meals
+    .filter((m) => mealsDone[m.id])
+    .reduce((a, m) => a + (mealAte[m.id]?.length ? ateTotals(mealAte[m.id], myFoods).kcal : Number(m.kcal) || 0), 0);
   const stats = {
     streak,
     trainedWeek: trainedDates.filter((d) => d >= weekAgo && d <= today).length,

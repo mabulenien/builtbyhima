@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { Image, Modal, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { AteElseSheet, ateLines, ateTotals } from "../../components/AteElse";
 import { BuildEntry } from "../../components/Build";
 import { Icon } from "../../components/Icon";
 import { PlanWaiting } from "../../components/PlanWaiting";
@@ -71,11 +72,14 @@ export default function Food() {
     showToast,
     coached,
     snaps,
+    mealAte = {},
+    myFoods,
   } = useApp();
   const { meals: todayPlan, planMeals, mealsWaiting } = useData();
   const ar = lang === "ar";
   const tr = (en: string, a: string) => (ar ? a : en);
   const [swapFor, setSwapFor] = useState<string | null>(null);
+  const [ateFor, setAteFor] = useState<string | null>(null);
 
   // today's meals with the person's swaps applied
   const meals = useMemo(
@@ -83,14 +87,28 @@ export default function Food() {
       todayPlan.meals.map((m) => {
         const alts = alternatives(planMeals.meals.find((r) => r.id === m.id));
         const pick = mealSwap[m.id];
+        const ate = mealAte[m.id];
+        const other = ate?.length
+          ? (() => {
+              return {
+                ...ateTotals(ate, myFoods),
+                en: "Something else",
+                ar: "وجبة أخرى",
+                itemsEn: ateLines(ate, myFoods, "en").join(" · "),
+                itemsAr: ateLines(ate, myFoods, "ar").join(" · "),
+              };
+            })()
+          : null;
         return {
           ...m,
           ...(pick != null && alts[pick] ? alts[pick] : {}),
+          ...(other ?? {}),
           alts,
-          swapped: pick != null && !!alts[pick] && alts[pick].en !== m.en,
+          other: !!other,
+          swapped: !other && pick != null && !!alts[pick] && alts[pick].en !== m.en,
         };
       }),
-    [todayPlan.meals, planMeals.meals, mealSwap],
+    [todayPlan.meals, planMeals.meals, mealSwap, mealAte, myFoods, lang],
   );
   const target = {
     kcal: todayPlan.kcal,
@@ -277,9 +295,11 @@ export default function Food() {
             dish={m}
             done={!!mealsDone[m.id]}
             swapped={m.swapped}
+            other={m.other}
             canSwap={m.alts.length > 0}
             onToggle={() => toggle(m.id)}
             onSwap={() => setSwapFor(m.id)}
+            onOther={() => setAteFor(m.id)}
           />
         </Rise>
       ))}
@@ -387,6 +407,25 @@ export default function Food() {
         </Row>
       </Rise>
 
+      <AteElseSheet
+        open={!!ateFor}
+        title={ar ? "تناولت شيئاً آخر" : "I ate something else"}
+        start={(ateFor && mealAte[ateFor]) || []}
+        onClose={() => setAteFor(null)}
+        onSave={(list) => {
+          if (!ateFor) return;
+          set({ mealAte: { ...mealAte, [ateFor]: list }, mealsDone: { ...mealsDone, [ateFor]: true } });
+          setAteFor(null);
+        }}
+        onClear={() => {
+          if (!ateFor) return;
+          const next = { ...mealAte };
+          delete next[ateFor];
+          set({ mealAte: next });
+          setAteFor(null);
+        }}
+      />
+
       <SwapSheet
         meal={swapMeal}
         onClose={() => setSwapFor(null)}
@@ -407,18 +446,22 @@ function MealCard({
   dish,
   done,
   swapped,
+  other,
   canSwap,
   onToggle,
   onSwap,
+  onOther,
 }: {
   label: string;
   num: string;
   dish: Dish;
   done: boolean;
   swapped: boolean;
+  other?: boolean;
   canSwap: boolean;
   onToggle: () => void;
   onSwap: () => void;
+  onOther?: () => void;
 }) {
   const { c, lang } = useApp();
   const ar = lang === "ar";
@@ -458,6 +501,7 @@ function MealCard({
                 {label.toUpperCase()}
               </Txt>
               {swapped ? <Pill>{ar ? "تم التبديل" : "Swapped"}</Pill> : null}
+              {other ? <Pill>{ar ? "تم التغيير" : "Changed"}</Pill> : null}
             </Row>
             <Txt w={800} size={15}>
               {ar ? dish.ar : dish.en}
@@ -506,6 +550,22 @@ function MealCard({
           ))}
         </View>
       </View>
+      {onOther ? (
+        <Press onPress={onOther}>
+          <Row gap={6} style={{ justifyContent: "center", paddingBottom: sc(10) }}>
+            <Icon name="plus" size={sc(13)} color={c.muted} />
+            <Txt size={11.5} w={700} muted>
+              {other
+                ? ar
+                  ? "عدّل ما تناولته"
+                  : "Edit what I ate"
+                : ar
+                  ? "تناولت شيئاً آخر"
+                  : "I ate something else"}
+            </Txt>
+          </Row>
+        </Press>
+      ) : null}
       <View
         style={{
           flexDirection: "row",

@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 
+import { startIap } from '../lib/iap';
 import { supabase } from '../lib/supabase';
 import { useApp } from '../state/app';
 import { useData } from '../state/data';
@@ -12,6 +13,11 @@ export function PushToken() {
   const { session } = useData();
   const { lang } = useApp();
   const uid = session?.user.id;
+
+  // Apple replays unfinished purchases and renewals at launch: check and save them
+  useEffect(() => {
+    if (uid) startIap();
+  }, [uid]);
 
   useEffect(() => {
     if (Platform.OS !== 'ios' || !uid) return;
