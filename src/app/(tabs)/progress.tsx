@@ -378,30 +378,47 @@ export default function Progress() {
 function BeforeAfter() {
   const { c, lang, n } = useApp();
   const { checkins, photoUrl } = useData();
-  // Before week 4: the previous check-in vs the latest. From week 4: the very first vs the latest.
-  const withPhoto = checkins.filter((x) => x.photo_front);
-  const b = withPhoto.length > 1 ? withPhoto[withPhoto.length - 1] : undefined;
+  // front, side or back; and any two check-ins (by default: before week 4 the previous one vs the latest,
+  // from week 4 the very first vs the latest)
+  const [pose, setPose] = useState<"front" | "side" | "back">("front");
+  const key = `photo_${pose}` as const;
+  const withPhoto = checkins.filter((x) => x[key]);
+  const [pa, setPa] = useState<number | null>(null);
+  const [pb, setPb] = useState<number | null>(null);
+  const lastI = withPhoto.length - 1;
   const first = withPhoto[0];
+  const latest = withPhoto.length > 1 ? withPhoto[lastI] : undefined;
   const longRun = !!(
     first &&
-    b &&
-    Date.parse(b.checkin_date) - Date.parse(first.checkin_date) >= 21 * 86400000
+    latest &&
+    Date.parse(latest.checkin_date) - Date.parse(first.checkin_date) >= 21 * 86400000
   );
-  const a = longRun ? first : withPhoto[withPhoto.length - 2];
+  const ib = pb != null && pb <= lastI ? pb : lastI;
+  const ia = pa != null && pa <= lastI && pa !== ib ? pa : longRun ? 0 : Math.max(0, lastI - 1);
+  const b = withPhoto.length > 1 ? withPhoto[ib] : undefined;
+  const a = withPhoto.length > 1 && ia !== ib ? withPhoto[ia] : undefined;
+  // tap a week to step to the next check-in that has this photo
+  const step = (i: number, other: number) => {
+    if (withPhoto.length < 2) return i;
+    let j = (i + 1) % withPhoto.length;
+    if (j === other) j = (j + 1) % withPhoto.length;
+    return j;
+  };
   const [urls, setUrls] = useState<{ a?: string; b?: string }>({});
+  const pa0 = a?.[key];
+  const pb0 = b?.[key];
   useEffect(() => {
     let live = true;
-    if (a?.photo_front && b?.photo_front) {
-      Promise.all([photoUrl(a.photo_front), photoUrl(b.photo_front)]).then(
-        ([ua, ub]) => {
-          if (live) setUrls({ a: ua ?? undefined, b: ub ?? undefined });
-        },
-      );
+    setUrls({});
+    if (pa0 && pb0) {
+      Promise.all([photoUrl(pa0), photoUrl(pb0)]).then(([ua, ub]) => {
+        if (live) setUrls({ a: ua ?? undefined, b: ub ?? undefined });
+      });
     }
     return () => {
       live = false;
     };
-  }, [a?.photo_front, b?.photo_front, photoUrl]);
+  }, [pa0, pb0, photoUrl]);
   const real = !!(urls.a && urls.b);
   const weekOf = (x?: { checkin_date: string }) =>
     x && checkins[0]
@@ -444,7 +461,33 @@ function BeforeAfter() {
   }
 
   const wk = (i: number) => (lang === "ar" ? `أ${n(i)}` : `W${i}`);
+  const poses: { k: "front" | "side" | "back"; en: string; ar: string }[] = [
+    { k: "front", en: "Front", ar: "أمام" },
+    { k: "side", en: "Side", ar: "جانب" },
+    { k: "back", en: "Back", ar: "خلف" },
+  ];
   return (
+    <View>
+    {checkins.length > 1 ? (
+      <View style={{ flexDirection: "row", gap: sc(6), marginTop: sc(8), flexWrap: "wrap", alignItems: "center" }}>
+        {poses.map((p) => (
+          <Press key={p.k} onPress={() => setPose(p.k)} accessibilityLabel={lang === "ar" ? p.ar : p.en}>
+            <Pill lime={pose === p.k}>{lang === "ar" ? p.ar : p.en}</Pill>
+          </Press>
+        ))}
+        {withPhoto.length > 2 ? (
+          <>
+            <View style={{ flex: 1 }} />
+            <Press onPress={() => setPa(step(ia, ib))} accessibilityLabel={lang === "ar" ? "غيّر صورة قبل" : "Change before photo"}>
+              <Pill>{`${wk(wA)} ▾`}</Pill>
+            </Press>
+            <Press onPress={() => setPb(step(ib, ia))} accessibilityLabel={lang === "ar" ? "غيّر صورة بعد" : "Change after photo"}>
+              <Pill lime>{`${wk(wB)} ▾`}</Pill>
+            </Press>
+          </>
+        ) : null}
+      </View>
+    ) : null}
     <View
       ref={box}
       onLayout={(e) => {
@@ -556,6 +599,12 @@ function BeforeAfter() {
       >
         <Icon name="swap" size={sc(15)} color={c.onLime} strokeWidth={2.4} />
       </Animated.View>
+    </View>
+    {checkins.length > 1 && withPhoto.length < 2 ? (
+      <Txt size={11} muted style={{ marginTop: sc(6) }}>
+        {lang === "ar" ? "لا توجد صورتان لهذه الزاوية بعد." : "No two photos from this angle yet."}
+      </Txt>
+    ) : null}
     </View>
   );
 }
