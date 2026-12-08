@@ -298,8 +298,8 @@ export default function Pro() {
           </>
         ) : (
           <>
-            {priceCard(plan === 'yearly', () => setPlan('yearly'), L('yearly'), L(canTrial ? 'yearlyD' : 'yearlyNoTrial', price(SKU.selfYearly, '$49.99')), price(SKU.selfYearly, '$49.99'), L('perYear'), yearPrice ? undefined : L('yearlyEq', '$4.17'), Number.isFinite(saving) && saving > 0 ? L('save', String(saving)) : undefined)}
-            {priceCard(plan === 'monthly', () => setPlan('monthly'), L('monthly'), L('monthlyD'), price(SKU.selfMonthly, '$7.99'), L('perMonth'))}
+            {priceCard(plan === 'yearly', () => setPlan('yearly'), L('yearly'), L(canTrial ? 'yearlyD' : 'yearlyNoTrial', price(SKU.selfYearly, '$39.99')), price(SKU.selfYearly, '$39.99'), L('perYear'), yearPrice ? undefined : L('yearlyEq', '$3.33'), Number.isFinite(saving) && saving > 0 ? L('save', String(saving)) : undefined)}
+            {priceCard(plan === 'monthly', () => setPlan('monthly'), L('monthly'), L('monthlyD'), price(SKU.selfMonthly, '$6.99'), L('perMonth'))}
           </>
         )}
       </View>
