@@ -102,6 +102,7 @@ export default function Food() {
   const sum = (k: "kcal" | "protein" | "carbs" | "fat") =>
     eaten.reduce((a, m) => a + m[k], 0);
   const left = Math.max(0, target.kcal - sum("kcal"));
+  const over = Math.max(0, sum("kcal") - target.kcal);
   const names = ramadan ? ramadanNames(meals.length, ar) : null;
 
   const toggle = (id: string) => {
@@ -188,9 +189,9 @@ export default function Food() {
         <Card>
           <Row between>
             <View>
-              <Label>{t("food.left")}</Label>
-              <Txt v="num" size={30}>
-                {n(left.toLocaleString("en-US"))}
+              <Label>{t(over ? "food.over" : "food.left")}</Label>
+              <Txt v="num" size={30} color={over ? c.orange : undefined}>
+                {n((over || left).toLocaleString("en-US"))}
               </Txt>
               <Txt size={11} muted>
                 {t("food.of", { n: target.kcal.toLocaleString("en-US") })}
@@ -474,16 +475,16 @@ function MealCard({
 
         <Row gap={6}>
           <MacroChip
-            letter={ar ? "ب" : "P"}
+            letter={ar ? "بروتين" : "P"}
             value={dish.protein}
             color={c.limeText}
           />
           <MacroChip
-            letter={ar ? "ك" : "C"}
+            letter={ar ? "كربوهيدرات" : "C"}
             value={dish.carbs}
             color={c.orange}
           />
-          <MacroChip letter={ar ? "د" : "F"} value={dish.fat} color={c.blue} />
+          <MacroChip letter={ar ? "دهون" : "F"} value={dish.fat} color={c.blue} />
         </Row>
 
         <View style={{ gap: sc(5) }}>
@@ -539,10 +540,10 @@ function MealCard({
             <Txt w={700} size={12} color={done ? c.limeText : c.fg}>
               {done
                 ? ar
-                  ? "تم الأكل"
+                  ? "تناولتها ✓"
                   : "Eaten"
                 : ar
-                  ? "سجّل كأكلت"
+                  ? "تناولت هذه الوجبة"
                   : "Mark as eaten"}
             </Txt>
           </Row>
@@ -561,7 +562,7 @@ function MacroChip({
   value: number;
   color: string;
 }) {
-  const { c } = useApp();
+  const { c, lang } = useApp();
   return (
     <Row
       gap={4}
@@ -575,8 +576,8 @@ function MacroChip({
       <Txt size={10} w={800} color={color}>
         {letter}
       </Txt>
-      <Txt size={11} w={700} latin>
-        {value}g
+      <Txt size={11} w={700} latin={lang !== "ar"}>
+        {lang === "ar" ? `${value} جم` : `${value}g`}
       </Txt>
     </Row>
   );
@@ -704,9 +705,10 @@ function SwapSheet({
                         <Txt size={11} muted numberOfLines={2}>
                           {ar ? a.itemsAr : a.itemsEn}
                         </Txt>
-                        <Txt size={11} w={700} latin color={c.limeText}>
-                          {a.kcal} kcal · P {a.protein}g · C {a.carbs}g · F{" "}
-                          {a.fat}g
+                        <Txt size={11} w={700} latin={!ar} color={c.limeText}>
+                          {ar
+                            ? `${a.kcal} سعرة · بروتين ${a.protein} جم · كربوهيدرات ${a.carbs} جم · دهون ${a.fat} جم`
+                            : `${a.kcal} kcal · P ${a.protein}g · C ${a.carbs}g · F ${a.fat}g`}
                         </Txt>
                       </View>
                       {current ? (

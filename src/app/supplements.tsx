@@ -16,6 +16,7 @@ const W = {
   sub: ['Vitamins and supplements, on time every day', 'فيتاميناتك ومكمّلاتك في وقتها كل يوم'],
   today: ['today', 'اليوم'],
   ofN: ['{x} of {y} taken', 'تناولت {x} من {y}'],
+  none: ['Add your first one', 'أضف أول مكمّل'],
   allDone: ['All done for today', 'أنهيت جرعات اليوم'],
   next: ['Next: {x} at {y}', 'التالي: {x} الساعة {y}'],
   schedule: ["Today's schedule", 'جدول اليوم'],
@@ -120,7 +121,7 @@ export default function Supplements() {
             </Ring>
             <View style={{ flex: 1, gap: sc(4) }}>
               <Txt v="display" size={19}>
-                {taken === total && total ? L('allDone') : L('ofN', { x: n(taken), y: n(total) })}
+                {!total ? L('none') : taken === total ? L('allDone') : L('ofN', { x: n(taken), y: n(total) })}
               </Txt>
               {next && !(taken === total) ? (
                 <Row gap={5}>

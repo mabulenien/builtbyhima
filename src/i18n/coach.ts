@@ -164,6 +164,8 @@ const text = {
   typeMsg: ['Write a message…', 'اكتب رسالة…'],
   chatEmpty: ['Say hello. Messages here are private between you two.', 'ابدأ المحادثة. الرسائل هنا خاصة بينكما.'],
   chatEmptyClient: ['Ask Hima anything. He answers here.', 'اسأل هيما عن أي شيء، وسيردّ عليك هنا.'],
+  chatSignIn: ['Make your account so Hima can see your plan and reply to you here.', 'أنشئ حسابك ليطّلع هيما على خطتك ويردّ عليك هنا.'],
+  chatSignInBtn: ['Make my account', 'أنشئ حسابي'],
   chatNoCoach: ['Your account is not linked to Hima yet. Messages open once it is.', 'حسابك غير مرتبط بهيما بعد. تُفتح الرسائل فور الربط.'],
   chatCoachSelf: ['This is your own account. Your clients\' messages are in the coach dashboard.', 'هذا حسابك أنت. رسائل عملائك في لوحة المدرب.'],
   sendFailed: ['Not sent. Tap to try again.', 'لم تُرسل. اضغط لإعادة المحاولة.'],

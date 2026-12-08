@@ -411,7 +411,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
         const d = demoStore.current?.detail[clientId];
         if (d) d.workout = { days };
       } else {
-        const body = { days: clean, start_date: ymd(new Date()) };
+        const body = { title: "Plan by Hima", days: clean, start_date: ymd(new Date()) };
         const upd = await supabase
           .from("workout_plans")
           .update(body)
@@ -422,7 +422,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
         if (!upd.data?.length) {
           const ins = await supabase
             .from("workout_plans")
-            .insert({ client_id: clientId, title: "Plan by Hima", ...body });
+            .insert({ client_id: clientId, ...body });
           if (ins.error) return "failed";
         }
       }
@@ -437,6 +437,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
         return null;
       }
       const body = {
+        title: "Meals by Hima",
         kcal: Math.round(plan.kcal),
         protein_g: Math.round(plan.protein),
         carbs_g: Math.round(plan.carbs),
@@ -454,7 +455,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       if (!upd.data?.length) {
         const ins = await supabase
           .from("nutrition_plans")
-          .insert({ client_id: clientId, title: "Meals by Hima", ...body });
+          .insert({ client_id: clientId, ...body });
         if (ins.error) return "failed";
       }
       return null;

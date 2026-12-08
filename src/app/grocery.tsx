@@ -183,8 +183,8 @@ export default function Grocery() {
               onSubmitEditing={add}
               returnKeyType="done"
               placeholder={tr(
-                "Add something, e.g. coffee",
-                "أضف شيئاً، مثلاً قهوة",
+                "Add an item",
+                "أضف غرضًا",
               )}
               placeholderTextColor={c.muted}
               style={{

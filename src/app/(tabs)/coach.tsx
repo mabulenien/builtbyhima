@@ -34,7 +34,14 @@ function Coach() {
           ? undefined
           : profile?.role === "coach"
             ? k("chatCoachSelf")
-            : k("chatNoCoach")
+            : !session
+              ? k("chatSignIn")
+              : k("chatNoCoach")
+      }
+      lockedAction={
+        !linked && !session
+          ? { label: k("chatSignInBtn"), onPress: () => router.push("/auth?mode=signup" as never) }
+          : undefined
       }
       header={
         <Press

@@ -21,6 +21,7 @@ import { useData } from "../state/data";
 import { supabase } from "../lib/supabase";
 import { sc } from "../theme/scale";
 import { useWhen } from "./CoachUI";
+import { Btn } from "./ui";
 import { Icon } from "./Icon";
 import { TAB_SPACE } from "./Screen";
 import { Txt } from "./Txt";
@@ -36,12 +37,14 @@ export function Chat({
   header,
   empty,
   locked,
+  lockedAction,
   tabs,
 }: {
   clientId: string | null;
   header: React.ReactNode;
   empty: string;
   /** shown instead of the writing box */ locked?: string;
+  /** a button under the locked note, so it is never a dead end */ lockedAction?: { label: string; onPress: () => void };
   /** leave room for the floating tab bar */ tabs?: boolean;
 }) {
   const { c, rtl, showToast } = useApp();
@@ -190,6 +193,9 @@ export function Chat({
             >
               {locked ?? empty}
             </Txt>
+            {locked && lockedAction ? (
+              <Btn small title={lockedAction.label} onPress={lockedAction.onPress} style={{ marginTop: sc(6) }} />
+            ) : null}
           </View>
         ) : null}
         {msgs.map((m, i) => {

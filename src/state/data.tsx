@@ -123,6 +123,9 @@ type Ctx = {
 const DataContext = createContext<Ctx | null>(null);
 const CACHE = 'bbh:data';
 const OUTBOX = 'bbh:outbox-sets';
+// titles of the starter plans copied into every new account (plan_templates)
+const STARTER_WORKOUT = 'Hima 5-day Push / Pull / Legs / Upper / Lower';
+const STARTER_MEALS = 'Hima Lean Cut';
 type OutRow = { client_id: string; performed_on: string; exercise_id: string; set_no: number; [k: string]: unknown };
 const outKey = (r: OutRow) => `${r.client_id}|${r.performed_on}|${r.exercise_id}|${r.set_no}`;
 async function readOutbox(): Promise<OutRow[]> {
@@ -271,8 +274,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     await flushOutbox();
     const [p, w, m, c, s] = await Promise.all([
       supabase.from('profiles').select('*').eq('id', uid).maybeSingle(),
-      supabase.from('workout_plans').select('start_date, days').eq('client_id', uid).eq('is_active', true).maybeSingle(),
-      supabase.from('nutrition_plans').select('kcal, protein_g, carbs_g, fat_g, water_ml, meals').eq('client_id', uid).eq('is_active', true).maybeSingle(),
+      supabase.from('workout_plans').select('title, start_date, days').eq('client_id', uid).eq('is_active', true).maybeSingle(),
+      supabase.from('nutrition_plans').select('title, kcal, protein_g, carbs_g, fat_g, water_ml, meals').eq('client_id', uid).eq('is_active', true).maybeSingle(),
       supabase.from('checkins').select('id, checkin_date, weight_kg, waist_cm, neck_cm, hips_cm, body_fat_pct, photo_front, photo_side, photo_back, coach_reply').eq('client_id', uid).order('checkin_date').order('created_at'),
       supabase.from('set_logs').select('exercise_id, performed_on, set_no, kg, reps').eq('client_id', uid).gte('performed_on', ymd(new Date(Date.now() - 120 * DAY))).order('performed_on', { ascending: false }).order('set_no'),
     ]);
@@ -294,8 +297,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       checkins: ((c.data ?? []) as Checkin[]).map((x) => ({ ...x, weight_kg: Number(x.weight_kg), body_fat_pct: x.body_fat_pct == null ? null : Number(x.body_fat_pct) })),
       history,
       trained: [...new Set((s.data ?? []).map((r) => r.performed_on as string))],
-      noWorkout: !w.error && !w.data,
-      noMeals: !m.error && !m.data,
+      // no plan yet, or still the starter plan every new account gets: the coach has not sent one
+      noWorkout: !w.error && (!w.data || w.data.title === STARTER_WORKOUT),
+      noMeals: !m.error && (!m.data || m.data.title === STARTER_MEALS),
     };
     loaded.current = uid;
     setData(next);
