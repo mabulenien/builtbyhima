@@ -14,12 +14,12 @@ struct NoteStyle {
   static func of(_ category: String) -> NoteStyle {
     switch category {
     case "workout": return NoteStyle(icon: "dumbbell.fill", color: .bbhOrange, label: ("WORKOUT", "التمرين"))
-    case "meal": return NoteStyle(icon: "fork.knife", color: Color(red: 0.45, green: 0.82, blue: 0.5), label: ("MEAL", "الوجبة"))
-    case "water": return NoteStyle(icon: "drop.fill", color: Color(red: 0.35, green: 0.7, blue: 1), label: ("WATER", "الماء"))
+    case "meal": return NoteStyle(icon: "fork.knife", color: Color.bbhPeach, label: ("MEAL", "الوجبة"))
+    case "water": return NoteStyle(icon: "drop.fill", color: Color.bbhCream, label: ("WATER", "الماء"))
     case "rest": return NoteStyle(icon: "timer", color: .bbhOrange, label: ("REST IS OVER", "انتهت الراحة"))
     case "streak": return NoteStyle(icon: "flame.fill", color: .bbhOrange, label: ("STREAK", "الاستمرارية"))
-    case "restday": return NoteStyle(icon: "moon.zzz.fill", color: Color(red: 0.7, green: 0.6, blue: 1), label: ("REST DAY", "يوم راحة"))
-    case "checkin": return NoteStyle(icon: "camera.fill", color: Color(red: 0.4, green: 0.85, blue: 0.8), label: ("CHECK-IN", "المتابعة"))
+    case "restday": return NoteStyle(icon: "moon.zzz.fill", color: Color.bbhCream, label: ("REST DAY", "يوم راحة"))
+    case "checkin": return NoteStyle(icon: "camera.fill", color: Color.bbhPeach, label: ("CHECK-IN", "المتابعة"))
     default: return NoteStyle(icon: "quote.opening", color: .bbhOrange, label: ("A WORD FROM HIMA", "كلمة من هيما"))
     }
   }

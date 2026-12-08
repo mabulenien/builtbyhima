@@ -5,12 +5,14 @@ import WatchKit
 
 extension Color {
   static let bbhOrange = Color(red: 252 / 255, green: 147 / 255, blue: 31 / 255)
-  static let bbhCream = Color(red: 242 / 255, green: 239 / 255, blue: 233 / 255)
+  static let bbhCream = Color(red: 245 / 255, green: 245 / 255, blue: 240 / 255)
   static let bbhCard = Color.white.opacity(0.09)
   static let bbhMuted = Color.white.opacity(0.55)
-  /// lime = act (buttons, live, today's muscles); orange = a record
-  static let bbhLime = Color(red: 212 / 255, green: 255 / 255, blue: 63 / 255)
-  static let bbhBlue = Color(red: 74 / 255, green: 163 / 255, blue: 255 / 255)
+  /// The logo's colours only: BBH orange for what you do now (buttons, live, today's muscles),
+  /// off-white for water and quiet things, a soft orange for meals. (The names are kept from v5.)
+  static let bbhLime = Color(red: 252 / 255, green: 147 / 255, blue: 31 / 255)
+  static let bbhBlue = Color(red: 245 / 255, green: 245 / 255, blue: 240 / 255)
+  static let bbhPeach = Color(red: 255 / 255, green: 200 / 255, blue: 138 / 255)
 }
 
 func clock(_ s: Int) -> String {
@@ -625,7 +627,7 @@ struct RestView: View {
             .contentTransition(.numericText(countsDown: true))
           if workout.heartRate > 0 {
             HStack(spacing: 3) {
-              Image(systemName: "heart.fill").font(.system(size: fs(9))).foregroundStyle(.red)
+              Image(systemName: "heart.fill").font(.system(size: fs(9))).foregroundStyle(Color.bbhOrange)
               Text(store.restStartHR > 0 ? "\(Int(store.restStartHR)) → \(Int(workout.heartRate))" : "\(Int(workout.heartRate))")
                 .font(.system(size: fs(11), weight: .semibold, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
             }
@@ -748,19 +750,19 @@ struct BodyPage: View {
   @EnvironmentObject var store: Store
   @EnvironmentObject var workout: WorkoutManager
 
-  private let zoneColors: [Color] = [.gray, .bbhBlue, .green, .bbhLime, .bbhOrange, .red]
+  private let zoneColors: [Color] = [.gray, .bbhCream, .bbhPeach, .bbhOrange, .bbhOrange, .bbhOrange]
 
   var body: some View {
     let z = workout.zone
     VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 4) {
-        Image(systemName: "heart.fill").font(.system(size: fs(10))).foregroundStyle(.red)
+        Image(systemName: "heart.fill").font(.system(size: fs(10))).foregroundStyle(Color.bbhOrange)
         Text(zoneName(z)).font(.system(size: fs(11), weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhCream)
       }
       HStack(alignment: .lastTextBaseline, spacing: 3) {
         Text(workout.heartRate > 0 ? "\(Int(workout.heartRate))" : "--")
           .font(.system(size: fs(50), weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
-        Text("bpm").font(.system(size: fs(11), weight: .semibold, design: .rounded)).foregroundStyle(.red)
+        Text("bpm").font(.system(size: fs(11), weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhOrange)
       }
       .environment(\.layoutDirection, .leftToRight)
       HeartGraph(samples: workout.hrSamples).frame(height: 26)
@@ -817,7 +819,7 @@ struct HeartGraph: View {
             if i == 0 { p.move(to: CGPoint(x: x, y: y)) } else { p.addLine(to: CGPoint(x: x, y: y)) }
           }
         }
-        .stroke(Color.red, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+        .stroke(Color.bbhOrange, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
         .environment(\.layoutDirection, .leftToRight)
       } else {
         Capsule().fill(Color.white.opacity(0.1)).frame(height: 2).frame(maxHeight: .infinity)
@@ -1038,7 +1040,7 @@ struct CardioView: View {
             .font(.system(size: fs(46), weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
           if workout.heartRate > 0 {
             Label("\(Int(workout.heartRate))", systemImage: "heart.fill")
-              .font(.system(size: fs(11), weight: .semibold, design: .rounded).monospacedDigit()).foregroundStyle(.red)
+              .font(.system(size: fs(11), weight: .semibold, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhOrange)
           }
           Text(store.day?.cardio ?? "").font(.system(size: fs(10), design: .rounded)).foregroundStyle(Color.bbhMuted)
             .multilineTextAlignment(.center).lineLimit(2)

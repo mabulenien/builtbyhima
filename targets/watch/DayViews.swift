@@ -132,7 +132,7 @@ struct DayRingPage: View {
           .frame(width: fs(84), height: fs(84))
           VStack(alignment: .leading, spacing: 5) {
             row(store.t("Workout", "التمرين"), workoutLine, .bbhLime)
-            row(store.t("Meals", "الوجبات"), mealsAll > 0 ? store.t("\(mealsDone) of \(mealsAll)", "\(mealsDone) من \(mealsAll)") : "–", .bbhOrange)
+            row(store.t("Meals", "الوجبات"), mealsAll > 0 ? store.t("\(mealsDone) of \(mealsAll)", "\(mealsDone) من \(mealsAll)") : "–", .bbhPeach)
             row(store.t("Water", "الماء"), waterLine, .bbhBlue)
           }
         }
@@ -240,8 +240,8 @@ struct MealsPage: View {
           Button { store.ateMeal(m) } label: {
             HStack(spacing: 8) {
               ZStack {
-                Circle().fill(m.done ? Color.bbhOrange.opacity(0.22) : Color.white.opacity(0.1))
-                if m.done { Image(systemName: "checkmark").font(.system(size: fs(9), weight: .heavy)).foregroundStyle(Color.bbhOrange) }
+                Circle().fill(m.done ? Color.bbhPeach.opacity(0.22) : Color.white.opacity(0.1))
+                if m.done { Image(systemName: "checkmark").font(.system(size: fs(9), weight: .heavy)).foregroundStyle(Color.bbhPeach) }
               }
               .frame(width: 20, height: 20)
               Text(m.name).font(.system(size: fs(12), weight: .semibold, design: .rounded))
@@ -406,7 +406,7 @@ struct BodyDayPage: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      pageTitle(store.t("Today's body", "جسمك اليوم"), "heart.fill", .red)
+      pageTitle(store.t("Today's body", "جسمك اليوم"), "heart.fill", .bbhOrange)
       HStack(spacing: 10) {
         ZStack {
           BigRing(progress: Double(h.readiness ?? 0) / 100, color: ringColor, width: 7)

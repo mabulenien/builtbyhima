@@ -5,10 +5,12 @@ import WidgetKit
 // watch app last saved in the shared app group (see Store.saveForWidget).
 
 private let group = "group.com.builtbyhima.app"
-private let lime = Color(red: 212 / 255, green: 255 / 255, blue: 63 / 255)
+// the logo colours: BBH orange, off-white, soft orange
+private let lime = Color(red: 252 / 255, green: 147 / 255, blue: 31 / 255)
 private let orange = Color(red: 252 / 255, green: 147 / 255, blue: 31 / 255)
-private let blue = Color(red: 74 / 255, green: 163 / 255, blue: 255 / 255)
-private let cream = Color(red: 242 / 255, green: 239 / 255, blue: 233 / 255)
+private let blue = Color(red: 245 / 255, green: 245 / 255, blue: 240 / 255)
+private let peach = Color(red: 255 / 255, green: 200 / 255, blue: 138 / 255)
+private let cream = Color(red: 245 / 255, green: 245 / 255, blue: 240 / 255)
 private let muted = Color.white.opacity(0.6)
 
 struct BBHEntry: TimelineEntry {
@@ -293,7 +295,7 @@ struct DayCard: View {
       .widgetAccentable()
       VStack(alignment: .leading, spacing: 1) {
         row("dumbbell.fill", lime, e.rest ? e.t("Rest day", "يوم راحة") : e.t("\(e.done)/\(e.total) sets", "\(e.done)/\(e.total) جولة"))
-        row("fork.knife", orange, e.t("\(e.mealsDone)/\(e.mealsAll) meals", "\(e.mealsDone)/\(e.mealsAll) وجبات"))
+        row("fork.knife", peach, e.t("\(e.mealsDone)/\(e.mealsAll) meals", "\(e.mealsDone)/\(e.mealsAll) وجبات"))
         row("drop.fill", blue, e.t("\(liters(e.water))/\(liters(e.waterGoal)) L", "\(liters(e.water))/\(liters(e.waterGoal)) لتر"))
       }
       Spacer(minLength: 0)
@@ -345,7 +347,7 @@ struct FuelCard: View {
       .font(.system(size: 14, weight: .heavy, design: .rounded))
       Bar(value: e.waterProgress, color: blue)
       HStack(spacing: 4) {
-        Image(systemName: "fork.knife").foregroundStyle(orange)
+        Image(systemName: "fork.knife").foregroundStyle(peach)
         Text(e.meal.isEmpty ? e.t("Meals done today", "أنهيت وجبات اليوم") : e.t("Next: \(e.meal)", "التالية: \(e.meal)"))
           .foregroundStyle(cream).lineLimit(1).minimumScaleFactor(0.7)
       }
