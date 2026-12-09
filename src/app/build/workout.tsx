@@ -36,6 +36,7 @@ import { sc } from '../../theme/scale';
 // days -> workout -> abs -> cardio -> review. Every step starts filled in with a good suggestion.
 
 const REPS = ['5', '6–8', '8–10', '10–12', '12–15', '15–20'];
+const POPULAR_KINDS: DayKind[] = ['push', 'pull', 'legs', 'upper', 'lower', 'full', 'rest'];
 const KIND_ORDER: DayKind[] = ['push', 'pull', 'legs', 'upper', 'lower', 'full', 'chest', 'back', 'shoulders', 'arms', 'glutes', 'chestback', 'chesttri', 'backbi', 'shoulderarms', 'rest'];
 const TOTAL = 5;
 
@@ -60,7 +61,15 @@ export default function BuildWorkout() {
   // start from the person's own saved plan when there is one, otherwise from a suggestion
   const [draft, setDraft] = useState<Draft>(() => (target ? (target.days ? planToDraft(target.days) : null) : !coached && data.profile ? planToDraft(data.planDays) : null) ?? suggestedDraft(4, target?.row.goal ?? goal));
   const [step, setStep] = useState(1);
-  const [openSlot, setOpenSlot] = useState<number | null>(null);
+  const [openSlot, setOpenSlot0] = useState<number | null>(null);
+  // the day picker: search first, then a few common day types (the rest under "More")
+  const [dq, setDq] = useState('');
+  const [allKinds, setAllKinds] = useState(false);
+  const setOpenSlot = (v: number | null) => {
+    setOpenSlot0(v);
+    setDq('');
+    setAllKinds(false);
+  };
   const [dayIx, setDayIx] = useState(() => Math.max(0, draft.days.findIndex((d) => d.kind !== 'rest')));
   const [picker, setPicker] = useState<'weights' | 'abs' | null>(null);
   const [group, setGroup] = useState<Group | 'all'>('all');
@@ -241,11 +250,43 @@ export default function BuildWorkout() {
                   </Row>
                   {openSlot === i ? (
                     <View style={{ marginTop: sc(10) }}>
-                      <ChipRow>
-                        {KIND_ORDER.map((k) => (
-                          <Chip key={k} label={kindName(k)} on={d.kind === k && !d.name?.trim()} onPress={() => changeKind(i, k)} />
-                        ))}
-                      </ChipRow>
+                      <TextInput
+                        value={dq}
+                        onChangeText={(v) => setDq(v.slice(0, 30))}
+                        placeholder={b('wDaySearch')}
+                        placeholderTextColor={c.muted}
+                        accessibilityLabel={b('wDaySearch')}
+                        maxLength={30}
+                        style={{ color: c.fg, fontFamily: ar ? 'Cairo_600SemiBold' : 'Inter_600SemiBold', fontSize: sc(14), paddingVertical: sc(10), paddingHorizontal: sc(12), borderRadius: sc(12), borderWidth: 1, borderColor: c.line, backgroundColor: c.panel2, textAlign: d0.start }}
+                      />
+                      {(() => {
+                        const q = dq.trim().toLowerCase();
+                        const list = q
+                          ? KIND_ORDER.filter((k) => kindName(k).toLowerCase().includes(q) || k.includes(q))
+                          : allKinds
+                            ? KIND_ORDER
+                            : POPULAR_KINDS;
+                        return (
+                          <View style={{ marginTop: sc(10) }}>
+                            <ChipRow>
+                              {list.map((k) => (
+                                <Chip key={k} label={kindName(k)} on={d.kind === k && !d.name?.trim()} onPress={() => changeKind(i, k)} />
+                              ))}
+                              {q && d.kind !== 'rest' ? (
+                                <Chip
+                                  label={b('wUseName', { n: dq.trim() })}
+                                  on={false}
+                                  onPress={() => {
+                                    setDay(i, { name: dq.trim() });
+                                    setOpenSlot(null);
+                                  }}
+                                />
+                              ) : null}
+                              {!q && !allKinds ? <Chip label={b('wMoreKinds')} on={false} onPress={() => setAllKinds(true)} /> : null}
+                            </ChipRow>
+                          </View>
+                        );
+                      })()}
                       {/* move the day up or down the week (swaps with its neighbour) */}
                       <Row gap={8} style={{ marginTop: sc(10) }}>
                         {([-1, 1] as const).map((dir) => {
@@ -253,11 +294,11 @@ export default function BuildWorkout() {
                           if (j < 0 || j >= draft.days.length) return null;
                           return (
                             <Press key={dir} onPress={() => moveDay(i, j)} accessibilityLabel={b(dir < 0 ? 'wMoveUp' : 'wMoveDown')}>
-                              <Row gap={6} style={{ paddingVertical: sc(8), paddingHorizontal: sc(12), borderRadius: 999, backgroundColor: c.panel2 }}>
+                              <Row gap={5} style={{ paddingVertical: sc(6), paddingHorizontal: sc(10), borderRadius: 999, borderWidth: 1, borderColor: c.line }}>
                                 <View style={{ transform: [{ rotate: dir < 0 ? '-90deg' : '90deg' }] }}>
-                                  <Icon name="chev" size={sc(11)} color={c.fg} />
+                                  <Icon name="chev" size={sc(10)} color={c.muted} />
                                 </View>
-                                <Txt size={12} w={700}>
+                                <Txt size={11} w={700} muted>
                                   {b(dir < 0 ? 'wMoveUp' : 'wMoveDown')}
                                 </Txt>
                               </Row>
@@ -265,18 +306,6 @@ export default function BuildWorkout() {
                           );
                         })}
                       </Row>
-                      {/* or the person names the day in their own words (the picked chip's exercises stay as the start) */}
-                      {d.kind === 'rest' ? null : (
-                        <TextInput
-                          value={d.name ?? ''}
-                          onChangeText={(v) => setDay(i, { name: v.slice(0, 30) })}
-                          placeholder={b('wOwnName')}
-                          placeholderTextColor={c.muted}
-                          accessibilityLabel={b('wOwnName')}
-                          maxLength={30}
-                          style={{ marginTop: sc(10), color: c.fg, fontFamily: ar ? 'Cairo_600SemiBold' : 'Inter_600SemiBold', fontSize: sc(14), paddingVertical: sc(10), paddingHorizontal: sc(12), borderRadius: sc(12), borderWidth: 1, borderColor: c.line, backgroundColor: c.panel2, textAlign: d0.start }}
-                        />
-                      )}
                     </View>
                   ) : null}
                 </Card>

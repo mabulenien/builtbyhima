@@ -363,11 +363,6 @@ export default function BuildNutrition() {
                 </Row>
                 {openSlot === i ? (
                   <View style={{ marginTop: sc(10), gap: sc(10) }}>
-                    <ChipRow>
-                      {SUG.map((x) => (
-                        <Chip key={x.k} label={ar ? x.ar : x.en} on={sl.k === x.k} onPress={() => setSlot(i, { k: x.k })} />
-                      ))}
-                    </ChipRow>
                     <TextInput
                       value={sl.k ? '' : (sl.text ?? '')}
                       onChangeText={(v) => setSlot(i, { text: v.slice(0, 30) })}
@@ -377,6 +372,11 @@ export default function BuildNutrition() {
                       maxLength={30}
                       style={{ color: c.fg, fontFamily: ar ? 'Cairo_600SemiBold' : 'Inter_600SemiBold', fontSize: sc(14), paddingVertical: sc(10), paddingHorizontal: sc(12), borderRadius: sc(12), borderWidth: 1, borderColor: c.line, backgroundColor: c.panel2, textAlign: d.start }}
                     />
+                    <ChipRow>
+                      {SUG.map((x) => (
+                        <Chip key={x.k} label={ar ? x.ar : x.en} on={sl.k === x.k} onPress={() => setSlot(i, { k: x.k })} />
+                      ))}
+                    </ChipRow>
                   </View>
                 ) : null}
               </Card>

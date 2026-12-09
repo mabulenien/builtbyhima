@@ -50,6 +50,9 @@ const text = {
   // workout: days
   wTitle: ['My workout', 'تمريني'],
   wDaysQ: ['How many days a week do you train?', 'كم يوماً تتمرّن في الأسبوع؟'],
+  wDaySearch: ['Search or type a day name', 'ابحث أو اكتب اسم اليوم'],
+  wUseName: ['Use "{n}"', 'استخدم «{n}»'],
+  wMoreKinds: ['More…', 'المزيد…'],
   wOwnName: ['Or write your own name, e.g. Chest & shoulders', 'أو اكتب اسمًا من عندك، مثل: الصدر والأكتاف'],
   wDaysHint: ['This is the week we suggest. Tap a day to change it or move it.', 'هذا هو الأسبوع الذي نقترحه. اضغط على أي يوم لتغييره أو نقله.'],
   wMoveUp: ['Move day up', 'نقل اليوم للأعلى'],
