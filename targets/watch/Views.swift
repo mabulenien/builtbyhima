@@ -240,6 +240,17 @@ struct EdgeRing: View {
 
 // MARK: root
 
+/// The app's language direction, set on each page's own content (never above a TabView).
+struct AppDirection: ViewModifier {
+  @EnvironmentObject var store: Store
+  func body(content: Content) -> some View {
+    content.environment(\.layoutDirection, store.isArabic ? .rightToLeft : .leftToRight)
+  }
+}
+extension View {
+  func appDirection() -> some View { modifier(AppDirection()) }
+}
+
 struct RootView: View {
   @EnvironmentObject var store: Store
   @EnvironmentObject var workout: WorkoutManager
@@ -255,9 +266,11 @@ struct RootView: View {
           }
         }
     }
-    .environment(\.layoutDirection, store.isArabic ? .rightToLeft : .leftToRight)
+    // No layout direction forced here: the page scrollers (TabView) follow the watch's own
+    // language, and forcing the other one above them mirrored the whole screen (text backwards)
+    // when the app and the watch were set to different languages. Each page sets it inside.
     .sheet(isPresented: Binding(get: { store.summary != nil }, set: { if !$0 { store.summary = nil } })) {
-      if let s = store.summary { SummaryView(summary: s).environmentObject(store) }
+      if let s = store.summary { SummaryView(summary: s).appDirection().environmentObject(store) }
     }
     .overlay {
       if intro {
@@ -478,13 +491,14 @@ struct WorkoutPager: View {
 
   var body: some View {
     TabView(selection: $page) {
-      ControlsPage().tag(0)
+      ControlsPage().appDirection().tag(0)
       Group {
         if cardio { CardioView() } else if let e = exercise { MainPage(exercise: e) } else { PlanPage() }
       }
+      .appDirection()
       .tag(1)
-      BodyPage().tag(2)
-      if exercise != nil || cardio { PlanPage().tag(3) }
+      BodyPage().appDirection().tag(2)
+      if exercise != nil || cardio { PlanPage().appDirection().tag(3) }
     }
     .tabViewStyle(.page)
     .navigationBarBackButtonHidden(store.inWorkout)
@@ -566,7 +580,7 @@ struct SetView: View {
     }
     .padding(.horizontal, 6)
     .onAppear { crown = exercise.isBodyweight || exercise.isTimed ? Double(store.reps(exercise)) : store.kg(exercise) }
-    .sheet(isPresented: $swapping) { SwapView(exercise: exercise).environmentObject(store) }
+    .sheet(isPresented: $swapping) { SwapView(exercise: exercise).appDirection().environmentObject(store) }
   }
 
   /// Dots get narrower with many sets or a small screen, so the "Set 2 of 6" text keeps its room.

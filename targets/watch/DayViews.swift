@@ -58,13 +58,13 @@ struct DayPager: View {
 
   var body: some View {
     TabView(selection: $page) {
-      DayRingPage().tag(0)
-      TodayView().tag(1)
-      WaterPage().tag(2)
-      if !(store.stats?.meals ?? []).isEmpty { MealsPage().tag(3) }
-      if !(store.stats?.word ?? "").isEmpty { HimaPage().tag(4) }
-      BodyDayPage().tag(5)
-      ProgressDayPage().tag(6)
+      DayRingPage().appDirection().tag(0)
+      TodayView().appDirection().tag(1)
+      WaterPage().appDirection().tag(2)
+      if !(store.stats?.meals ?? []).isEmpty { MealsPage().appDirection().tag(3) }
+      if !(store.stats?.word ?? "").isEmpty { HimaPage().appDirection().tag(4) }
+      BodyDayPage().appDirection().tag(5)
+      ProgressDayPage().appDirection().tag(6)
     }
     .tabViewStyle(.verticalPage)
     .onAppear {
