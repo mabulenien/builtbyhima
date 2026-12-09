@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { router } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import { AppState, Platform, View } from 'react-native';
 
@@ -128,12 +129,15 @@ export function ActivityCard() {
   }
 
   return (
-    <Card>
+    <Card onPress={() => router.push('/body' as never)}>
       <Row between>
         <Row gap={6}>
           <Icon name="watch" size={sc(15)} color={c.limeText} />
           <Label>{L('title')}</Label>
         </Row>
+        <View style={{ transform: d.mirror }}>
+          <Icon name="chev" size={sc(14)} color={c.muted} />
+        </View>
       </Row>
       <Row gap={12} align="flex-end" style={{ marginTop: sc(8) }}>
         <View style={{ flex: 1 }}>
@@ -200,6 +204,7 @@ export function ActivityCard() {
 /** Sleep, resting heart rate and HRV from any watch or ring, with one plain line on how hard to train. */
 export function TodayBodyCard() {
   const { c, n } = useApp();
+  const d = useDir();
   const L = useL(W);
   const { real, connect } = useActivity();
   const [b, setB] = useState<TodayBody | null>(null);
@@ -258,10 +263,15 @@ export function TodayBodyCard() {
     </View>
   );
   return (
-    <Card>
-      <Row gap={6}>
-        <Icon name="heart" size={sc(15)} color={c.limeText} />
-        <Label>{L('body')}</Label>
+    <Card onPress={() => router.push('/body' as never)}>
+      <Row between>
+        <Row gap={6}>
+          <Icon name="heart" size={sc(15)} color={c.limeText} />
+          <Label>{L('body')}</Label>
+        </Row>
+        <View style={{ transform: d.mirror }}>
+          <Icon name="chev" size={sc(14)} color={c.muted} />
+        </View>
       </Row>
       {r === 'unknown' ? (
         <Btn small stretch ghost icon="heart" title={L('allow')} style={{ marginTop: sc(10) }} onPress={() => connect().then(load)} />

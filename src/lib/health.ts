@@ -238,3 +238,178 @@ export function readiness(b: TodayBody): 'push' | 'normal' | 'easy' | 'unknown' 
   if (b.restingHr > 0 && b.restingHrAvg > 0) score += b.restingHr <= b.restingHrAvg - 2 ? 1 : b.restingHr >= b.restingHrAvg + 5 ? -2 : 0;
   return score >= 2 ? 'push' : score <= -2 ? 'easy' : 'normal';
 }
+
+/** One day on the "Today's body" page (0 = no data that day). */
+export type BodyDay = {
+  day: string;
+  steps: number;
+  kcal: number;
+  exerciseMin: number;
+  restingHr: number;
+  hrv: number;
+  /** the night that ended this morning, in minutes */
+  sleep: { total: number; deep: number; core: number; rem: number; awake: number };
+};
+export type WatchWorkout = { kind: number; start: string; min: number; kcal: number };
+export type BodyHistory = { days: BodyDay[]; workouts: WatchWorkout[]; sources: string[] };
+
+/** Merge overlapping time spans (several watches and the phone write the same night) and add them up, in minutes. */
+function spanMinutes(spans: [number, number][]) {
+  const s = [...spans].sort((a, b) => a[0] - b[0]);
+  let total = 0;
+  let cur: [number, number] | null = null;
+  for (const sp of s) {
+    if (cur && sp[0] <= cur[1]) cur[1] = Math.max(cur[1], sp[1]);
+    else {
+      if (cur) total += cur[1] - cur[0];
+      cur = [sp[0], sp[1]];
+    }
+  }
+  if (cur) total += cur[1] - cur[0];
+  return Math.round(total / 60000);
+}
+
+/** The last `days` days (today last) of everything the "Today's body" page shows. */
+export async function readBodyHistory(days: number): Promise<BodyHistory | null> {
+  // browser tests only: a sample history can be put on the page
+  const test = Platform.OS === 'web' ? (globalThis as { __bodySample?: (n: number) => BodyHistory }).__bodySample : undefined;
+  if (test) return test(days);
+  try {
+    /* eslint-disable @typescript-eslint/no-explicit-any */
+    const k = hk() as any;
+    const c = hc() as any;
+    if (!k && !c) return null;
+    const now = new Date();
+    const first = midnight(days - 1);
+    const out: BodyDay[] = [];
+    for (let i = days - 1; i >= 0; i--)
+      out.push({ day: ymd(midnight(i)), steps: 0, kcal: 0, exerciseMin: 0, restingHr: 0, hrv: 0, sleep: { total: 0, deep: 0, core: 0, rem: 0, awake: 0 } });
+    const at = new Map(out.map((d) => [d.day, d]));
+    const sources = new Set<string>();
+    const workouts: WatchWorkout[] = [];
+    if (k) {
+      const filter = { date: { startDate: first, endDate: now } };
+      const coll = async (id: string, stat: 'cumulativeSum' | 'discreteAverage', unit: string, put: (d: BodyDay, v: number) => void) => {
+        try {
+          const rows = await k.queryStatisticsCollectionForQuantity(id, [stat], first, { day: 1 }, { filter, unit });
+          for (const r of rows as any[]) {
+            const d = r.startDate && at.get(ymd(new Date(r.startDate)));
+            const q = stat === 'cumulativeSum' ? r.sumQuantity?.quantity : r.averageQuantity?.quantity;
+            if (d && q) put(d, Math.round(Number(q)));
+            for (const s of r.sources ?? []) if (s?.name) sources.add(String(s.name));
+          }
+        } catch {
+          // that kind of data not allowed or not there
+        }
+      };
+      await coll('HKQuantityTypeIdentifierStepCount', 'cumulativeSum', 'count', (d, v) => (d.steps = v));
+      await coll('HKQuantityTypeIdentifierActiveEnergyBurned', 'cumulativeSum', 'kcal', (d, v) => (d.kcal = v));
+      await coll('HKQuantityTypeIdentifierAppleExerciseTime', 'cumulativeSum', 'min', (d, v) => (d.exerciseMin = v));
+      await coll('HKQuantityTypeIdentifierRestingHeartRate', 'discreteAverage', 'count/min', (d, v) => (d.restingHr = v));
+      await coll('HKQuantityTypeIdentifierHeartRateVariabilitySDNN', 'discreteAverage', 'ms', (d, v) => (d.hrv = v));
+      try {
+        // nights: from 6 PM the evening before the first day; a night counts for the morning it ends
+        const sl = await k.queryCategorySamples('HKCategoryTypeIdentifierSleepAnalysis', { limit: 0, filter: { date: { startDate: new Date(first.getTime() - 6 * 3600000), endDate: now } } });
+        const nights = new Map<string, Record<number, [number, number][]>>();
+        for (const x of sl as any[]) {
+          const a = new Date(x.startDate).getTime();
+          const b = new Date(x.endDate).getTime();
+          const key = ymd(new Date(a + 12 * 3600000));
+          if (!at.has(key)) continue;
+          const v = Number(x.value);
+          const n = nights.get(key) ?? {};
+          (n[v] ??= []).push([a, b]);
+          nights.set(key, n);
+          const src = x.sourceRevision?.source?.name;
+          if (src) sources.add(String(src));
+        }
+        for (const [key, n] of nights) {
+          const d = at.get(key)!;
+          // 3 core, 4 deep, 5 REM, 2 awake; 1 = asleep with no stages (older watches, phone, rings)
+          const deep = spanMinutes(n[4] ?? []);
+          const core = spanMinutes(n[3] ?? []);
+          const rem = spanMinutes(n[5] ?? []);
+          const staged = deep + core + rem;
+          d.sleep = { total: staged || spanMinutes(n[1] ?? []), deep, core, rem, awake: spanMinutes(n[2] ?? []) };
+        }
+      } catch {
+        // sleep not allowed
+      }
+      try {
+        const ws = await k.queryWorkoutSamples({ limit: 12, ascending: false, filter: { date: { startDate: first, endDate: now } } });
+        for (const w of ws as any[]) {
+          const sec = Number(w.duration?.quantity ?? 0);
+          workouts.push({ kind: Number(w.workoutActivityType), start: new Date(w.startDate).toISOString(), min: Math.round(sec / 60), kcal: Math.round(Number(w.totalEnergyBurned?.quantity ?? 0)) });
+        }
+      } catch {
+        // workouts not allowed yet
+      }
+    } else if (c) {
+      if (!(await c.initialize())) return null;
+      const range = (a: Date, b: Date) => ({ operator: 'between', startTime: a.toISOString(), endTime: b.toISOString() });
+      for (const d of out) {
+        const a = new Date(`${d.day}T00:00:00`);
+        const b = new Date(a.getTime() + 86400000);
+        try {
+          const s = await c.aggregateRecord({ recordType: 'Steps', timeRangeFilter: range(a, b) });
+          const e = await c.aggregateRecord({ recordType: 'ActiveCaloriesBurned', timeRangeFilter: range(a, b) });
+          d.steps = Math.round(s.COUNT_TOTAL ?? 0);
+          d.kcal = Math.round(e.ACTIVE_CALORIES_TOTAL?.inKilocalories ?? 0);
+        } catch {
+          // not allowed
+        }
+      }
+      const all = range(new Date(first.getTime() - 6 * 3600000), now);
+      const avgBy = (recs: any[], t: (r: any) => number, v: (r: any) => number, put: (d: BodyDay, x: number) => void) => {
+        const g = new Map<string, number[]>();
+        for (const r of recs) {
+          const key = ymd(new Date(t(r)));
+          g.set(key, [...(g.get(key) ?? []), v(r)]);
+        }
+        for (const [key, xs] of g) {
+          const d = at.get(key);
+          if (d) put(d, Math.round(avg(xs)));
+        }
+      };
+      try {
+        const rh = await c.readRecords('RestingHeartRate', { timeRangeFilter: all });
+        avgBy(rh?.records ?? [], (r) => Date.parse(r.time), (r) => Number(r.beatsPerMinute), (d, x) => (d.restingHr = x));
+        const hv = await c.readRecords('HeartRateVariabilityRmssd', { timeRangeFilter: all });
+        avgBy(hv?.records ?? [], (r) => Date.parse(r.time), (r) => Number(r.heartRateVariabilityMillis), (d, x) => (d.hrv = x));
+        const sl = await c.readRecords('SleepSession', { timeRangeFilter: all });
+        for (const r of sl?.records ?? []) {
+          const a = Date.parse(r.startTime);
+          const d = at.get(ymd(new Date(a + 12 * 3600000)));
+          if (d) d.sleep.total += Math.round((Date.parse(r.endTime) - a) / 60000);
+        }
+      } catch {
+        // not allowed
+      }
+    }
+    /* eslint-enable @typescript-eslint/no-explicit-any */
+    return { days: out, workouts, sources: [...sources] };
+  } catch {
+    return null;
+  }
+}
+
+/** Ask once more, for the kinds the full page also reads (workouts). Apple only asks about new kinds. */
+export async function askBodyPage() {
+  try {
+    const k = hk();
+    if (!k) return;
+    await k.requestAuthorization({
+      toRead: [
+        'HKQuantityTypeIdentifierStepCount',
+        'HKQuantityTypeIdentifierActiveEnergyBurned',
+        'HKCategoryTypeIdentifierSleepAnalysis',
+        'HKQuantityTypeIdentifierRestingHeartRate',
+        'HKQuantityTypeIdentifierHeartRateVariabilitySDNN',
+        'HKQuantityTypeIdentifierAppleExerciseTime',
+        'HKWorkoutTypeIdentifier',
+      ],
+    });
+  } catch {
+    // ignore
+  }
+}
