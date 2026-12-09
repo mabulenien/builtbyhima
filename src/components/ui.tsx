@@ -99,12 +99,13 @@ type CardProps = {
   border?: string;
   bg?: string;
   onPress?: () => void;
+  onLongPress?: () => void;
 };
 
 /** Rounded card with the soft gradient from the design. */
 const OUTER_KEYS = ['flex', 'flexGrow', 'flexShrink', 'flexBasis', 'width', 'minWidth', 'maxWidth', 'alignSelf', 'margin', 'marginTop', 'marginBottom', 'marginHorizontal', 'marginVertical', 'marginStart', 'marginEnd', 'marginLeft', 'marginRight'] as const;
 
-export function Card({ children, style, pad = 14, padV, padH, highlight, dashed, border, bg, onPress }: CardProps) {
+export function Card({ children, style, pad = 14, padV, padH, highlight, dashed, border, bg, onPress, onLongPress }: CardProps) {
   const { c } = useApp();
   const colors: [string, string] = highlight ? [c.hlTop, c.hlBottom] : [c.cardTop, c.cardBottom];
   // a pressable card: its size and place in the parent's row (flex, width, margins) go on the
@@ -153,7 +154,7 @@ export function Card({ children, style, pad = 14, padV, padH, highlight, dashed,
       <View style={{ paddingVertical: sc(padV ?? pad), paddingHorizontal: sc(padH ?? pad) }}>{children}</View>
     </View>
   );
-  if (onPress) return <Press onPress={onPress} style={outer ?? undefined}>{inner}</Press>;
+  if (onPress) return <Press onPress={onPress} onLongPress={onLongPress} style={outer ?? undefined}>{inner}</Press>;
   return inner;
 }
 

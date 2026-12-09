@@ -8,7 +8,7 @@ import { Icon } from '../../components/Icon';
 import { live3d, Live3D } from '../../components/Live3D';
 import { NumField } from '../../components/NumField';
 import { Label, Txt } from '../../components/Txt';
-import { Card, Pill, Press, Row, success } from '../../components/ui';
+import { Card, Pill, Press, Row, success, thud } from '../../components/ui';
 import {
   CARDIO,
   type CardioKind,
@@ -106,6 +106,19 @@ export default function BuildWorkout() {
       return { ...d, days };
     });
     setOpenSlot(j); // stays open on the day that moved
+  };
+  // long press a day, then tap another: the two swap places
+  const [swapFrom, setSwapFrom] = useState<number | null>(null);
+  const swapTo = (j: number) => {
+    const i = swapFrom;
+    setSwapFrom(null);
+    if (i === null || i === j) return;
+    setDraft((d) => {
+      const days = [...d.days];
+      [days[i], days[j]] = [days[j], days[i]];
+      return { ...d, days };
+    });
+    success();
   };
   const changeKind = (i: number, kind: DayKind) => {
     setDay(i, { ...suggestedDay(kind), name: undefined, abs: kind === 'rest' ? false : draft.days[i].abs, cardio: draft.days[i].cardio });
@@ -244,8 +257,21 @@ export default function BuildWorkout() {
           <>
             <Choices value={count} onChange={changeCount} options={[2, 3, 4, 5, 6].map((v) => ({ value: v, label: n(v) }))} />
             <View style={{ gap: sc(6) }}>
+              <Txt size={11} muted align="center">
+                {swapFrom === null ? b('wSwapHint') : b('wSwapNow', { day: dayName(swapFrom) })}
+              </Txt>
               {draft.days.map((d, i) => (
-                <Card key={i} pad={12} onPress={() => setOpenSlot(openSlot === i ? null : i)}>
+                <Card
+                  key={i}
+                  pad={12}
+                  border={swapFrom === i ? c.limeText : undefined}
+                  onPress={() => (swapFrom !== null ? swapTo(i) : setOpenSlot(openSlot === i ? null : i))}
+                  onLongPress={() => {
+                    setOpenSlot(null);
+                    setSwapFrom(i);
+                    thud();
+                  }}
+                >
                   <Row between gap={8}>
                     <Row gap={10} style={{ flex: 1 }}>
                       <Txt size={11} w={700} muted style={{ width: sc(48) }}>
@@ -256,7 +282,7 @@ export default function BuildWorkout() {
                       </Txt>
                     </Row>
                     <Txt size={11} w={700} color={c.limeText}>
-                      {b('change')}
+                      {swapFrom === null ? b('change') : swapFrom === i ? b('wSwapCancel') : b('wSwapHere')}
                     </Txt>
                   </Row>
                   {openSlot === i ? (
