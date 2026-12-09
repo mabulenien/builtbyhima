@@ -12,11 +12,16 @@ import { Txt } from './Txt';
 // App lock. When it is switched on in the profile, the app asks for Face ID / fingerprint
 // (or the phone's passcode) when it opens from fully closed only.
 
-const AWAY_MS = 60_000;
 
 /** Asks the phone to check the person. True when they passed. */
 export async function askFace(message: string, passcodeLabel?: string) {
-  if (Platform.OS === 'web') return true;
+  return (await askFaceWhy(message, passcodeLabel)) === 'ok';
+}
+
+/** Same, but says why it did not pass: 'later' = iOS cut the check off (the app was not on screen yet,
+ *  a call came in...), so it is not the person's fail and is asked again once the app is on screen. */
+async function askFaceWhy(message: string, passcodeLabel?: string): Promise<'ok' | 'fail' | 'later'> {
+  if (Platform.OS === 'web') return 'ok';
   try {
     // the phone's passcode is always allowed: iOS shows the passcode button as soon as Face ID fails
     const r = await LocalAuthentication.authenticateAsync({
@@ -24,10 +29,28 @@ export async function askFace(message: string, passcodeLabel?: string) {
       fallbackLabel: passcodeLabel,
       disableDeviceFallback: false,
     });
-    return r.success;
+    if (r.success) return 'ok';
+    return r.error === 'system_cancel' || r.error === 'app_cancel' || r.error === 'unknown' ? 'later' : 'fail';
   } catch {
-    return false;
+    return 'later';
   }
+}
+
+/** Waits until the app is really on screen (a Face ID check asked earlier is cut off by iOS). */
+function whenActive() {
+  if (AppState.currentState === 'active') return Promise.resolve();
+  return new Promise<void>((done) => {
+    const finish = () => {
+      sub.remove();
+      clearTimeout(timer);
+      done();
+    };
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') finish();
+    });
+    // never wait forever: at launch the state can read 'unknown' with no change to follow
+    const timer = setTimeout(finish, AppState.currentState === 'background' ? 600_000 : 1500);
+  });
 }
 
 /** Can this phone check the person at all (Face ID, fingerprint or passcode set up)? */
@@ -58,16 +81,20 @@ export function Lock() {
   // failed tries since it locked: the first one runs quietly behind the opening animation
   const [fails, setFails] = useState(0);
   const asking = useRef(false);
-  const leftAt = useRef(0);
 
   const unlock = useCallback(async () => {
     if (asking.current) return;
     asking.current = true;
     // no passcode / Face ID set up on this phone any more (e.g. the passcode was turned off):
     // nothing can check the person, so the lock steps aside instead of locking them out for good
-    const ok = (await noPhoneLock()) || (await askFace(t('lock.prompt'), t('lock.passcode')));
+    let res: 'ok' | 'fail' | 'later' = (await noPhoneLock()) ? 'ok' : 'later';
+    // on a fresh start iOS cuts off a check asked before the app is on screen: wait and ask again (twice at most)
+    for (let i = 0; res === 'later' && i < 3; i++) {
+      await whenActive();
+      res = await askFaceWhy(t('lock.prompt'), t('lock.passcode'));
+    }
     asking.current = false;
-    if (ok) {
+    if (res === 'ok') {
       setLocked(false);
       setFails(0);
     } else setFails((f) => f + 1);
@@ -84,7 +111,22 @@ export function Lock() {
     if (on && locked) unlock();
   }, [on, locked, unlock]);
 
-  // owner's rule: Face ID only when the app starts fresh (fully closed, then opened), never on return from the background
+  // owner's rule: Face ID only when the app starts fresh (fully closed, then opened), never on return from the background.
+  // The one exception: it is still locked from the fresh start (he left before passing), so it asks again.
+  useEffect(() => {
+    if (!on || !locked) return;
+    // only a real return from the background: the Face ID sheet itself makes the app 'inactive' for a moment,
+    // and reacting to that would ask again right after he cancels
+    let wasAway = false;
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'background') wasAway = true;
+      else if (st === 'active' && wasAway) {
+        wasAway = false;
+        unlock();
+      }
+    });
+    return () => sub.remove();
+  }, [on, locked, unlock]);
 
   if (!on || !locked) return null;
   // first try: only a dark cover under the opening animation (no second intro screen)
