@@ -39,9 +39,16 @@ export type Post = {
 };
 export type ReportReason = 'spam' | 'nudity' | 'abuse' | 'fake' | 'other';
 
-// words that are never allowed in a caption (Apple asks for a filter on what people post)
-const BLOCKED = /\b(fuck|shit|bitch|cunt|nigg|whore|slut|porn|sex)\w*|كس|زب|شرموط|عاهر|منيك|خول/i;
-export const cleanCaption = (s: string) => !BLOCKED.test(s);
+// words that are never allowed in a caption or a display name (Apple asks for a filter on what people post).
+// English: the word and its endings ("fucking"). Arabic: whole words only (an optional و / ال / بال in front),
+// so everyday words that merely contain the letters - زبادي (yogurt), مكسب (gain), كسرة - are fine.
+const BLOCKED_EN = /\b(fuck|shit|bitch|cunt|nigg|whore|slut|porn)\w*|\bsex(y|ual)?\b/i;
+const BLOCKED_AR = /(?:^|[^\u0600-\u06FF\u0750-\u077FA-Za-z0-9])(?:و|ف)?(?:ال|بال|لل)?(?:كس|زب|شرموطه?|شرموطة|عاهره?|عاهرة|منيك|خول)(?:ك|ها|كم)?(?=$|[^\u0600-\u06FF\u0750-\u077FA-Za-z0-9])/;
+// Arabic letter forms that people use to dodge a filter: tatweel and diacritics dropped
+const plain = (s: string) => s.replace(/[\u0640\u064B-\u065F\u0670]/g, '');
+export const cleanCaption = (s: string) => !BLOCKED_EN.test(s) && !BLOCKED_AR.test(plain(s));
+/** a display name as shown to others: one that breaks the word rule is never shown */
+export const safeName = (s?: string | null) => (s && cleanCaption(s) ? s : '—');
 
 const SAMPLE_NAMES = ['Omar K.', 'Sara M.', 'Youssef A.', 'Nour H.', 'Karim E.', 'Laila S.', 'Ahmed R.', 'Mariam T.', 'Hassan F.'];
 const SAMPLE: Record<Metric, number[]> = {
@@ -109,7 +116,7 @@ export function useCommunity(uid: string | null, lang: 'en' | 'ar' = 'en') {
       out.push({
         id: r.id as string,
         user_id: r.user_id as string,
-        name: nameOf.get(r.user_id as string) ?? '—',
+        name: safeName(nameOf.get(r.user_id as string)),
         kind: r.kind as Post['kind'],
         caption: (r.caption as string) ?? null,
         before: await signed(r.before_path as string),
@@ -135,7 +142,7 @@ export function useCommunity(uid: string | null, lang: 'en' | 'ar' = 'en') {
     async (metric: Metric): Promise<RankRow[]> => {
       if (demo) return sampleBoard(metric, lang);
       const { data } = await supabase.rpc('community_leaderboard', { p_metric: metric });
-      return ((data ?? []) as RankRow[]).map((r) => ({ ...r, value: Number(r.value), rank: Number(r.rank) }));
+      return ((data ?? []) as RankRow[]).map((r) => ({ ...r, display_name: safeName(r.display_name), value: Number(r.value), rank: Number(r.rank) }));
     },
     [demo, lang],
   );
@@ -143,6 +150,7 @@ export function useCommunity(uid: string | null, lang: 'en' | 'ar' = 'en') {
   const join = useCallback(
     async (m: Omit<Member, 'user_id'>) => {
       if (!uid) return 'not_signed_in';
+      if (!cleanCaption(m.display_name)) return 'words';
       const { error } = await supabase.from('community_members').upsert({ user_id: uid, ...m });
       if (error) return 'failed';
       await loadMember();

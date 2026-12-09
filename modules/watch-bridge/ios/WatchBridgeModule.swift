@@ -268,10 +268,21 @@ final class WatchLink: NSObject, WCSessionDelegate {
   func receivedLive(_ json: String) { gotLive(json) }
 
   private func gotLive(_ json: String) {
+    // a heart rate reading carries no sets, rest or exercise: it must not stand in for the last full state
+    // (JS reads that at launch). It only goes to JS when JS listens.
+    let hrOnly = WatchLink.isHrOnly(json)
     DispatchQueue.main.async {
-      self.lastLiveFromWatch = json
+      if !hrOnly { self.lastLiveFromWatch = json }
       if self.listening { self.onLive?(json) }
     }
+  }
+
+  static func isHrOnly(_ json: String) -> Bool {
+    guard let data = json.data(using: .utf8),
+          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+    if let b = obj["hrOnly"] as? Bool { return b }
+    if let n = obj["hrOnly"] as? NSNumber { return n.boolValue }
+    return false
   }
 
   func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {

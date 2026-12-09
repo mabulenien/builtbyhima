@@ -5,6 +5,7 @@
 import type { CoachKey } from '../i18n/coach';
 import { latinDigits } from '../lib/digits';
 import type { PlanDay } from './plan';
+import { norm } from './search';
 import type { Meal } from './sample';
 
 export type ClientRow = {
@@ -74,9 +75,37 @@ export const dateOf = (s: string) => {
   const [y, m, d] = s.slice(0, 10).split('-').map(Number);
   return new Date(y, (m || 1) - 1, d || 1);
 };
-/** Whole days from a date (YYYY-MM-DD or a timestamp) until today. */
-export const daysSince = (s: string) => Math.floor((midnight(new Date()) - midnight(s.length > 10 ? new Date(s) : dateOf(s))) / DAY);
+/**
+ * Whole days from a date (YYYY-MM-DD or a timestamp) until today. Rounded: across a daylight
+ * saving change two local midnights are 23 or 25 hours apart, and flooring lost a day.
+ */
+export const daysSince = (s: string) => Math.round((midnight(new Date()) - midnight(s.length > 10 ? new Date(s) : dateOf(s))) / DAY);
 export const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** A calendar day (YYYY-MM-DD) moved by whole days, by the calendar (never by 24-hour steps, which slip across DST). */
+export const addDays = (s: string, days: number) => {
+  const d = dateOf(s);
+  d.setDate(d.getDate() + days);
+  return ymd(d);
+};
+
+/**
+ * Text as the coach's search compares it: lower case, Western digits, one form of the Arabic
+ * letters that are often typed either way (أ/إ/آ -> ا, ة -> ه, ى -> ي), no tashkeel. Email
+ * characters are kept so "@gmail" still finds people.
+ */
+export const searchKey = (s: string | null | undefined) =>
+  latinDigits(s ?? '')
+    .split(/[\s]+/)
+    .map((w) => (w.includes('@') ? w.toLowerCase() : norm(w)))
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+/** The client matches what was typed in a search box (name or email, any spelling of the letters above). */
+export const matchesClient = (r: Pick<ClientRow, 'full_name' | 'email'>, q: string) => {
+  const needle = searchKey(q);
+  if (!needle) return true;
+  return searchKey(r.full_name).includes(needle) || (r.email ?? '').toLowerCase().includes(latinDigits(q).trim().toLowerCase());
+};
 
 /** "2026-11-30" typed with any digits -> a real day, or null. */
 export function parseDay(s: string): string | null {
@@ -107,7 +136,7 @@ export function pkg(r: Pick<ClientRow, 'package_weeks' | 'package_start'>): Pkg 
  */
 export function renewStart(r: Pick<ClientRow, 'package_weeks' | 'package_start'>, paidOn: string) {
   if (!r.package_weeks || !r.package_start) return paidOn;
-  const end = ymd(new Date(dateOf(r.package_start).getTime() + r.package_weeks * 7 * DAY));
+  const end = addDays(r.package_start, r.package_weeks * 7);
   return end > paidOn ? end : paidOn;
 }
 
@@ -128,7 +157,7 @@ export const ARCHIVE_DAYS = 30;
 /** A past client: their package ended more than 30 days ago and nothing new is waiting. */
 export function archived(r: ClientRow) {
   if (!r.package_start || !r.package_weeks) return false;
-  const end = ymd(new Date(dateOf(r.package_start).getTime() + r.package_weeks * 7 * DAY));
+  const end = addDays(r.package_start, r.package_weeks * 7);
   return daysSince(end) > ARCHIVE_DAYS && r.to_review === 0 && r.unread === 0;
 }
 

@@ -2,11 +2,13 @@
 // renewals coming up, and sample payments that match the sample clients.
 // Each currency is kept apart (EGP clients and Gulf clients paying in USD are never mixed).
 
-import { ARCHIVE_DAYS, ClientRow, DAY_MS, daysSince, pkg, ymd } from './coach';
+import { addDays, ARCHIVE_DAYS, ClientRow, DAY_MS, daysSince, pkg, ymd } from './coach';
 
 export const CURRENCIES = ['EGP', 'USD', 'SAR', 'AED', 'KWD', 'QAR', 'BHD', 'OMR'] as const;
 export type Currency = (typeof CURRENCIES)[number];
-export const METHODS = ['instapay', 'vodafone', 'paymob', 'bank', 'cash', 'card', 'other'] as const;
+export const METHODS = ['instapay', 'vodafone', 'paymob', 'bank', 'cash', 'card', 'other', 'apple'] as const;
+/** What the coach can pick when recording a payment by hand ('apple' is written by the server from App Store purchases). */
+export const PICK_METHODS = METHODS.filter((m) => m !== 'apple');
 export type Method = (typeof METHODS)[number];
 export type PayStatus = 'paid' | 'pending' | 'refunded';
 
@@ -116,7 +118,7 @@ export function byClient(list: Payment[]) {
  */
 export function paidForCurrent(r: Pick<ClientRow, 'package_start'>, mine: Payment[] | undefined) {
   if (!r.package_start) return false;
-  const from = ymd(new Date(new Date(r.package_start).getTime() - 35 * DAY_MS));
+  const from = addDays(r.package_start, -35);
   return (mine ?? []).some((x) => counted(x) && x.paid_on >= from);
 }
 
@@ -153,8 +155,8 @@ export function renewals(rows: ClientRow[], pays: Record<string, Payment[]>, wit
     const p = pkg(r);
     // renewed early: the next package is booked and has not started yet, nothing is due
     if (p.startsIn > 0) continue;
-    const end = new Date(new Date(r.package_start).getTime() + r.package_weeks * 7 * DAY_MS);
-    const endsOn = ymd(end);
+    // by the calendar from the local start day ("YYYY-MM-DD" read by new Date() is UTC midnight)
+    const endsOn = addDays(r.package_start, r.package_weeks * 7);
     const overdue = p.state === 'ended';
     if (overdue && daysSince(endsOn) > ARCHIVE_DAYS) continue; // a past client by now
     if (!overdue && p.daysLeft > within) continue;
@@ -199,7 +201,7 @@ export function renewalRate(rows: ClientRow[], pays: Record<string, Payment[]>) 
 
 // ---------- sample payments for the sample clients ----------
 
-const agoDay = (days: number) => ymd(new Date(Date.now() - days * DAY_MS));
+const agoDay = (days: number) => addDays(ymd(new Date()), -days);
 
 export function demoPayments(rows: ClientRow[]): Payment[] {
   const out: Payment[] = [];

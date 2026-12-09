@@ -18,13 +18,13 @@ import { Screen } from "../../components/Screen";
 import { iso, Label, signedIso, Txt } from "../../components/Txt";
 import { Btn, Card, IconBtn, Pill, Rise, Row } from "../../components/ui";
 import { useApp } from "../../state/app";
-import { useData } from "../../state/data";
+import { goalProgress, useData } from "../../state/data";
 import { InbodyCard } from "../../components/InbodyCard";
 import { sc } from "../../theme/scale";
 
 // 08 · Progress: weight curve, distance to goal, before/after slider, share card
 export default function Progress() {
-  const { c, t, n, lang, goalWeight } = useApp();
+  const { c, t, n, lang, goalWeight, goal } = useApp();
   const { weights, checkins, program, profile } = useData();
   const params = useLocalSearchParams<{ view?: string }>();
   const [view, setView] = useState<"me" | "community">(
@@ -39,22 +39,23 @@ export default function Progress() {
   // a signed number with its unit, kept left-to-right and on one line (the "+" stays before the number in Arabic)
   const sgn = (v: number, unit: string, digits = 1) => signedIso(v, digits, unit);
   // the weight change is good news when it goes the way of the goal (down when cutting, up when building)
-  const wantDown = weights[0] > goalWeight;
+  const gp = goalProgress(goal, weights[0], current, goalWeight);
   const change = current - weights[0];
   const goodWay =
-    Math.abs(change) < 0.05 || (wantDown ? change < 0 : change > 0);
+    Math.abs(change) < 0.05 || (gp.way === 0 ? Math.abs(current - goalWeight) < 0.5 : gp.way === 1 ? change < 0 : change > 0);
   // the start and every check-in, each placed at the program week of its date (no made-up points)
+  // the same start as the program week (data.tsx): the package for a coached client, else the account
   const begin =
-    profile?.package_start ??
+    (profile?.coached && profile.package_weeks ? profile.package_start : null) ??
     profile?.created_at?.slice(0, 10) ??
     checkins[0]?.checkin_date;
   const weekOfDate = (date?: string) =>
     begin && date
       ? Math.max(
           1,
+          // whole days first (Math.round: a clock change makes one day 23 or 25 hours), then weeks
           Math.floor(
-            (Date.parse(`${date}T12:00:00`) - Date.parse(`${begin}T12:00:00`)) /
-              604800000,
+            Math.round((Date.parse(`${date}T12:00:00`) - Date.parse(`${begin}T12:00:00`)) / 86400000) / 7,
           ) + 1,
         )
       : 1;
@@ -68,8 +69,7 @@ export default function Progress() {
     new Set(checkins.map((ci) => weekOfDate(ci.checkin_date))).size,
   );
   // past the goal (the way he is going) counts as reached
-  const reached =
-    checkins.length > 0 && (wantDown ? current <= goalWeight : current >= goalWeight);
+  const reached = checkins.length > 0 && gp.reached;
   // change between the first and the latest check-in
   const firstCi = checkins[0];
   const lastCi = checkins[checkins.length - 1];
@@ -381,8 +381,10 @@ function BeforeAfter() {
   );
   const ib = pb != null && pb <= lastI ? pb : lastI;
   const ia = pa != null && pa <= lastI && pa !== ib ? pa : longRun ? 0 : Math.max(0, lastI - 1);
-  const b = withPhoto.length > 1 ? withPhoto[ib] : undefined;
-  const a = withPhoto.length > 1 && ia !== ib ? withPhoto[ia] : undefined;
+  // the older photo is always "before" (left), the newer one "after" (right), whichever was picked last
+  const [oi, ni] = ia < ib ? [ia, ib] : [ib, ia];
+  const b = withPhoto.length > 1 ? withPhoto[ni] : undefined;
+  const a = withPhoto.length > 1 && ia !== ib ? withPhoto[oi] : undefined;
   // tap a week to step to the next check-in that has this photo
   const step = (i: number, other: number) => {
     if (withPhoto.length < 2) return i;
@@ -447,6 +449,10 @@ function BeforeAfter() {
   }
 
   const wk = (i: number) => (lang === "ar" ? `أ${n(i)}` : `W${i}`);
+  // week and date of each photo ("W3 · 12 Mar"), so it is clear which check-in is shown
+  const shortDate = (x?: { checkin_date: string }) =>
+    x ? new Date(`${x.checkin_date}T12:00:00`).toLocaleDateString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { day: "numeric", month: "short" }) : "";
+  const tag = (w: number, x?: { checkin_date: string }) => (real && x ? `${wk(w)} · ${shortDate(x)}` : wk(w));
   const poses: { k: "front" | "side" | "back"; en: string; ar: string }[] = [
     { k: "front", en: "Front", ar: "أمام" },
     { k: "side", en: "Side", ar: "جانب" },
@@ -465,10 +471,10 @@ function BeforeAfter() {
           <>
             <View style={{ flex: 1 }} />
             <Press onPress={() => setPa(step(ia, ib))} accessibilityLabel={lang === "ar" ? "غيّر صورة قبل" : "Change before photo"}>
-              <Pill>{`${wk(wA)} ▾`}</Pill>
+              <Pill>{`${wk(weekOf(withPhoto[ia]))} ▾`}</Pill>
             </Press>
             <Press onPress={() => setPb(step(ib, ia))} accessibilityLabel={lang === "ar" ? "غيّر صورة بعد" : "Change after photo"}>
-              <Pill lime>{`${wk(wB)} ▾`}</Pill>
+              <Pill lime>{`${wk(weekOf(withPhoto[ib]))} ▾`}</Pill>
             </Press>
           </>
         ) : null}
@@ -518,7 +524,7 @@ function BeforeAfter() {
           backgroundColor: c.panel,
         }}
       >
-        {wk(wA)}
+        {tag(wA, a)}
       </Pill>
 
       <Animated.View
@@ -557,7 +563,7 @@ function BeforeAfter() {
         </Animated.View>
         {/* sits on the dark photo: a solid pill reads in both themes (the light theme's text lime is too dark here) */}
         <Pill solid style={{ position: "absolute", right: sc(6), top: sc(6) }}>
-          {wk(wB)}
+          {tag(wB, b)}
         </Pill>
       </Animated.View>
 

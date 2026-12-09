@@ -102,7 +102,11 @@ export async function readActivity(days = 7): Promise<DayActivity[] | null> {
       let steps = 0;
       let kcal = 0;
       if (k) {
-        const filter = { date: { startDate: start, endDate: end } };
+        // strictStartDate: a sample that began before midnight belongs to the day before, so no
+        // minutes or calories are counted on two days. The statistics query (cumulativeSum) merges the
+        // sources itself - the Watch and the iPhone both count steps, but each step only once, with the
+        // Watch first in Apple's default source order - so nothing is added twice.
+        const filter = { date: { startDate: start, endDate: end, strictStartDate: true } };
         const s = await k.queryStatisticsForQuantity('HKQuantityTypeIdentifierStepCount', ['cumulativeSum'], { filter, unit: 'count' });
         const e = await k.queryStatisticsForQuantity('HKQuantityTypeIdentifierActiveEnergyBurned', ['cumulativeSum'], { filter, unit: 'kcal' });
         steps = s.sumQuantity?.quantity ?? 0;
@@ -199,7 +203,7 @@ export async function readTodayBody(): Promise<TodayBody | null> {
       const hv = (hrv as any[]).map((x) => ({ t: new Date(x.startDate).getTime(), v: Number(x.quantity) }));
       out.hrv = Math.round(avg(hv.filter((x) => x.t >= night.getTime()).map((x) => x.v)));
       out.hrvAvg = Math.round(avg(hv.filter((x) => x.t < night.getTime()).map((x) => x.v)));
-      const ex = await k.queryStatisticsForQuantity('HKQuantityTypeIdentifierAppleExerciseTime', ['cumulativeSum'], { filter: { date: { startDate: today, endDate: now } }, unit: 'min' });
+      const ex = await k.queryStatisticsForQuantity('HKQuantityTypeIdentifierAppleExerciseTime', ['cumulativeSum'], { filter: { date: { startDate: today, endDate: now, strictStartDate: true } }, unit: 'min' });
       out.exerciseMin = Math.round(ex?.sumQuantity?.quantity ?? 0);
     } else if (c) {
       if (!(await c.initialize())) return null;

@@ -19,6 +19,9 @@ type SetMap = Record<string, SetRow[]>;
 /** set numbers unticked on the phone (and not ticked again), per exercise id: sent with every change, so a
  * message the watch missed is made good by the next one */
 let myRemoved: Record<string, number[]> = {};
+/** the watch's unticked numbers as it last sent them: sent back as `seen`, so the watch can tell a set it unticked
+ * and then sees again from here was ticked again here, not an old copy */
+let peerRemoved: Record<string, number[]> = {};
 const listeners = new Set<(s: LiveState, fromWatch: boolean, hrOnly: boolean) => void>();
 let restText = { title: 'Rest is over 💪', body: 'Time for your next set.' };
 
@@ -41,6 +44,7 @@ export function getLive(): LiveState {
   if (state.date !== ymd(new Date()) && !(state.active && !idle)) {
     state = blank();
     myRemoved = {};
+    peerRemoved = {};
     heart = [];
   } else if (idle && (state.active || state.startedAt)) {
     state = { ...state, active: false, current: '', restEnd: 0, restTotal: 0, cardioStart: 0, startedAt: undefined };
@@ -49,19 +53,34 @@ export function getLive(): LiveState {
   return state;
 }
 
-/** One exercise's sets from both sides, by set number. Only the numbers in removed go. */
-export function mergeSetLists(mine: SetRow[] = [], theirs: SetRow[] = [], removed: number[] = []): SetRow[] {
+/** One exercise's sets from both sides, by set number. Only the numbers in removed go.
+ * keepOut: numbers unticked on this side that the other side had not seen yet: its copy of them is old, so they stay out. */
+export function mergeSetLists(mine: SetRow[] = [], theirs: SetRow[] = [], removed: number[] = [], keepOut: number[] = []): SetRow[] {
   const gone = new Set(removed.map(Number));
+  const out = new Set(keepOut.map(Number));
   const byNo = new Map<number, SetRow>();
   for (const x of mine) if (!gone.has(Number(x.set_no))) byNo.set(Number(x.set_no), x);
-  for (const x of theirs) if (Number(x.set_no) > 0) byNo.set(Number(x.set_no), x);
+  for (const x of theirs) if (Number(x.set_no) > 0 && !out.has(Number(x.set_no))) byNo.set(Number(x.set_no), x);
   return Array.from(byNo.values()).sort((a, b) => a.set_no - b.set_no);
 }
 
-function mergeSets(mine: SetMap, theirs: SetMap = {}, removed: Record<string, number[]> = {}): SetMap {
+/** Per exercise: the numbers unticked here (myRemoved) that the watch had not applied when it sent its message.
+ * An older watch build sends no `seen`: then nothing is kept out (as before). */
+function notSeen(seen: Record<string, number[]> | undefined): Record<string, number[]> {
+  if (!seen) return {};
+  const out: Record<string, number[]> = {};
+  for (const [id, list] of Object.entries(myRemoved)) {
+    const saw = new Set((seen[id] ?? []).map(Number));
+    const left = list.filter((n) => !saw.has(n));
+    if (left.length) out[id] = left;
+  }
+  return out;
+}
+
+function mergeSets(mine: SetMap, theirs: SetMap = {}, removed: Record<string, number[]> = {}, keepOut: Record<string, number[]> = {}): SetMap {
   const out: SetMap = { ...mine };
   const ids = Array.from(new Set([...Object.keys(theirs), ...Object.keys(removed)]));
-  for (const id of ids) out[id] = mergeSetLists(mine[id], theirs[id], removed[id]);
+  for (const id of ids) out[id] = mergeSetLists(mine[id], theirs[id], removed[id], keepOut[id]);
   return out;
 }
 
@@ -127,7 +146,7 @@ export function publishLive(patch: Partial<Omit<LiveState, 'from' | 'at' | 'remo
   }
   const removed = pruneRemoved(sets);
   const starting = !!patch.active && !cur.active;
-  state = { ...cur, ...patch, sets, removed, from: 'phone', at: Date.now(), date: cur.date };
+  state = { ...cur, ...patch, sets, removed, seen: peerRemoved, from: 'phone', at: Date.now(), date: cur.date };
   // the report's minutes count from the first set ticked, not from opening an exercise
   if (starting) {
     state.startedAt = undefined;
@@ -163,14 +182,17 @@ function fromWatch(s: LiveState) {
   const starting = !!s.active && !cur.active;
   if (starting) heart = [];
   if (s.hr && s.hr > 0) heart.push(s.hr);
-  // never replaced: a set ticked here that the watch had not seen yet stays; only the watch's unticks go
-  const sets = mergeSets(cur.sets, s.sets ?? {}, s.removed ?? {});
+  // never replaced: a set ticked here that the watch had not seen yet stays; only the watch's unticks go.
+  // A set unticked here that the watch still lists before it heard of the untick stays unticked.
+  const sets = mergeSets(cur.sets, s.sets ?? {}, s.removed ?? {}, notSeen(s.seen));
   const removed = pruneRemoved(sets);
+  peerRemoved = s.removed ?? {};
   state = {
     ...s,
     date: cur.active ? cur.date : s.date,
     sets,
     removed,
+    seen: peerRemoved,
     startedAt: starting ? undefined : cur.startedAt,
   };
   // the report's minutes count from the first set ticked

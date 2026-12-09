@@ -71,7 +71,15 @@ function listenKept<T>(event: 'onWatchSets' | 'onWatchAction', kind: 'sets' | 'a
 }
 
 /** All the sets of one exercise done on the watch, and the set numbers just unticked (removed). */
-export type WatchSets = { date: string; dayId: string; exerciseId: string; sets: { set_no: number; kg: number; reps: number }[]; removed?: number[] };
+export type WatchSets = {
+  date: string;
+  dayId: string;
+  exerciseId: string;
+  sets: { set_no: number; kg: number; reps: number }[];
+  removed?: number[];
+  /** the phone's unticked numbers of this exercise the watch had applied when it sent this (newer builds only) */
+  seen?: number[];
+};
 
 /** The coming 7 days. Builds before 12 only know today's workout, so they get that instead. */
 export function sendWeekToWatch(weekJson: string, todayJson: string) {
@@ -119,6 +127,9 @@ export type LiveState = {
   /** set numbers unticked on the side that sent this, per exercise id: the other side drops them
    * (both sides merge the sets lists by set number, so a missing set alone does not mean it was unticked) */
   removed?: Record<string, number[]>;
+  /** the other side's unticked numbers (its `removed`) this side had applied when it sent this: a set the other
+   * side unticked that comes back in `sets` is only a real tick again when it is listed here (else an old copy) */
+  seen?: Record<string, number[]>;
 };
 
 export function sendLiveToWatch(s: LiveState) {

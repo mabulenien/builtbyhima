@@ -40,6 +40,16 @@ export async function canLock() {
   }
 }
 
+/** True only when the phone says for sure that no passcode / Face ID / fingerprint is set up. */
+async function noPhoneLock() {
+  if (Platform.OS === 'web') return false;
+  try {
+    return (await LocalAuthentication.getEnrolledLevelAsync()) === LocalAuthentication.SecurityLevel.NONE;
+  } catch {
+    return false;
+  }
+}
+
 export function Lock() {
   const { c, t, lock } = useApp();
   const { session } = useData();
@@ -53,7 +63,9 @@ export function Lock() {
   const unlock = useCallback(async () => {
     if (asking.current) return;
     asking.current = true;
-    const ok = await askFace(t('lock.prompt'), t('lock.passcode'));
+    // no passcode / Face ID set up on this phone any more (e.g. the passcode was turned off):
+    // nothing can check the person, so the lock steps aside instead of locking them out for good
+    const ok = (await noPhoneLock()) || (await askFace(t('lock.prompt'), t('lock.passcode')));
     asking.current = false;
     if (ok) {
       setLocked(false);

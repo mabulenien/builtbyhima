@@ -19,18 +19,28 @@ export default function CoachTab() {
 
 // 09 · Coach chat: the client's private conversation with Hima, live.
 function Coach() {
-  const { t } = useApp();
+  const { t, lang } = useApp();
   const k = useK();
-  const { session, profile } = useData();
+  const { session, profile, access } = useData();
   // messages need a login and a link to the coach
   const linked = !!session && !!profile?.coach_id;
+  // the 1-on-1 package has ended (known for sure, not still loading): say so, instead of a chat whose
+  // messages silently fail to send
+  const ended = linked && profile?.role !== "coach" && (access === "pending" || access === "none" || access === "self");
+  const endedText =
+    lang === "ar"
+      ? "انتهت باقة التدريب مع هيما. جدّد الباقة لتواصل المحادثة معه."
+      : "Your coaching package with Hima has ended. Renew it to keep chatting with him.";
+  const renewLabel = lang === "ar" ? "جدّد الباقة" : "Renew package";
   return (
     <Chat
       tabs
-      clientId={linked ? session.user.id : null}
+      clientId={linked && !ended ? session.user.id : null}
       empty={k("chatEmptyClient")}
       locked={
-        linked
+        ended
+          ? endedText
+          : linked
           ? undefined
           : profile?.role === "coach"
             ? k("chatCoachSelf")
@@ -39,7 +49,9 @@ function Coach() {
               : k("chatNoCoach")
       }
       lockedAction={
-        !linked && !session
+        ended
+          ? { label: renewLabel, onPress: () => router.push("/pro?tab=hima" as never) }
+          : !linked && !session
           ? { label: k("chatSignInBtn"), onPress: () => router.push("/auth?mode=signup" as never) }
           : !linked && profile?.role !== "coach"
             ? // signed in but not linked to Hima yet: one tap to the Hima package (pro opens on it for coached people)

@@ -16,7 +16,7 @@ import { prefetch3d } from '../../data/model3d';
 import { dayList, type Exercise } from '../../data/plan';
 import { keepRanges, StringKey } from '../../i18n/strings';
 import { useApp, useDir } from '../../state/app';
-import { useData } from '../../state/data';
+import { countExercises, useData, workoutProgress } from '../../state/data';
 import { sc } from '../../theme/scale';
 
 const muscleName: Record<Muscle, { en: string; ar: string }> = {
@@ -40,9 +40,9 @@ const daysAgo = (s: string) => {
 
 // 04 · Train: the week, muscle recovery map and today's workout
 export default function Train() {
-  const { c, t, n, lang, coached, sex, workoutDone } = useApp();
+  const { c, t, n, lang, coached, sex, workoutDone, workoutFinished } = useApp();
   const d = useDir();
-  const { week, program, workoutWaiting, planDays, todaySlot, setTodayWorkout, lastDone } = useData();
+  const { week, program, workoutWaiting, planDays, todaySlot, setTodayWorkout, lastDone, todaySets } = useData();
   // the plan is a 7-day cycle that starts today (worked out again when the day changes)
   const dayKey = new Date().toDateString();
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -80,6 +80,12 @@ export default function Train() {
     prefetch3d(dayIds.split(',').map((id) => live3d[id]).filter((m): m is string => !!m), sex);
   }, [dayIds, sex]);
   const isRest = !!day.rest;
+  // today's workout: one ticked set is not "done"; until Finish (or every set) it is "Continue (n/N)"
+  const wp = workoutProgress(week[0], (id) => todaySets(id));
+  const d0 = new Date();
+  const todayYmd = `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, '0')}-${String(d0.getDate()).padStart(2, '0')}`;
+  const finished = workoutDone && (wp.complete || workoutFinished === todayYmd || !wp.total);
+  const resumeEx = wp.resume ?? week[0].exercises[0];
 
   if (workoutWaiting)
     return (
@@ -227,6 +233,12 @@ export default function Train() {
               {t('train.restD')}
             </Txt>
           </Card>
+          {/* a rest day with cardio in the plan: today's can be logged here */}
+          {sel === 0 && day.cardio?.minutes > 0 ? (
+            <View style={{ marginTop: sc(10) }}>
+              <Cardio planned={day.cardio.minutes} note={day.cardio[lang]} />
+            </View>
+          ) : null}
         </Rise>
       ) : (
         <Rise key={day.id} i={3} style={{ gap: sc(6) }}>
@@ -242,9 +254,16 @@ export default function Train() {
             {keepRanges(t(coached ? 'train.rules' : 'train.rulesSelf'))}
           </Txt>
           {/* Start runs the whole workout: exercise 1, then Next goes straight to the next one */}
-          {day.exercises[0] && sel === 0 && workoutDone ? (
+          {day.exercises[0] && sel === 0 && finished ? (
             // today's workout is done: no second start, offer the Win Shot instead
             <Btn ghost title={t('train.doneToday')} style={{ marginTop: sc(6) }} onPress={() => router.push('/story' as never)} />
+          ) : day.exercises[0] && sel === 0 && workoutDone && resumeEx ? (
+            <Btn
+              glow
+              title={`${t('common.continue')} (\u2066${wp.done}/${wp.total}\u2069) ${lang === 'ar' ? '←' : '→'}`}
+              style={{ marginTop: sc(6) }}
+              onPress={() => router.push(`/exercise/${resumeEx.id}?day=${week[0].id}` as never)}
+            />
           ) : day.exercises[0] ? (
             <Btn
               glow
@@ -260,7 +279,9 @@ export default function Train() {
               <Row between style={{ marginTop: sc(10) }}>
                 <Label>{t('train.abs')}</Label>
                 <Txt size={11} muted>
-                  {t('train.absD', { n: n(day.abs.length) })}
+                  {day.abs.length === 1 || day.abs.length === 2 || day.abs.length > 10
+                    ? `${countExercises(day.abs.length, lang, ['move', 'moves'])} · ${lang === 'ar' ? '3 جولات' : '3 rounds as a circuit'}`
+                    : t('train.absD', { n: n(day.abs.length) })}
                 </Txt>
               </Row>
               <ExList list={day.abs} dayId={day.id} />

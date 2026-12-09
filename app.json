@@ -12,7 +12,13 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.builtbyhima.app",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSPhotoLibraryAddUsageDescription": "BuiltByHima saves the progress cards and photos you choose to save to your photo library.",
+        "CFBundleDevelopmentRegion": "en",
+        "CFBundleLocalizations": [
+          "en",
+          "ar"
+        ]
       },
       "appleTeamId": "L5HAR7YT93",
       "usesAppleSignIn": true,
@@ -226,7 +232,7 @@
       "typedRoutes": false
     },
     "runtimeVersion": {
-      "policy": "appVersion"
+      "policy": "fingerprint"
     },
     "updates": {
       "checkAutomatically": "ON_LOAD",
@@ -242,6 +248,17 @@
       },
       "eas": {
         "projectId": "44564d96-8116-47c3-a0f6-e3af40b20ba9"
+      }
+    },
+    "locales": {
+      "ar": {
+        "NSCameraUsageDescription": "يستخدم BuiltByHima الكاميرا لالتقاط صور تقدّمك الأسبوعية، ومسح باركود الأطعمة، وتصوير ورقة نتائج InBody، والتقاط الصور التي ترسلها إلى مدربك أو تنشرها في المجتمع.",
+        "NSPhotoLibraryUsageDescription": "يتيح لك BuiltByHima اختيار صور التقطتها من قبل: صور التقدّم، والوجبات، والصور التي ترسلها إلى مدربك أو تنشرها في المجتمع.",
+        "NSPhotoLibraryAddUsageDescription": "يحفظ BuiltByHima بطاقات التقدّم والصور التي تختار حفظها في مكتبة الصور.",
+        "NSMicrophoneUsageDescription": "يستخدم BuiltByHima الميكروفون لتسجيل الرسائل الصوتية التي ترسلها إلى مدربك.",
+        "NSFaceIDUsageDescription": "يستخدم BuiltByHima بصمة الوجه للحفاظ على خصوصية خطتك وصور تقدّمك.",
+        "NSHealthShareUsageDescription": "يقرأ BuiltByHima خطواتك، والسعرات النشطة، ودقائق التمرين، والنوم، ونبض القلب أثناء الراحة، وتقلّب نبض القلب من تطبيق Apple Health (بما في ذلك Apple Watch والساعات أو الخواتم الأخرى التي تربطها) لعرض نشاطك اليومي ومدى تعافيك. لا تظهر خطواتك في لوحة صدارة المجتمع إلا إذا اخترت ذلك.",
+        "NSHealthUpdateUsageDescription": "يمكن لـ BuiltByHima حفظ تمارينك في Apple Health، فقط إذا سمحت بذلك."
       }
     }
   }

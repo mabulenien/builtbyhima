@@ -186,12 +186,20 @@ export function Reminders() {
       if (action === "w250" || action === "w500") {
         if (stale) return;
         const ml = action === "w250" ? 250 : 500;
-        st({ waterLog: [...wl, { id: `w${when.getTime()}`, ml, at: `${String(when.getHours()).padStart(2, "0")}:${String(when.getMinutes()).padStart(2, "0")}` }] });
+        // a unique id even for two taps in the same millisecond
+        let wid = `w${when.getTime()}`;
+        while (wl.some((x) => x.id === wid)) wid += "_";
+        const nextLog = [...wl, { id: wid, ml, at: `${String(when.getHours()).padStart(2, "0")}:${String(when.getMinutes()).padStart(2, "0")}` }];
+        // kept at once: a second tap before the next render builds on this one instead of overwriting it
+        live.current = { ...live.current, waterLog: nextLog };
+        st({ waterLog: nextLog });
         return;
       }
       if (action === "eaten" && typeof data.mealId === "string") {
         if (stale) return;
-        st({ mealsDone: { ...md, [data.mealId]: true } });
+        const nextDone = { ...md, [data.mealId]: true };
+        live.current = { ...live.current, mealsDone: nextDone };
+        st({ mealsDone: nextDone });
         return;
       }
       if (fromWatch) return; // opening a screen only makes sense on the device that was tapped

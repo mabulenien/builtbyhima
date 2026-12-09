@@ -2,6 +2,7 @@
 // expo-iap is loaded lazily: builds before 13 don't have it, and the app must still run there.
 // Every purchase is checked by our `iap` edge function (Apple's signature + the buyer's account)
 // before the store is told it is done.
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 
 import { supabase } from './supabase';
@@ -104,8 +105,49 @@ export type Verified = { ok: boolean; active?: boolean; kind?: 'self' | 'hima'; 
 
 async function verify(jws: string): Promise<Verified> {
   const { data, error } = await supabase.functions.invoke('iap', { body: { jws } });
-  if (error) return { ok: false, error: 'server' };
+  if (error) {
+    // a clear answer from our server (e.g. other_account, bad_signature) is passed on; no answer = 'server'
+    const res = (error as { context?: { status?: number; json?: () => Promise<unknown> } }).context;
+    if (res?.status && res.status < 500 && typeof res.json === 'function') {
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (body?.error && body.error !== 'not_signed_in') return { ok: false, error: body.error };
+    }
+    return { ok: false, error: 'server' };
+  }
   return data as Verified;
+}
+
+// Purchases Apple charged but our server could not confirm yet (no signal, server down): kept on the
+// phone and sent again at the next app start / sign-in, on top of Apple replaying unfinished ones.
+const PENDING = 'bbh:iap-pending';
+/** true when the error means "not checked yet" (worth trying again), not "refused" */
+export const retryable = (v: Verified) => !v.ok && (v.error === 'server' || v.error === 'save');
+async function readPending(): Promise<string[]> {
+  try {
+    const raw = await AsyncStorage.getItem(PENDING);
+    const list = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+async function writePending(list: string[]) {
+  await AsyncStorage.setItem(PENDING, JSON.stringify([...new Set(list)].slice(-10))).catch(() => {});
+}
+/** Send every purchase still waiting for our server again. */
+export async function retryPending(): Promise<Verified[]> {
+  const list = await readPending();
+  if (!list.length) return [];
+  const keep: string[] = [];
+  const out: Verified[] = [];
+  for (const jws of list) {
+    const v = await verify(jws);
+    if (retryable(v)) keep.push(jws);
+    else out.push(v);
+  }
+  await writePending(keep);
+  out.forEach((v) => listeners.forEach((cb) => cb(v)));
+  return out;
 }
 
 type P = { productId?: string; id?: string; purchaseToken?: string | null };
@@ -122,12 +164,16 @@ let started = false;
 /** Listen to the store once, at app start (signed in). */
 export async function startIap() {
   const m = iap();
-  if (!m || started || !(await connect())) return;
+  if (!m) return;
+  // purchases our server could not confirm last time: try again (each sign-in / app start)
+  retryPending().catch(() => {});
+  if (started || !(await connect())) return;
   started = true;
   m.purchaseUpdatedListener(async (p) => {
     const jws = (p as P).purchaseToken;
     if (!jws) return;
     const v = await verify(jws);
+    if (retryable(v)) await writePending([...(await readPending()), jws]);
     // done for the store only when our server saved it (else Apple replays it next launch)
     // also done when it belongs to another account: our server will never take it for this one
     if (v.ok || v.error === 'other_account') await m.finishTransaction({ purchase: p, isConsumable: false }).catch(() => {});
@@ -159,7 +205,12 @@ export async function restore(): Promise<Verified[]> {
   try {
     const list = ((await m.getAvailablePurchases()) ?? []) as P[];
     const out: Verified[] = [];
-    for (const p of list) if (p.purchaseToken) out.push(await verify(p.purchaseToken));
+    for (const p of list)
+      if (p.purchaseToken) {
+        const v = await verify(p.purchaseToken);
+        if (retryable(v)) await writePending([...(await readPending()), p.purchaseToken]);
+        out.push(v);
+      }
     return out;
   } catch {
     return [];

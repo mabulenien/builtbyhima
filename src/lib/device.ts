@@ -57,12 +57,12 @@ export async function claimThisDevice() {
   const { data: me } = uid ? await supabase.from('profiles').select('role').eq('id', uid).maybeSingle() : { data: null };
   if (me?.role === 'coach') return;
   const id = await deviceId();
-  await supabase.rpc('claim_device', { p_device: id, p_platform: Platform.OS }).then(
-    () => {},
-    () => {},
+  const ok = await supabase.rpc('claim_device', { p_device: id, p_platform: Platform.OS }).then(
+    (r) => !r.error,
+    () => false,
   );
-  // ends every other login of this account on the server (their tokens stop refreshing)
-  await supabase.auth.signOut({ scope: 'others' }).catch(() => {});
+  // only after the claim saved: end every other login of this account (their tokens stop refreshing)
+  if (ok) await supabase.auth.signOut({ scope: 'others' }).catch(() => {});
 }
 
 /**
@@ -74,11 +74,11 @@ export async function checkThisDevice(): Promise<'ok' | 'other' | 'offline'> {
   const { data, error } = await supabase.from('account_devices').select('device_id').maybeSingle();
   if (error) return 'offline';
   if (!data) {
-    await supabase.rpc('claim_device', { p_device: id, p_platform: Platform.OS }).then(
-      () => {},
-      () => {},
+    const ok = await supabase.rpc('claim_device', { p_device: id, p_platform: Platform.OS }).then(
+      (r) => !r.error,
+      () => false,
     );
-    return 'ok';
+    return ok ? 'ok' : 'offline';
   }
   return data.device_id === id ? 'ok' : 'other';
 }

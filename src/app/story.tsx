@@ -558,6 +558,13 @@ function StoryCard({
   const sgn = (v: number, dg = 1) =>
     n(`${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(dg)}`);
   const ar = lang === "ar";
+  // the word under a count agrees with it (1 workout / 2 workouts; Arabic: 3–10 plural, 11+ singular)
+  const arForm = (k: number, one: string, two: string, few: string, many: string) => {
+    const h = k % 100;
+    return k === 2 ? two : h >= 3 && h <= 10 ? few : h >= 11 ? many : one;
+  };
+  const workLabel = (k: number) => (ar ? arForm(k, "تمرين", "تمرينان", "تمارين", "تمرينًا") : k === 1 ? "workout" : "workouts");
+  const streakLabel = (k: number) => (ar ? arForm(k, "يوم متتالٍ", "يومان متتاليان", "أيام متتالية", "يومًا متتاليًا") : "day streak");
 
   // before/after photos: the first check-in and the latest one
   const withPhoto = checkins.filter((x) => x.photo_front);
@@ -673,8 +680,8 @@ function StoryCard({
               alignSelf: "stretch",
             }}
           >
-            {stat(n(work), L("workouts"))}
-            {stat(n(str), L("streak"))}
+            {stat(n(work), workLabel(work))}
+            {stat(n(str), streakLabel(str))}
             {hideKg
               ? null
               : stat(
@@ -718,10 +725,10 @@ function StoryCard({
           <View style={{ flexDirection: "row", gap: u(6) }}>
             {muscle != null
               ? stat(`${sgn(muscle)}`, `${L("kg")} ${L("muscle")}`)
-              : stat(n(work), L("workouts"))}
+              : stat(n(work), workLabel(work))}
             {pbf != null
               ? stat(`${sgn(pbf)}%`, L("bodyFat"))
-              : stat(n(str), L("streak"))}
+              : stat(n(str), streakLabel(str))}
           </View>
         </View>
       ) : !demo && !(pa && pb) ? (
@@ -799,10 +806,10 @@ function StoryCard({
             ))}
           </View>
           <View style={{ flexDirection: "row", gap: u(6) }}>
-            {hideKg ? stat(n(work), L("workouts")) : stat(sgn(-lost), L("kg"))}
+            {hideKg ? stat(n(work), workLabel(work)) : stat(sgn(-lost), L("kg"))}
             {muscle != null
               ? stat(sgn(muscle), `${L("kg")} ${L("muscle")}`)
-              : stat(n(str), L("streak"))}
+              : stat(n(str), streakLabel(str))}
           </View>
         </View>
       )}

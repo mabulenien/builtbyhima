@@ -4,7 +4,7 @@ import { View } from 'react-native';
 
 import { FlagLine, Initials, shortDate } from '../../../components/CoachUI';
 import { chatPreview } from '../../../components/Chat';
-import { ActionBtn, BarChart, Cols, DashHeader, DashPage, Empty, Kpi, Panel, Tag, TileGrid, useWide } from '../../../components/Dash';
+import { ActionBtn, BarChart, Cols, DashHeader, DashPage, Empty, Kpi, Panel, Tag, TileGrid, useWide, LoadError } from '../../../components/Dash';
 import { Icon } from '../../../components/Icon';
 import { Txt } from '../../../components/Txt';
 import { Bar, Card, Divider, IconBtn, Pill, Press, Rise, Row, Seg } from '../../../components/ui';
@@ -26,7 +26,11 @@ export default function CoachToday() {
   const d = useDir();
   const k = useK();
   const wide = useWide();
-  const { rows, payments, weights, loaded, demo, refresh, reports, refreshReports } = useCoach();
+  const { rows, payments, weights, loaded, loadError, demo, refresh, reports, refreshReports } = useCoach();
+  // nothing could be loaded: show only the error with a retry, never a business of zeros
+  const failed = loadError && !loaded;
+  // load once per focus. Both loaders are stable callbacks from the provider (useCallback on
+  // the login only): a new function after each load re-ran this effect, an endless reload loop.
   useFocusEffect(
     useCallback(() => {
       refresh();
@@ -252,6 +256,9 @@ export default function CoachToday() {
           )
         }
       />
+      <LoadError />
+      {failed ? null : (
+      <>
 
       {reports > 0 ? (
         <Rise i={0}>
@@ -328,6 +335,8 @@ export default function CoachToday() {
           {wide ? <InboxPanel /> : null}
         </Cols>
       </Rise>
+      </>
+      )}
     </DashPage>
   );
 }

@@ -8,8 +8,8 @@ import { ask } from '../../components/Dash';
 import { Screen } from '../../components/Screen';
 import { Label, Txt } from '../../components/Txt';
 import { Btn, Card, IconBtn, Pill, Press, Rise, Row, Toggle, success } from '../../components/ui';
-import { DAY_MS, parseDay, pkg, renewStart, ymd } from '../../data/coach';
-import { byClient, CURRENCIES, Currency, currenciesOf, lastPaid, METHODS, Method, money, PayStatus } from '../../data/money';
+import { addDays, matchesClient, parseDay, pkg, renewStart, ymd } from '../../data/coach';
+import { byClient, CURRENCIES, Currency, currenciesOf, lastPaid, Method, PICK_METHODS, money, PayStatus } from '../../data/money';
 import { goBack } from '../../data/nav';
 import { METHOD_KEY, useK } from '../../i18n/coach';
 import { useApp, useDir } from '../../state/app';
@@ -64,7 +64,7 @@ export default function CoachPayment() {
     setRenew(st !== 'active');
   };
 
-  const paidOn = day === 'today' ? today : day === 'yesterday' ? ymd(new Date(Date.now() - DAY_MS)) : parseDay(other) ?? '';
+  const paidOn = day === 'today' ? today : day === 'yesterday' ? addDays(today, -1) : parseDay(other) ?? '';
   const validDate = !!paidOn;
   const future = validDate && paidOn > today;
   // money is typed like "2,500" or "٢٬٥٠٠": , and ٬ group thousands; only . or ٫ is a decimal point
@@ -136,7 +136,7 @@ export default function CoachPayment() {
     />
   );
 
-  const list = coach.rows.filter((r) => !q.trim() || r.full_name.toLowerCase().includes(q.trim().toLowerCase()));
+  const list = coach.rows.filter((r) => matchesClient(r, q));
 
   return (
     <Screen gap={14} footer={<Btn title={footerTitle} onPress={save} ghost={!(isEdit ? okEdit : ok)} />}>
@@ -222,11 +222,10 @@ export default function CoachPayment() {
               </Txt>
             </View>
             <Pill lime onPress={async () => {
-              if (await coach.setPaymentStatus(waiting.id, 'paid', renew)) {
-                success();
-                showToast(k('markedPaid'));
-                goBack();
-              }
+              if (!(await coach.setPaymentStatus(waiting.id, 'paid', renew))) return showToast(k('failed'));
+              success();
+              showToast(k('markedPaid'));
+              goBack();
             }}>
               {k('markPaid')}
             </Pill>
@@ -247,7 +246,7 @@ export default function CoachPayment() {
       <Rise i={3} style={{ gap: sc(8) }}>
         <Label>{k('method')}</Label>
         <ChipRow>
-          {METHODS.map((m) => (
+          {PICK_METHODS.map((m) => (
             <Chip key={m} label={k(METHOD_KEY[m])} on={method === m} onPress={() => setMethod(m)} />
           ))}
         </ChipRow>

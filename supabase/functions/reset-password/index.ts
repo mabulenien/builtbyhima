@@ -1,9 +1,9 @@
 // "Forgot password". Two calls:
-//   { email, lang }                  -> emails a 6-digit code (always answers ok, so nobody can test which emails have accounts)
+//   { email, lang }                  -> emails a 6-digit code (always answers ok, also when rate limited, so nobody can test which emails have accounts)
 //   { email, code, password }        -> checks the code and sets the new password
 // Uses the same signup_codes table: an email either has an account (reset) or not (sign-up), never both.
 // Deployed with verify_jwt = false (the person is not logged in).
-import { adminClient, cors, hashCode, json, newCode, validEmail } from '../_shared/signup.ts';
+import { adminClient, bumpAttempt, cors, hashCode, json, MAX_TRIES, newCode, validEmail } from '../_shared/signup.ts';
 
 const FROM = 'BuiltByHima <noreply@builtbyhima.com>';
 
@@ -43,13 +43,15 @@ Deno.serve(async (req) => {
     if (password.length < 8 || password.length > 72) return json({ error: 'weak_password' }, 400);
     if (code.length !== 6) return json({ error: 'wrong_code' }, 400);
     const { data: row } = await admin.from('signup_codes').select('code_hash, expires_at, attempts').eq('email', email).maybeSingle();
-    if (!userId || !row || Date.parse(row.expires_at) < Date.now() || row.attempts >= 5) return json({ error: 'code_expired' }, 400);
+    if (!userId || !row || Date.parse(row.expires_at) < Date.now() || row.attempts >= MAX_TRIES) return json({ error: 'code_expired' }, 400);
     if (row.code_hash !== (await hashCode(email, code))) {
       // counted in one step on the server, so parallel guesses can't each see the old count
-      const { data: tries } = await admin.rpc('bump_code_attempt', { p_email: email });
-      if (typeof tries === 'number' && tries > 5) return json({ error: 'code_expired' }, 400);
+      const tries = await bumpAttempt(admin, email, row.attempts);
+      if (tries >= MAX_TRIES) return json({ error: 'code_expired' }, 400);
       return json({ error: 'wrong_code' }, 400);
     }
+    const { data: fresh } = await admin.from('signup_codes').select('attempts').eq('email', email).maybeSingle();
+    if (!fresh || fresh.attempts >= MAX_TRIES) return json({ error: 'code_expired' }, 400);
     const { error } = await admin.auth.admin.updateUserById(userId, { password });
     if (error) return json({ error: 'failed' }, 500);
     await admin.from('signup_codes').delete().eq('email', email);
@@ -59,7 +61,13 @@ Deno.serve(async (req) => {
   // ---- first call: email a code ----
   const key = Deno.env.get('RESEND_API_KEY');
   if (!key) return json({ error: 'mail_failed' }, 503);
-  if (!userId) return json({ ok: true, code_sent: true });
+  // Same answer, after about the same time, whether or not the email has an account: the answer
+  // must not tell anyone which emails are registered (no "wait" / "too many" only for real accounts).
+  const sameAnswer = async () => {
+    await new Promise((r) => setTimeout(r, 250 + Math.floor(Math.random() * 450)));
+    return json({ ok: true, code_sent: true });
+  };
+  if (!userId) return await sameAnswer();
 
   const now = Date.now();
   const { data: row } = await admin.from('signup_codes').select('sends, first_sent_at, sent_at').eq('email', email).maybeSingle();
@@ -67,9 +75,10 @@ Deno.serve(async (req) => {
   let first = new Date(now).toISOString();
   if (row) {
     const sinceLast = now - Date.parse(row.sent_at);
-    if (sinceLast < 55_000) return json({ error: 'wait', wait: Math.ceil((60_000 - sinceLast) / 1000) }, 429);
+    // the code sent less than a minute ago still works; no new email
+    if (sinceLast < 55_000) return await sameAnswer();
     if (now - Date.parse(row.first_sent_at) < 3_600_000) {
-      if (row.sends >= 5) return json({ error: 'too_many' }, 429);
+      if (row.sends >= 5) return await sameAnswer();
       sends = row.sends + 1;
       first = row.first_sent_at;
     }

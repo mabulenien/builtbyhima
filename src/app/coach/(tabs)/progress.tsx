@@ -4,7 +4,7 @@ import { View } from 'react-native';
 
 import { Chip, HScroll } from '../../../components/Build';
 import { Initials } from '../../../components/CoachUI';
-import { DashHeader, DashPage, Empty, Kpi, Panel, Sparkline, Tag, TileGrid, useWide, useXL } from '../../../components/Dash';
+import { DashHeader, DashPage, Empty, Kpi, Panel, Sparkline, Tag, TileGrid, useWide, useXL, LoadError } from '../../../components/Dash';
 import { Txt } from '../../../components/Txt';
 import { Bar, Press, Rise, Row } from '../../../components/ui';
 import { adherence, ClientRow, daysSince } from '../../../data/coach';
@@ -63,6 +63,7 @@ export default function CoachProgress() {
   return (
     <DashPage gap={12}>
       <DashHeader title={k('tabProgress')} kicker={k('progressKicker')} />
+      <LoadError />
       {all.length ? (
         <>
           <Rise i={1}>

@@ -47,19 +47,65 @@ type Tx = {
 const db = () =>
   createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
 
+// ---- Sandbox purchases (TestFlight, App Review, Xcode) ----
+// Apple signs TestFlight and App Review purchases as "Sandbox": they cost nothing. Who may unlock
+// the app with one is set by the function secret IAP_SANDBOX (Supabase > Edge Functions > Secrets):
+//   · "on"      (default when not set): everybody. Keeps TestFlight and App Review working.
+//   · "testers" only the emails in IAP_SANDBOX_TESTERS (comma separated) and the coach.
+//               Put every TestFlight tester AND the App Review demo account in that list.
+//   · "off"     nobody (production only). Do NOT use while a build is in App Review: Apple's
+//               reviewers buy in Sandbox and would see the purchase fail.
+// A Sandbox purchase is never mixed with a real one: it is saved with environment "Sandbox".
+async function sandboxAllowed(user: string): Promise<boolean> {
+  const mode = (Deno.env.get('IAP_SANDBOX') ?? 'on').trim().toLowerCase();
+  if (mode === 'on' || mode === '') return true;
+  if (mode !== 'testers') return false;
+  const list = (Deno.env.get('IAP_SANDBOX_TESTERS') ?? '')
+    .split(',')
+    .map((x) => x.trim().toLowerCase())
+    .filter(Boolean);
+  const { data: prof } = await db().from('profiles').select('email, role').eq('id', user).maybeSingle();
+  if (prof?.role === 'coach') return true;
+  return !!prof?.email && list.includes(String(prof.email).toLowerCase());
+}
+
+const exists = async (uid: string) => {
+  const { data } = await db().from('profiles').select('id').eq('id', uid).maybeSingle();
+  return !!data;
+};
+
 /** Save the subscription and, for 1-on-1 with Hima, turn on coaching with the package dates. */
 async function apply(tx: Tx, userHint: string | null, autoRenew: boolean | null) {
   const p = tx.productId ? PRODUCTS[tx.productId] : undefined;
   if (!p || !tx.originalTransactionId || tx.bundleId !== BUNDLE) return { ok: false, error: 'product' };
   const admin = db();
+  const { data: saved } = await admin
+    .from('subscriptions')
+    .select('user_id, expires_at, revoked_at, last_transaction_id, environment')
+    .eq('original_transaction_id', tx.originalTransactionId)
+    .maybeSingle();
+  // The buyer: the account id the app put on the purchase. When that account was deleted (the
+  // person deleted it and made a new one), the purchase follows the account that has it now,
+  // or the account asking (restore), instead of being refused for ever.
   let user = tx.appAccountToken?.toLowerCase() || null;
-  if (!user) {
-    const { data } = await admin.from('subscriptions').select('user_id').eq('original_transaction_id', tx.originalTransactionId).maybeSingle();
-    user = data?.user_id ?? userHint;
-  }
-  if (!user) return { ok: false, error: 'user' };
+  if (user && !(await exists(user))) user = null;
+  if (!user && saved?.user_id && (await exists(saved.user_id))) user = saved.user_id;
+  if (!user) user = userHint;
+  // nobody to give it to (account deleted, Apple's notification): nothing to do, and Apple must not retry
+  if (!user) return { ok: true, active: false, ignored: true };
   if (userHint && user !== userHint) return { ok: false, error: 'other_account' };
+  if (tx.environment === 'Sandbox' && !(await sandboxAllowed(user))) return { ok: false, error: 'sandbox' };
   const iso = (ms?: number) => (ms ? new Date(ms).toISOString() : null);
+
+  // Apple's messages can arrive out of order, and a restore can send an older renewal: a transaction
+  // that ends before the one already saved never replaces it (only its own refund counts).
+  const savedEnd = saved?.expires_at ? Date.parse(saved.expires_at) : 0;
+  const older = !!saved && saved.user_id === user && !!tx.expiresDate && savedEnd > tx.expiresDate && tx.transactionId !== saved.last_transaction_id;
+  if (older) {
+    if (autoRenew !== null) await admin.from('subscriptions').update({ auto_renew: autoRenew, updated_at: new Date().toISOString() }).eq('original_transaction_id', tx.originalTransactionId);
+    const active = !saved.revoked_at && savedEnd > Date.now();
+    return { ok: true, active, kind: p.kind, product: tx.productId, expires_at: saved.expires_at };
+  }
   const row = {
     original_transaction_id: tx.originalTransactionId,
     user_id: user,

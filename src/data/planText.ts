@@ -102,7 +102,10 @@ function muscleOf(text: string): Muscle | undefined {
   return undefined;
 }
 
-const SETS = /(\d{1,2})\s*(?:x|×|\*|sets?\s*(?:of|x)?|مجموعات?\s*(?:في|×|x)?)\s*(\d{1,3}(?:\s*[-–—]\s*\d{1,3})?)/i;
+// "4 x 8", "4x8-10", "4 × 8 to 10", "3 sets of 12 reps", "3 sets x 8", "4 مجموعات × 10", "3 x 30s" (a hold)
+const SETS = /(\d{1,2})\s*(?:x|×|✕|\*|sets?\s*(?:of|x|×)?|مجموعات?\s*(?:من|في|×|x)?|مجموعه\s*(?:من|في|×|x)?)\s*(\d{1,3}(?:\s*(?:[-–—]|to|الى|إلى)\s*\d{1,3})?)\s*(s\b|sec\b|secs\b|seconds\b|ث\b|ثانيه|ثانية|ثوان)?/i;
+/** "8 - 10", "8 to 10", "8 إلى 10" -> "8–10"; a hold in seconds gets an "s". */
+const repsText = (m: RegExpMatchArray) => m[2].replace(/\s*(?:[-–—]|to|الى|إلى)\s*/i, '–') + (m[3] ? 's' : '');
 const REST = /(?:rest|راحه|راحة)\s*:?\s*(\d+(?:\.\d+)?)\s*(s|sec|secs|seconds|ث|ثانيه|ثانية|m|min|mins|minutes|د|دقيقه|دقيقة|دقائق)?/i;
 
 function exercise(line: string, inAbs: boolean, used: Set<string>, out: Parsed): Exercise | null {
@@ -128,7 +131,7 @@ function exercise(line: string, inAbs: boolean, used: Set<string>, out: Parsed):
     const s = p.match(SETS);
     if (s && sets == null) {
       sets = Number(s[1]);
-      reps = s[2].replace(/\s*[-–—]\s*/, '–');
+      reps = repsText(s);
       if (i === 0) head = p.slice(0, s.index).replace(/[:,\-–—\s]+$/, '');
     }
     if (i > 0 && !r && !s) muscle = muscle ?? muscleOf(p);
@@ -170,6 +173,19 @@ function exercise(line: string, inAbs: boolean, used: Set<string>, out: Parsed):
 // ---------- the reader ----------
 
 const DAY = /^(?:day|اليوم|يوم)\s*(\d{1,2})\s*[:\-–—.)]?\s*(.*)$/i;
+// "Day One: Push", "اليوم الأول: دفع", "Monday: Legs", "السبت - صدر": also a day header
+const ORD = 'one|two|three|four|five|six|seven|first|second|third|fourth|fifth|sixth|seventh|الأول|الاول|الثاني|الثالث|الرابع|الخامس|السادس|السابع';
+const DAY_WORD = new RegExp(`^(?:(?:day|اليوم|يوم)\\s+(?:${ORD})|(?:${ORD})\\s+day|monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|(?:يوم\\s+)?(?:السبت|الأحد|الاحد|الإثنين|الاثنين|الثلاثاء|الأربعاء|الاربعاء|الخميس|الجمعة|الجمعه))\\s*(?:[:\\-–—.)]\\s*(.*)|$)`, 'i');
+/** A day header line: the text after it ("Push | 70 min"), or null when the line is not one. */
+function dayHead(text: string): string | null {
+  const m = text.match(DAY);
+  if (m) return m[2];
+  const w = text.match(DAY_WORD);
+  return w ? (w[1] ?? '') : null;
+}
+/** A line of its own that adds to the exercise above it: "Rest 60s", "Note: slow on the way down". */
+const NOTE_LINE = /^(?:note|notes|ملاحظه|ملاحظة|ملاحظات)\s*[:\-–—]?\s*(.+)$/i;
+const REST_LINE = /^(?:rest|راحه|راحة)\s*[:\-–—]?\s*\d/i;
 const MEAL = /^(?:meal|الوجبه|الوجبة|وجبه|وجبة)\s*(\d{1,2})\s*[:\-–—.)]?\s*(.*)$/i;
 const CARDIO = /^(?:cardio|كارديو|الكارديو)\s*[:\-–—]?\s*(.*)$/i;
 const ABS = /^(?:abs|core|abs circuit|البطن|بطن|تمارين البطن)\s*:?\s*$/i;
@@ -234,13 +250,13 @@ export function readPlan(message: string): Parsed {
       continue;
     }
 
-    const dm = !bullet && text.match(DAY);
-    if (dm) {
+    const dh = bullet ? null : dayHead(text);
+    if (dh != null) {
       mode = 'workout';
       meal = null;
       inAbs = false;
       used = new Set();
-      const parts = dm[2].split('|').map((p) => p.trim()).filter(Boolean);
+      const parts = dh.split('|').map((p) => p.trim()).filter(Boolean);
       const head = parts[0] ?? '';
       const isRest = RESTDAY.test(head) || !head;
       const n = isRest ? { en: 'Rest day', ar: 'يوم راحة' } : names(head);
@@ -284,6 +300,21 @@ export function readPlan(message: string): Parsed {
       const cm = text.match(CARDIO);
       if (cm) {
         day.cardio = cardio(cm[1]);
+        continue;
+      }
+      // a rest or a note written on its own line belongs to the exercise just above it
+      const list = inAbs ? day.abs : day.exercises;
+      const last = list[list.length - 1];
+      const nm = text.match(NOTE_LINE);
+      if (last && nm) {
+        const add = names(nm[1]);
+        last.note = last.note ? { en: `${last.note.en} · ${add.en}`, ar: `${last.note.ar} · ${add.ar}` } : add;
+        continue;
+      }
+      const rm = REST_LINE.test(text) && text.match(REST);
+      if (last && rm) {
+        const v = Number(rm[1]);
+        last.rest = Math.min(600, Math.max(15, Math.round(/^(m|د)/i.test(rm[2] ?? '') ? v * 60 : v)));
         continue;
       }
       if (bullet || SETS.test(text)) {

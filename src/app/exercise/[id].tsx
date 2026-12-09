@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { ScrollView, TextInput, View } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { Icon } from '../../components/Icon';
@@ -58,6 +58,9 @@ function arCount(v: string | number, f: ArForms) {
   return `${s} ${f.hundred}`;
 }
 
+/** English: "1 sets" / "1 reps" / "1 seconds" -> singular */
+const enOne = (s: string, lang: string) => (lang === 'ar' ? s : s.replace(/(^|[^\d.])1 (set|rep|second)s\b/g, '$11 $2'));
+
 type SetRow = { kg: string; reps: string; done: boolean };
 
 /** a weight as typed: digits and one decimal point only ("1e5" -> "15", "abc12" -> "12", "2,5" -> "2.5") */
@@ -77,13 +80,18 @@ const ymdNow = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
-// kept on the phone too, so typed weights survive closing the app
-AsyncStorage.getItem(DRAFTS)
+// kept on the phone too, so typed weights survive closing the app. The screen waits for this read
+// (a few ms) before it shows the sets, so they never flash empty and then jump.
+let draftsLoaded = false;
+const draftsReady: Promise<void> = AsyncStorage.getItem(DRAFTS)
   .then((raw) => {
     const saved: Record<string, SetRow[]> = raw ? JSON.parse(raw) : {};
-    for (const [k, v] of Object.entries(saved)) if (fresh(k) && !drafts.has(k)) drafts.set(k, v);
+    for (const [k, v] of Object.entries(saved)) if (fresh(k) && !drafts.has(k) && Array.isArray(v)) drafts.set(k, v);
   })
-  .catch(() => {});
+  .catch(() => {})
+  .finally(() => {
+    draftsLoaded = true;
+  });
 // signed out (or moved to another phone): the next person must not see these sets
 supabase.auth.onAuthStateChange((ev) => {
   if (ev !== 'SIGNED_OUT') return;
@@ -108,13 +116,22 @@ export default function ExerciseScreen() {
   const [focused, setFocused] = useState(true);
   useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
   const d = useDir();
-  const { findDay, logSets, todaySets } = useData();
+  const { findDay, logSets, todaySets, bestOf } = useData();
+  const { set: appSet } = useApp();
+  const [ready, setReady] = useState(draftsLoaded);
+  useEffect(() => {
+    if (!ready) draftsReady.then(() => setReady(true));
+  }, [ready]);
   // an exercise opens inside its plan day; one that is only in the demo library opens as that short list
   const planDay = findDay(id, day);
-  const list = planDay ? dayList(planDay) : library;
+  const list = planDay && dayList(planDay).length ? dayList(planDay) : library;
   const dayQuery = planDay ? `?day=${planDay.id}` : '';
-  const index = Math.max(0, list.findIndex((e) => e.id === id));
-  const ex = list[index];
+  const found = list.findIndex((e) => e.id === id);
+  // an exercise id the plan or the library doesn't know (an old link, a plan row that is broken):
+  // the first library move opens with a note, never a blank screen
+  const missing = found < 0;
+  const index = Math.max(0, found);
+  const ex = list[index] ?? library[0];
   const restSeconds = ex.rest ?? DEFAULT_REST;
 
   // the day this workout started: sets ticked after midnight still count for it
@@ -123,7 +140,9 @@ export default function ExerciseScreen() {
   const doneToday = todaySets(ex.id, day0);
   const timed = isTimed(ex);
   // top of the rep range ("5–6" -> 6): only add weight when last time reached it
-  const topReps = Math.max(...(ex.reps.match(/\d+/g) ?? ['0']).map(Number));
+  const topReps = Math.max(...(String(ex.reps).match(/\d+/g) ?? ['0']).map(Number));
+  // "last time" changes when the history comes in (a refresh): the boxes not typed in yet follow it
+  const lastSig = ex.last.map((l) => `${l.kg}x${l.reps}`).join(',');
   const initial = useMemo<SetRow[]>(
     () =>
       drafts.get(draftKey) ??
@@ -138,7 +157,7 @@ export default function ExerciseScreen() {
         return { kg: ex.bodyweight ? '0' : String(last.kg > 0 ? last.kg + up : 0), reps: String(last.reps), done: false };
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [draftKey, drafts.has(draftKey) ? '' : doneToday.map((x) => `${x.set_no}:${x.kg}:${x.reps}`).join(',')],
+    [draftKey, ready, drafts.has(draftKey) ? '' : `${doneToday.map((x) => `${x.set_no}:${x.kg}:${x.reps}`).join(',')}|${lastSig}`],
   );
   const [rows, setRowsRaw] = useState<SetRow[]>(initial);
   const setRows = (r: SetRow[]) => {
@@ -238,11 +257,10 @@ export default function ExerciseScreen() {
     [],
   );
 
-  // new best = heavier than the heaviest weight last time for at least as many reps, or more reps at that weight
-  // (bodyweight and timed moves: more reps / seconds)
-  const lastTopKg = ex.last.length ? Math.max(...ex.last.map((l) => l.kg)) : null;
-  const lastTopReps = lastTopKg == null ? 0 : Math.max(...ex.last.filter((l) => l.kg === lastTopKg).map((l) => l.reps));
-  const isBest = (kg: number, reps: number) => lastTopKg != null && reps > 0 && ((kg > lastTopKg && reps >= lastTopReps) || (kg === lastTopKg && reps > lastTopReps));
+  // new best = better than the best set EVER logged before today (not just last time): heavier for at least as
+  // many reps, or more reps at that weight (bodyweight and timed moves: more reps / seconds)
+  const prevBest = bestOf(ex.id);
+  const isBest = (kg: number, reps: number) => !!prevBest && reps > 0 && ((kg > prevBest.kg && reps >= prevBest.reps) || (kg === prevBest.kg && reps > prevBest.reps));
   const active = rows.findIndex((r) => !r.done);
 
   const doneSets = (rs: SetRow[]) =>
@@ -251,6 +269,7 @@ export default function ExerciseScreen() {
       .filter((r) => r.done && r.reps > 0 && r.reps <= 999 && r.kg >= 0 && r.kg <= 999)
       .map(({ done: _d, ...r }) => r);
   const toggle = (i: number) => {
+    if (!ready) return;
     const row = rows[i];
     const done = !row.done;
     const kg = ex.bodyweight ? 0 : parseFloat(row.kg);
@@ -277,7 +296,12 @@ export default function ExerciseScreen() {
   const edit = (i: number, patch: Partial<SetRow>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
   const isLast = index === list.length - 1;
+  // a double tap on Next / Finish must not open the next screen (or the report) twice
+  const leaving = useRef(false);
   const next = () => {
+    if (leaving.current) return;
+    leaving.current = true;
+    setTimeout(() => (leaving.current = false), 900);
     // save the sets that were ticked, for "last time" and the streak
     const done = doneSets(rows);
     if (done.length) logSets(planDay?.id, ex.id, done, { date: day0 });
@@ -286,11 +310,14 @@ export default function ExerciseScreen() {
       const any = done.length > 0 || list.some((e) => todaySets(e.id, day0).length > 0 || (drafts.get(`${day0}|${e.id}`) ?? []).some((r) => r.done));
       // the cardio is the last part of the workout: its own screen, then the report (only after real sets)
       if (any && planDay && planDay.cardio?.minutes > 0) {
-        publishLive({ current: 'cardio', cardioStart: Date.now(), restEnd: 0, restTotal: 0 });
-        router.push(`/cardio-run?day=${planDay.id}&ex=${ex.id}` as never);
+        // back here and Finish again: the cardio clock carries on, it doesn't start over
+        publishLive({ current: 'cardio', cardioStart: getLive().cardioStart || Date.now(), restEnd: 0, restTotal: 0 });
+        router.push(`/cardio-run?day=${planDay.id}&ex=${ex.id}&date=${day0}` as never);
         return;
       }
       const startedAt = getLive().startedAt;
+      // Finish pressed: the workout is over (until now a started one shows "Continue")
+      if (any) appSet({ workoutFinished: ymdNow() });
       publishLive({ active: false, current: '', restEnd: 0, restTotal: 0 });
       // close the exercise screens, so Back from the Win Shot (or here) goes to the tabs
       const stacked = router.canDismiss();
@@ -303,7 +330,8 @@ export default function ExerciseScreen() {
       }
       success();
       // the end of the workout: straight to its report (then the Win Shot to share it)
-      const q = `/report?day=${planDay?.id ?? ''}&ex=${ex.id}&start=${startedAt ?? ''}`;
+      // the day the workout started goes along: after midnight the live state is already cleared
+      const q = `/report?day=${planDay?.id ?? ''}&ex=${ex.id}&start=${startedAt ?? ''}&date=${day0}`;
       if (stacked) router.push(q as never);
       else router.replace(q as never);
     } else {
@@ -311,6 +339,26 @@ export default function ExerciseScreen() {
       router.push(`/exercise/${list[index + 1].id}${dayQuery}` as never);
     }
   };
+
+  // the next set to do is kept in view: after a tick, a set below the fold (small phones, many sets) scrolls up
+  const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const view = useRef({ y: 0, h: 0 });
+  const setsTop = useRef(0);
+  const rowY = useRef<Record<number, { y: number; h: number }>>({});
+  const firstActive = useRef(true);
+  useEffect(() => {
+    if (firstActive.current) {
+      firstActive.current = false;
+      return;
+    }
+    const r = rowY.current[active];
+    if (active < 0 || !r || !view.current.h) return;
+    const top = setsTop.current + r.y;
+    const bottom = top + r.h;
+    // visible part of the page: leave room for the pinned rest card and button
+    const visBottom = view.current.y + view.current.h - sc(24);
+    if (bottom > visBottom || top < view.current.y) scroller.current?.scrollTo({ y: Math.max(0, bottom - view.current.h + sc(60)), animated: true });
+  }, [active]);
 
   const mm = Math.floor(rest / 60);
   const ss = String(rest % 60).padStart(2, '0');
@@ -320,6 +368,11 @@ export default function ExerciseScreen() {
     <Screen
       // extra room under the set table, so on small phones the last set never ends at the pinned buttons
       style={{ paddingBottom: sc(28) }}
+      scrollRef={scroller}
+      onScrollY={(y, h) => {
+        if (y != null) view.current.y = y;
+        view.current.h = h;
+      }}
       footer={
         <View style={{ gap: sc(10) }}>
           {rest > 0 || best ? (
@@ -442,25 +495,30 @@ export default function ExerciseScreen() {
         </Txt>
         <Row gap={6} style={{ flexWrap: "wrap" }}>
           <Pill lime>
-            {muscleName[ex.primary][lang]} · {t('ex.primary')}
+            {muscleName[ex.primary]?.[lang] ?? ''} · {t('ex.primary')}
           </Pill>
           {ex.secondary ? (
             <Pill>
-              {muscleName[ex.secondary][lang]} · {t('ex.secondary')}
+              {muscleName[ex.secondary]?.[lang] ?? ''} · {t('ex.secondary')}
             </Pill>
           ) : null}
         </Row>
         <Txt size={12} muted>
-          {keepRanges(n(t(ex.rest === 0 ? 'ex.planNoRest' : 'ex.plan', {
+          {keepRanges(n(enOne(t(ex.rest === 0 ? 'ex.planNoRest' : 'ex.plan', {
             // Arabic: the nouns agree with the numbers; timed moves count seconds
             sets: lang === 'ar' ? arCount(ex.sets, AR_SETS) : ex.sets,
             reps: lang === 'ar' ? arCount(ex.reps, timed ? AR_SECS : AR_REPS) : t(timed ? 'ex.secN' : 'ex.repsN', { n: ex.reps }),
             rest: restLabel(restSeconds),
-          })))}
+          }), lang)))}
         </Txt>
         {ex.note ? (
           <Txt size={12} w={600} color={c.limeText}>
-            {keepRanges(ex.note[lang])}
+            {keepRanges(typeof ex.note === 'string' ? ex.note : (ex.note[lang] ?? ex.note.en ?? ''))}
+          </Txt>
+        ) : null}
+        {missing ? (
+          <Txt size={12} w={600} color={c.orange}>
+            {lang === 'ar' ? 'هذا التمرين غير موجود في خطتك الآن، فعُرض تمرين آخر بدلًا منه.' : "This exercise isn't in your plan any more, so another one is shown."}
           </Txt>
         ) : null}
           </View>
@@ -475,7 +533,8 @@ export default function ExerciseScreen() {
         </Row>
       </Rise>
 
-      <Rise key={`sets-${ex.id}`} i={2}>
+      <View key={`sets-${ex.id}`} onLayout={(e) => (setsTop.current = e.nativeEvent.layout.y)}>
+      <Rise i={2}>
         <Card padV={8} padH={12}>
           <Row gap={0} style={{ paddingBottom: sc(6) }}>
             {(['ex.set', 'ex.last', 'ex.kg', timed ? 'ex.sec' : 'ex.reps'] as StringKey[]).map((k, i) => (
@@ -485,11 +544,12 @@ export default function ExerciseScreen() {
             ))}
             <View style={{ width: sc(34) }} />
           </Row>
-          {rows.map((r, i) => {
+          {(ready ? rows : []).map((r, i) => {
             const last = ex.last[i] ?? ex.last[ex.last.length - 1];
             const isActive = i === active;
             return (
-              <Row key={i} gap={0} style={{ paddingVertical: sc(6), borderTopWidth: 1, borderTopColor: c.line }}>
+              <View key={i} onLayout={(e) => (rowY.current[i] = { y: e.nativeEvent.layout.y + sc(8), h: e.nativeEvent.layout.height })}>
+              <Row gap={0} style={{ paddingVertical: sc(6), borderTopWidth: 1, borderTopColor: c.line }}>
                 <Txt v="num" size={13} style={{ width: sc(lang === 'ar' ? 58 : 34) }}>
                   {n(i + 1)}
                 </Txt>
@@ -541,10 +601,12 @@ export default function ExerciseScreen() {
                   </View>
                 </Press>
               </Row>
+              </View>
             );
           })}
         </Card>
       </Rise>
+      </View>
     </Screen>
   );
 }

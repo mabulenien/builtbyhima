@@ -15,7 +15,7 @@ import { Badge, Initials } from './CoachUI';
 import { Icon, IconName } from './Icon';
 import { Screen } from './Screen';
 import { Label, Txt } from './Txt';
-import { Press, Rise } from './ui';
+import { Card, Pill, Press, Rise, Row } from './ui';
 
 /** Ask before something that cannot be undone. Resolves true when the coach confirms. */
 export function ask(message: string, yes: string, no: string): Promise<boolean> {
@@ -452,5 +452,40 @@ export function Empty({ icon, title, body }: { icon: IconName; title: string; bo
         </Txt>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * The first load of the coach's data failed: say so with a retry, instead of showing an empty
+ * business ("0 clients"). Shows nothing once anything has loaded.
+ */
+export function LoadError() {
+  const k = useK();
+  const { loaded, loadError, refresh } = useCoach();
+  const [busy, setBusy] = useState(false);
+  if (loaded || !loadError) return null;
+  return (
+    <Card>
+      <Txt w={700} size={13.5}>
+        {k('loadFailed')}
+      </Txt>
+      <Txt size={11.5} muted style={{ marginTop: sc(2), lineHeight: sc(18) }}>
+        {k('loadFailedD')}
+      </Txt>
+      <Row style={{ marginTop: sc(10) }}>
+        <Pill
+          lime
+          big
+          onPress={async () => {
+            if (busy) return;
+            setBusy(true);
+            await refresh();
+            setBusy(false);
+          }}
+        >
+          {busy ? '…' : k('retry')}
+        </Pill>
+      </Row>
+    </Card>
   );
 }

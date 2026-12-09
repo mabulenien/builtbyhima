@@ -2,7 +2,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Platform, TextInput, View } from 'react-native';
+import { Alert, Animated, Easing, Platform, TextInput, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
 
 import { Icon, IconName } from '../components/Icon';
@@ -10,7 +10,7 @@ import { Mannequin } from '../components/Mannequin';
 import { Screen } from '../components/Screen';
 import { iso, Label, signedIso, Txt } from '../components/Txt';
 import { Btn, Card, IconBtn, Pill, Press, Rise, Ring, Row, success } from '../components/ui';
-import { emptyScan, FIELDS, FieldKey, InbodyScan, pbfRange, RANGES, readSheet, saveScan, ScanFields, unitLabel, useInbody, VISCERAL_OK } from '../data/inbody';
+import { deleteScan, emptyScan, FIELDS, localDay, FieldKey, InbodyScan, pbfRange, RANGES, readSheet, saveScan, ScanFields, unitLabel, useInbody, VISCERAL_OK } from '../data/inbody';
 import { goBack } from '../data/nav';
 import { useL } from '../i18n/local';
 import { useApp, useDir } from '../state/app';
@@ -131,10 +131,34 @@ export default function InBody() {
     read('pdf', res.assets[0].uri);
   }
 
+  // a scan saved by mistake (wrong person, wrong numbers) can be taken out again
+  function remove(s: InbodyScan) {
+    if (sample || !uid) return;
+    const ar = lang === 'ar';
+    Alert.alert(ar ? 'حذف هذا الفحص؟' : 'Delete this scan?', ar ? 'سيُحذف هذا الفحص من سجلك نهائيًا.' : 'It will be removed from your history for good.', [
+      { text: ar ? 'إلغاء' : 'Cancel', style: 'cancel' },
+      {
+        text: ar ? 'حذف' : 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          const err = await deleteScan(s.id);
+          if (err) return showToast(L('failed'));
+          success();
+          showToast(ar ? 'حُذف الفحص.' : 'Scan deleted.');
+          reload();
+        },
+      },
+    ]);
+  }
+
   async function save() {
     if (!uid) return showToast(L('signIn'));
     if (draft.weight_kg == null && draft.smm_kg == null) return showToast(L('needOne'));
     if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.scan_date) || Number.isNaN(Date.parse(draft.scan_date))) return showToast(L('badDate'));
+    // a scan can't be from the future (or from before InBody scans were a thing): say so, don't save it
+    if (draft.scan_date > localDay())
+      return showToast(lang === 'ar' ? 'تاريخ الفحص لا يمكن أن يكون في المستقبل.' : "The scan date can't be in the future.");
+    if (draft.scan_date < '2000-01-01') return showToast(L('badDate'));
     // a typo (or a lost decimal point) must not be saved: every number has to be in a sensible range
     const ok = (v: number | null, [lo, hi]: [number, number]) => v == null || (v >= lo && v <= hi);
     for (const f of FIELDS) if (!ok(draft[f.key] as number | null, RANGES[f.key])) return showToast(L('range', { x: lang === 'ar' ? f.ar : f.en }));
@@ -309,6 +333,9 @@ export default function InBody() {
                     <Txt v="num" size={14} style={{ minWidth: sc(52) }} align="end">
                       {s.pbf != null ? `${n(s.pbf.toFixed(1))}%` : '–'}
                     </Txt>
+                    {sample ? null : (
+                      <IconBtn name="trash" onPress={() => remove(s)} label={lang === 'ar' ? 'حذف الفحص' : 'Delete scan'} />
+                    )}
                   </View>
                 ))}
               </View>

@@ -502,7 +502,7 @@ struct ProgressDayPage: View {
             Image(systemName: "flame.fill").font(.system(size: fs(11))).foregroundStyle(Color.bbhOrange)
             Text("\(st?.streak ?? 0)").font(.system(size: fs(20), weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhOrange)
           }
-          Text(store.t("day streak", "أيام متتالية")).font(.system(size: fs(9), design: .rounded)).foregroundStyle(Color.bbhMuted)
+          Text(store.t("day streak", arStreakLabel(st?.streak ?? 0))).font(.system(size: fs(9), design: .rounded)).foregroundStyle(Color.bbhMuted)
         }
         .padding(8).frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.bbhCard))

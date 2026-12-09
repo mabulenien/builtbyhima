@@ -28,3 +28,18 @@ export function newCode() {
   crypto.getRandomValues(a);
   return String(a[0] % 1000000).padStart(6, '0');
 }
+
+/** Most wrong guesses allowed for one emailed code (sign-up and password reset). */
+export const MAX_TRIES = 5;
+
+/**
+ * Counts one wrong guess in a single step on the server (the `bump_code_attempt` SQL function),
+ * so many guesses sent at the same moment can't all see the old count. Returns the new count.
+ * If the function is missing, falls back to a plain update (less strict, but still counts).
+ */
+export async function bumpAttempt(admin: ReturnType<typeof adminClient>, email: string, current: number): Promise<number> {
+  const { data, error } = await admin.rpc('bump_code_attempt', { p_email: email });
+  if (!error && typeof data === 'number') return data;
+  await admin.from('signup_codes').update({ attempts: current + 1 }).eq('email', email);
+  return current + 1;
+}

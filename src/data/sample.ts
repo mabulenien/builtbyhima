@@ -81,7 +81,9 @@ export const mealPlan = {
 /** Today's version of each meal (lunch and dinner rotate by weekday). The day's targets stay the coach's targets. */
 export function mealsFor<P extends { kcal: number; protein: number; carbs: number; fat: number; meals: Meal[] }>(plan: P, date = new Date()): P {
   const day = (date.getDay() + 1) % 7; // Saturday = 0
-  const meals = plan.meals.map((m) => {
+  // a malformed plan from the server must not crash every screen
+  const list = Array.isArray(plan.meals) ? plan.meals.filter((m) => m && typeof m === 'object') : [];
+  const meals = list.map((m) => {
     const pick = m.options?.find((o) => o.days.includes(day));
     if (!pick) return m;
     const { days: _days, ...dish } = pick;

@@ -41,8 +41,21 @@ export function PushToken() {
   return null;
 }
 
-/** Before signing out: stop chat notifications for this account reaching this phone. */
+/** Every sign-out path (sign out, another phone took over, account deleted) calls this first:
+ * stop chat notifications for this account reaching this phone, and cancel the account's
+ * scheduled reminders (workout, meals, water, check-in, supplements), so they don't keep firing. */
 export async function forgetPushToken() {
+  if (Platform.OS === 'web') return;
+  try {
+    const all = await Notifications.getAllScheduledNotificationsAsync();
+    await Promise.all(
+      all
+        .filter((x) => x.identifier.startsWith('rem:') || x.identifier.startsWith('supp:'))
+        .map((x) => Notifications.cancelScheduledNotificationAsync(x.identifier).catch(() => {})),
+    );
+  } catch {
+    // nothing scheduled, or notifications not available
+  }
   if (Platform.OS !== 'ios') return;
   try {
     const t = await Notifications.getDevicePushTokenAsync();

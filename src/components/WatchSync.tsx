@@ -19,7 +19,7 @@ import { watchActionAcks } from './Reminders';
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export function WatchSync() {
-  const { lang, mealsDone, waterMl, waterGoal, goalWeight, sex, mealAte = {}, mealSwap = {}, myFoods, motiv, checkinDay, workoutDone, t } = useApp();
+  const { lang, mealsDone, waterMl, waterGoal, goalWeight, sex, mealAte = {}, mealSwap = {}, myFoods, motiv, checkinDay, workoutDone, ramadan, t } = useApp();
   const sx = sex === 'female' ? 'f' : 'm';
   const { week, logSets, todaySets, streak, trainedDates, weights, meals, todaySlot, planMeals } = useData();
   const todaySetsRef = useRef(todaySets);
@@ -67,6 +67,9 @@ export function WatchSync() {
     workoutDone: !!workoutDone,
     // the watch's water / meal taps already counted here: the watch stops adding them on top
     acks: watchActionAcks(),
+    // the day these numbers are for: the watch does not show yesterday's water and meals as today's.
+    // Not in Ramadan: the food day runs noon to noon there, so the calendar date would clear it at midnight.
+    date: ramadan ? '' : today,
   };
   const statSig = JSON.stringify(stats);
   // the whole coming week, each day with its date, so the watch has the plan even when the phone app isn't opened.
@@ -135,7 +138,7 @@ export function WatchSync() {
       if (fromWatch && ended && Object.values(lv.sets).some((x) => x.length > 0)) {
         const first = Object.keys(lv.sets)[0] ?? '';
         if (router.canDismiss()) router.dismissAll();
-        router.push(`/report?day=${lv.dayId}&ex=${first}&start=${lv.startedAt ?? ''}` as never);
+        router.push(`/report?day=${lv.dayId}&ex=${first}&start=${lv.startedAt ?? ''}&date=${lv.date ?? ''}` as never);
         return;
       }
       if (!fromWatch || !lv.active || !lv.current || openExercise) return;
@@ -160,7 +163,9 @@ export function WatchSync() {
         const saved = todaySetsRef.current(s.exerciseId, s.date);
         const mine = mergeSetLists(saved, sameDay ? (lv.sets[s.exerciseId] ?? []) : []);
         // unticked on the phone and not ticked again: a watch list sent before it heard does not bring it back
-        const phoneGone = new Set(sameDay ? (lv.removed?.[s.exerciseId] ?? []) : []);
+        // (a number the watch says it had seen unticked and lists again was ticked again there)
+        const watchSaw = new Set(Array.isArray(s.seen) ? s.seen.map(Number) : []);
+        const phoneGone = new Set((sameDay ? (lv.removed?.[s.exerciseId] ?? []) : []).filter((n) => !watchSaw.has(Number(n))));
         const theirs = sets.map((x) => ({ ...x, set_no: Number(x.set_no) })).filter((x) => !phoneGone.has(x.set_no));
         const merged = mergeSetLists(mine, theirs, removed);
         return logSets(s.dayId || undefined, s.exerciseId, merged, { date: s.date, removed });

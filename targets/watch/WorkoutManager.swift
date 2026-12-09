@@ -75,9 +75,17 @@ final class WorkoutManager: NSObject, ObservableObject, HKWorkoutSessionDelegate
       DispatchQueue.main.async {
         // a walk on a rest day comes back as a walk (no idle end, no workout on the watch)
         self.walking = s.workoutConfiguration.activityType == .walking
+        // a recovered builder has no data source: without it no heart rate or calories come in
+        let b = s.associatedWorkoutBuilder()
+        if b.dataSource == nil {
+          b.dataSource = HKLiveWorkoutDataSource(healthStore: self.health, workoutConfiguration: s.workoutConfiguration)
+        }
         self.attach(s, start: nil)
-        // the workout the watch was running comes back too: its day, exercise and swaps
-        if !self.walking { Store.shared.restoreWorkout(force: true) }
+        // the workout the watch was running comes back too: its day, exercise, swaps and the cardio clock
+        if !self.walking {
+          Store.shared.restoreWorkout(force: true)
+          self.cardio = Store.shared.cardioStart != nil
+        }
       }
     }
   }

@@ -13,7 +13,7 @@ module.exports = function withWatchVersion(config) {
     }
     for (const key of Object.keys(confs)) {
       const bs = confs[key] && confs[key].buildSettings;
-      if (bs && String(bs.PRODUCT_BUNDLE_IDENTIFIER).replace(/"/g, '').endsWith('.watchkitapp')) {
+      if (bs && String(bs.PRODUCT_BUNDLE_IDENTIFIER).replace(/"/g, '').includes('.watchkitapp')) {
         bs.MARKETING_VERSION = cfg.version;
         bs.CURRENT_PROJECT_VERSION = process.env.EAS_BUILD_IOS_BUILD_NUMBER || main || build;
       }

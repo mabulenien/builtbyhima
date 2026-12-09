@@ -19,6 +19,7 @@ import {
   Toggle,
 } from "../components/ui";
 import {
+  cleanCaption,
   Metric,
   Post,
   RankRow,
@@ -45,8 +46,8 @@ const W = {
   steps: ["Steps", "الخطوات"],
   calories: ["Calories", "السعرات"],
   thisWeek: ["Last 7 days", "آخر 7 أيام"],
-  unitWorkouts: ["days", "أيام"],
-  unitProgress: ["% to goal", "% من الهدف"],
+  unitWorkouts: ["training days", "أيام التمرين"],
+  unitProgress: ["of the way to goal", "من الطريق إلى الهدف"],
   unitSteps: ["steps / day", "خطوة / يوم"],
   unitCalories: ["kcal / day", "سعرة / يوم"],
   you: ["You", "أنت"],
@@ -330,11 +331,14 @@ function Board({ cm }: { cm: CM }) {
     };
   }, [metric, cm]);
   const meta = METRICS.find((m) => m.id === metric)!;
+  // big numbers grouped (12,950), progress as a percent; always Western digits
   const fmt = (v: number) =>
     n(
-      metric === "steps"
-        ? Math.round(v).toLocaleString("en-US")
-        : Math.round(v),
+      metric === "progress"
+        ? `${Math.max(0, Math.min(100, Math.round(v)))}%`
+        : metric === "steps" || metric === "calories"
+          ? Math.round(v).toLocaleString("en-US")
+          : String(Math.round(v)),
     );
   const top = (rows ?? []).slice(0, 3);
   const health = metric === "steps" || metric === "calories";
@@ -993,6 +997,8 @@ function Join({
               const nm = name.trim();
               if (nm.length < 2 || nm.length > 24)
                 return showToast(L("shortName"));
+              if (!cleanCaption(nm))
+                return showToast(lang === "ar" ? "اختر اسمًا آخر للعرض." : "Please pick another display name.");
               const err = await cm.join({
                 display_name: nm,
                 share_progress: sp,
@@ -1123,13 +1129,17 @@ function PostToday({ cm }: { cm: CM }) {
   const [photo, setPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // today's logged sets, from the plan day they belong to
+  // today's logged sets, from the plan day they belong to. Each exercise counts once: the same
+  // exercise sits in several plan days, and must not be added again for each of them
   let sets = 0;
   let lifted = 0;
   let title = "";
+  const counted = new Set<string>();
   for (const day of week) {
     let daySets = 0;
     for (const e of [...day.exercises, ...(day.abs ?? [])]) {
+      if (counted.has(e.id)) continue;
+      counted.add(e.id);
       const done = todaySets(e.id);
       daySets += done.length;
       lifted += done.reduce((a, x) => a + x.kg * x.reps, 0);

@@ -48,6 +48,12 @@ export default function Onboarding() {
   const data = useData();
   const [saving, setSaving] = useState(false);
   const ar = app.lang === 'ar';
+  // My details of a Hima client (a package bought or set by the coach): the coaching type is not theirs to
+  // switch off here - "On my own" would drop them out of their package onto the paywall
+  const prof = data.profile;
+  const himaLocked = edit && !!prof && prof.role !== 'coach' && (data.access === 'hima' || (prof.coached && !!prof.package_start));
+  const lockedMsg = () =>
+    app.showToast(ar ? 'أنت مشترك في باقة التدريب مع هيما. لتغيير نوع التدريب، تواصل مع مدربك.' : "You're on a coaching package with Hima. To change how you're coached, message your coach.");
   // a typed number outside the allowed range is pulled back in: say so, never change it silently
   const clamped = (label: string, v: number, min: number, max: number) =>
     app.showToast(ar ? `${label}: يُقبل من ${min} إلى ${max}، فضُبط على ${v}.` : `${label} must be ${min}–${max}, so it was set to ${v}.`);
@@ -85,7 +91,8 @@ export default function Onboarding() {
       full_name: v.name.trim(),
       sex: v.sex,
       goal: v.goal,
-      coached: v.coached,
+      // only sent when it really changes (never switched off for a Hima client)
+      ...(edit && (himaLocked || v.coached === prof?.coached) ? {} : { coached: v.coached }),
       checkin_day: v.checkinDay,
       height_cm: v.height,
       // My details never changes the starting weight: the weight shown there is the latest check-in
@@ -100,7 +107,7 @@ export default function Onboarding() {
     if (edit) {
       // saved: now the app shows the new answers (the weight stays the latest check-in)
       const { weight: _w, ...rest } = draft;
-      set(rest);
+      set(himaLocked ? { ...rest, coached: true } : rest);
       app.showToast(t('me.detailsSaved'));
       return goBack();
     }
@@ -180,7 +187,14 @@ export default function Onboarding() {
         {step === 3 && (
           <>
             <Choice on={!!picked.how && v.coached} onPress={() => (pick('how'), put({ coached: true }))} title={t('ob.how.hima')} sub={t('ob.how.hima.d')} check />
-            <Choice on={!!picked.how && !v.coached} onPress={() => (pick('how'), put({ coached: false }))} title={t('ob.how.own')} sub={t('ob.how.own.d')} check />
+            <Choice
+              on={!!picked.how && !v.coached}
+              onPress={() => (himaLocked ? lockedMsg() : (pick('how'), put({ coached: false })))}
+              title={t('ob.how.own')}
+              sub={t('ob.how.own.d')}
+              check
+              dim={himaLocked}
+            />
           </>
         )}
 
@@ -231,10 +245,10 @@ export default function Onboarding() {
   );
 }
 
-function Choice({ on, onPress, title, sub, check }: { on: boolean; onPress: () => void; title: string; sub?: string; check?: boolean }) {
+function Choice({ on, onPress, title, sub, check, dim }: { on: boolean; onPress: () => void; title: string; sub?: string; check?: boolean; dim?: boolean }) {
   const { c } = useApp();
   return (
-    <Press onPress={onPress} style={{ flex: check ? undefined : 1 }}>
+    <Press onPress={onPress} style={{ flex: check ? undefined : 1, opacity: dim ? 0.45 : 1 }}>
       <Card border={on ? c.limeText : undefined} bg={on ? (c.mode === 'dark' ? 'rgba(212,255,63,0.07)' : 'rgba(201,243,29,0.16)') : undefined}>
         <Row between>
           <View style={{ flex: 1 }}>

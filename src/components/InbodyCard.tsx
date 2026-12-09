@@ -56,7 +56,7 @@ export function InbodyCard() {
             const good = diff == null ? null : f.better === 'up' ? diff >= 0 : diff <= 0;
             return (
               <View key={k} style={{ flex: 1, paddingHorizontal: sc(6), borderLeftWidth: i && !d.rtl ? 1 : 0, borderRightWidth: i && d.rtl ? 1 : 0, borderColor: c.line }}>
-                <Txt size={10.5} muted numberOfLines={1}>
+                <Txt size={10.5} muted numberOfLines={2}>
                   {lang === 'ar' ? f.ar : f.en}
                 </Txt>
                 <Txt v="num" size={20}>

@@ -25,7 +25,7 @@ type Props = {
  * − / + buttons for fine tuning. Out-of-range values are pulled back in on blur.
  */
 export function NumField({ value, onChange, min, max, step, size = 24, label, noButtons }: Props) {
-  const { c } = useApp();
+  const { c, lang, showToast } = useApp();
   const decimals = step < 1 ? 1 : 0;
   const show = (v: number) => (decimals && v % 1 !== 0 ? v.toFixed(1) : String(Math.round(v * 10) / 10));
   const [text, setText] = useState(show(value));
@@ -37,8 +37,11 @@ export function NumField({ value, onChange, min, max, step, size = 24, label, no
 
   const clamp = (v: number) => Math.min(max, Math.max(min, Math.round(v * 10) / 10));
   const commit = () => {
-    const parsed = parseFloat(text.replace(',', '.'));
+    const parsed = parseFloat(latinDigits(text).replace(/[,٫]/g, '.'));
     const v = Number.isFinite(parsed) ? clamp(parsed) : value;
+    // a number outside the range is pulled back in: say so, never change it silently
+    if (Number.isFinite(parsed) && (parsed < min || parsed > max))
+      showToast(lang === 'ar' ? `${label}: يُقبل من ${min} إلى ${max}، فضُبط على ${show(v)}.` : `${label} must be ${min}–${max}, so it was set to ${show(v)}.`);
     onChange(v);
     setText(show(v));
     setFocused(false);
@@ -64,7 +67,7 @@ export function NumField({ value, onChange, min, max, step, size = 24, label, no
       <TextInput
         value={text}
         onChangeText={(v) => {
-          const cleaned = latinDigits(v).replace(/[^0-9.]/g, '');
+          const cleaned = latinDigits(v).replace(/[,٫]/g, '.').replace(/[^0-9.]/g, '');
           setText(cleaned);
           const parsed = parseFloat(cleaned);
           if (Number.isFinite(parsed) && parsed >= min && parsed <= max) onChange(Math.round(parsed * 10) / 10);

@@ -29,6 +29,7 @@ import {
 import { demoPayments, Payment } from "../data/money";
 import type { PlanDay } from "../data/plan";
 import type { Meal } from "../data/sample";
+import { useK } from "../i18n/coach";
 import { supabase } from "../lib/supabase";
 import { useApp } from "./app";
 import { useData, type MealPlan } from "./data";
@@ -45,6 +46,8 @@ type Ctx = {
   weights: Record<string, WeighIn[]>;
   /** the first load has finished */
   loaded: boolean;
+  /** the last load failed and nothing was loaded before (show an error with retry, not "0 clients") */
+  loadError: boolean;
   refresh: () => Promise<void>;
   client: (id: string) => ClientRow | undefined;
   loadClient: (id: string) => Promise<ClientDetail | null>;
@@ -164,6 +167,27 @@ const sortPays = (list: Payment[]) =>
   );
 
 const num = (v: unknown) => (v == null ? null : Number(v));
+
+/** Rows per request: the server hands back at most 1000 rows per select. */
+const PAGE = 1000;
+/**
+ * Read every row of a query, a page at a time (a plain select stops at the server's 1000-row cap).
+ * `page(from, to)` builds the same ordered query with `.range(from, to)`.
+ */
+export async function allRows<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>,
+  max = 50000,
+): Promise<{ data: T[]; error: unknown }> {
+  const out: T[] = [];
+  for (let from = 0; from < max; from += PAGE) {
+    const { data, error } = await page(from, from + PAGE - 1);
+    if (error) return { data: out, error };
+    const got = (data ?? []) as T[];
+    out.push(...got);
+    if (got.length < PAGE) break;
+  }
+  return { data: out, error: null };
+}
 const cleanRow = (r: Record<string, unknown>): ClientRow =>
   ({
     ...r,
@@ -191,6 +215,7 @@ export const editTarget: {
 
 export function CoachProvider({ children }: { children: React.ReactNode }) {
   const app = useApp();
+  const k = useK();
   const { session, profile } = useData();
   const uid = session?.user.id ?? null;
   const isCoach = profile?.role === "coach";
@@ -198,6 +223,8 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
   const demo = app.coachDemo;
   const [rows, setRows] = useState<ClientRow[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const loadedRef = useRef(false);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [weights, setWeights] = useState<Record<string, WeighIn[]>>({});
   const [reports, setReports] = useState(0);
@@ -272,6 +299,8 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
           waist: x.waist_cm,
         }));
       setWeights(w);
+      setLoadError(false);
+      loadedRef.current = true;
       setLoaded(true);
       return;
     }
@@ -281,23 +310,41 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       setWeights({});
       return;
     }
-    const [o, p, w] = await Promise.all([
-      supabase.rpc("coach_overview"),
-      supabase
-        .from("payments")
-        .select(
-          "id, client_id, amount, currency, method, status, paid_on, package_name, package_weeks, note, created_at",
-        )
-        .order("paid_on", { ascending: false })
-        .order("created_at", { ascending: false })
-        .limit(2000),
-      supabase.rpc("coach_weights"),
-    ]);
-    if (o.error) return; // offline: keep what we have
-    setRows(((o.data ?? []) as Record<string, unknown>[]).map(cleanRow));
+    let o: { data: Record<string, unknown>[]; error: unknown };
+    let p: { data: Payment[]; error: unknown };
+    let w: { data: unknown[]; error: unknown };
+    try {
+      // every list is read page by page: past 1000 rows a single select stops short
+      [o, p, w] = await Promise.all([
+        allRows<Record<string, unknown>>((a, b) => supabase.rpc("coach_overview").range(a, b)),
+        allRows<Payment>((a, b) =>
+          supabase
+            .from("payments")
+            .select(
+              "id, client_id, amount, currency, method, status, paid_on, package_name, package_weeks, note, created_at",
+            )
+            .order("paid_on", { ascending: false })
+            .order("created_at", { ascending: false })
+            .order("id")
+            .range(a, b),
+        ),
+        allRows<unknown>((a, b) => supabase.rpc("coach_weights").range(a, b)),
+      ]);
+    } catch {
+      o = { data: [], error: true };
+      p = { data: [], error: true };
+      w = { data: [], error: true };
+    }
+    if (o.error) {
+      // offline: keep what we have; with nothing loaded yet, say so (not "0 clients")
+      if (!loadedRef.current) setLoadError(true);
+      return;
+    }
+    setLoadError(false);
+    setRows(o.data.map(cleanRow));
     if (!p.error)
       setPayments(
-        ((p.data ?? []) as Payment[]).map((x) => ({
+        p.data.map((x) => ({
           ...x,
           // a former client whose account was deleted: the payment stays, without a client
           client_id: x.client_id ?? "",
@@ -306,7 +353,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       );
     if (!w.error) {
       const map: Record<string, WeighIn[]> = {};
-      for (const x of (w.data ?? []) as {
+      for (const x of w.data as {
         client_id: string;
         checkin_date: string;
         weight_kg: number;
@@ -321,11 +368,14 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
         });
       setWeights(map);
     }
+    loadedRef.current = true;
     setLoaded(true);
   }, [uid, isCoach, demo, app.lang]);
 
   useEffect(() => {
+    loadedRef.current = false;
     setLoaded(false);
+    setLoadError(false);
     refresh();
   }, [refresh]);
   useEffect(() => {
@@ -339,6 +389,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       if (s === "active") refresh();
     });
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let joined = false;
     const ch = supabase
       .channel("coach-inbox")
       .on(
@@ -354,7 +405,13 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
         { event: "INSERT", schema: "public", table: "checkins" },
         () => refresh(),
       )
-      .subscribe();
+      .subscribe((st) => {
+        // joined again after the connection dropped: anything sent meanwhile was missed
+        if (st === "SUBSCRIBED") {
+          if (joined) refresh();
+          joined = true;
+        }
+      });
     return () => {
       sub.remove();
       if (timer) clearTimeout(timer);
@@ -380,14 +437,18 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
         return (demoStore.current.detail[id] ??= demoDetail(row));
       }
       const [c, w, m, n] = await Promise.all([
-        supabase
-          .from("checkins")
-          .select(
-            "id, checkin_date, weight_kg, waist_cm, neck_cm, hips_cm, body_fat_pct, energy, sleep, hunger, stress, note, photo_front, photo_side, photo_back, coach_reply, reviewed_at",
-          )
-          .eq("client_id", id)
-          .order("checkin_date")
-          .order("created_at"),
+        allRows<CoachCheckin>((a, b) =>
+          supabase
+            .from("checkins")
+            .select(
+              "id, checkin_date, weight_kg, waist_cm, neck_cm, hips_cm, body_fat_pct, energy, sleep, hunger, stress, note, photo_front, photo_side, photo_back, coach_reply, reviewed_at",
+            )
+            .eq("client_id", id)
+            .order("checkin_date")
+            .order("created_at")
+            .order("id")
+            .range(a, b),
+        ),
         supabase
           .from("workout_plans")
           .select("days")
@@ -408,7 +469,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       ]);
       if (c.error) return null;
       return {
-        checkins: ((c.data ?? []) as CoachCheckin[]).map((x) => ({
+        checkins: c.data.map((x) => ({
           ...x,
           weight_kg: Number(x.weight_kg),
           waist_cm: num(x.waist_cm),
@@ -460,14 +521,17 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
           .eq("id", checkinId);
         if (error) return false;
         // the reply also lands in the chat, where the client will see it
-        if (reply)
-          await supabase
+        if (reply) {
+          const sent = await supabase
             .from("messages")
             .insert({ client_id: clientId, body: asMessage })
             .then(
-              () => {},
-              () => {},
+              (r) => !r.error,
+              () => false,
             );
+          // the review is saved; only its copy in the chat is missing: say so, the coach can resend it
+          if (!sent) app.showToast(k("replyNotInChat"));
+        }
       }
       if (row)
         patch(clientId, {
@@ -608,12 +672,15 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       const who = client(p.client_id);
       // money that has not arrived does not start a package: remember the wish until it is paid
       if (renew && saved.status === "pending") setRenewId(saved.id, true);
-      if (renew && saved.status === "paid" && p.package_weeks && who)
-        await savePackage(p.client_id, {
+      if (renew && saved.status === "paid" && p.package_weeks && who) {
+        const ok = await savePackage(p.client_id, {
           name: p.package_name || who.package_name || "Coaching",
           weeks: p.package_weeks,
           start: renewStart(who, p.paid_on),
         });
+        // the payment is saved; the package did not move: tell the coach to set it on the client page
+        if (!ok) app.showToast(k("renewFailed"));
+      }
       return true;
     };
 
@@ -639,12 +706,14 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       const becamePaid = pay.status !== "paid" && updated.status === "paid";
       const wanted = renew ?? !!renewIds[id];
       const who = client(pay.client_id);
-      if (becamePaid && wanted && pay.package_weeks && who)
-        await savePackage(who.id, {
+      if (becamePaid && wanted && pay.package_weeks && who) {
+        const ok = await savePackage(who.id, {
           name: pay.package_name || who.package_name || "Coaching",
           weeks: pay.package_weeks,
           start: renewStart(who, updated.paid_on),
         });
+        if (!ok) app.showToast(k("renewFailed"));
+      }
       if (updated.status === "pending") {
         if (renew !== undefined) setRenewId(id, renew);
       } else setRenewId(id, false);
@@ -688,6 +757,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       payments,
       weights,
       loaded,
+      loadError,
       refresh,
       client,
       loadClient,
@@ -702,9 +772,9 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       renewOnPaid,
       deletePayment,
       reports,
-      refreshReports: async () => {
-        await refreshReports();
-      },
+      // the stable callback itself: a new function here on every render made the screens'
+      // focus effects (which depend on it) run again after each load, forever
+      refreshReports,
       closeDemoReport: () => {
         demoReportOpen.current = false;
         setReports(0);
@@ -713,7 +783,8 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       seen,
       touched,
     };
-  }, [rows, payments, weights, loaded, demo, isCoach, refresh, patch, renewIds, setRenewId, reports, refreshReports]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, payments, weights, loaded, loadError, demo, isCoach, refresh, patch, renewIds, setRenewId, reports, refreshReports, app.lang]);
 
   return (
     <CoachContext.Provider value={value}>{children}</CoachContext.Provider>
@@ -802,10 +873,16 @@ export function useThread(clientId: string | null) {
       .order("created_at", { ascending: false })
       .limit(300);
     if (error) return;
-    setMsgs((cur) => [
-      ...((data ?? []) as unknown as ChatMsg[]).reverse(),
-      ...cur.filter((m) => m.state),
-    ]);
+    setMsgs((cur) => {
+      // loading again (foreground, reconnect) keeps this phone's copy of a sent recording/photo
+      const local = new Map(cur.filter((m) => m.local_uri).map((m) => [m.id, m.local_uri]));
+      return [
+        ...((data ?? []) as unknown as ChatMsg[])
+          .reverse()
+          .map((m) => (local.has(m.id) ? { ...m, local_uri: local.get(m.id) } : m)),
+        ...cur.filter((m) => m.state),
+      ];
+    });
     setReady(true);
     markRead();
   }, [clientId, isDemo, me, markRead]);
@@ -818,6 +895,7 @@ export function useThread(clientId: string | null) {
 
   useEffect(() => {
     if (!clientId || isDemo || !me) return;
+    let joined = false;
     const ch = supabase
       .channel(`thread-${clientId}`)
       .on(
@@ -863,7 +941,13 @@ export function useThread(clientId: string | null) {
           );
         },
       )
-      .subscribe();
+      .subscribe((st) => {
+        // back after the connection dropped: load again, messages sent meanwhile never arrived here
+        if (st === "SUBSCRIBED") {
+          if (joined) load();
+          joined = true;
+        }
+      });
     // a phone that was asleep may have missed messages: load again when the app comes back
     const sub = AppState.addEventListener("change", (s) => {
       if (s === "active") load();

@@ -299,8 +299,27 @@ export const CARDIO: Record<CardioKind, { en: string; ar: string; lineEn: string
 };
 
 /** What the builder edits: one entry per slot of the week. */
-export type DraftDay = { kind: DayKind; name?: string; exercises: Exercise[]; abs: boolean; cardio: boolean };
-export type Draft = { days: DraftDay[]; absList: Exercise[]; cardioKind: CardioKind; cardioMin: number };
+export type DraftDay = {
+  kind: DayKind;
+  name?: string;
+  exercises: Exercise[];
+  abs: boolean;
+  cardio: boolean;
+  /**
+   * Read back from a saved plan (a pasted one too): what the builder has no field for, kept as it
+   * was so that saving again without touching it does not rewrite the plan (day id, Arabic name,
+   * this day's own abs list and cardio line, the written length).
+   */
+  src?: { id: string; kind: DayKind; en: string; ar: string; minutes: number; exercises: Exercise[]; abs: Exercise[]; cardio: PlanDay['cardio'] };
+};
+export type Draft = {
+  days: DraftDay[];
+  absList: Exercise[];
+  cardioKind: CardioKind;
+  cardioMin: number;
+  /** the shared abs list and cardio settings as read back (changed in the builder: they apply to every day again) */
+  src?: { absList: Exercise[]; cardioKind: CardioKind; cardioMin: number };
+};
 
 export const suggestedDay = (kind: DayKind): DraftDay => ({
   kind,
@@ -334,23 +353,42 @@ const minutesFor = (d: DraftDay, absSets: number, cardioMin: number) => {
 
 /** The draft as the 7-day plan the rest of the app reads. */
 export function draftToPlan(draft: Draft): PlanDay[] {
-  const absSets = draft.absList.reduce((s, e) => s + e.sets, 0);
   const seen: Record<string, number> = {};
   const c = CARDIO[draft.cardioKind];
+  // the shared abs list / cardio settings were changed in the builder: they win over each day's own
+  const absShared = !draft.src || draft.absList !== draft.src.absList;
+  const cardioShared = !draft.src || draft.cardioKind !== draft.src.cardioKind || draft.cardioMin !== draft.src.cardioMin;
+  const ids = new Set(draft.days.map((d) => (d.src && d.src.kind === d.kind ? d.src.id : '')).filter(Boolean));
   return draft.days.map((d) => {
     const k = KINDS[d.kind];
-    const n = (seen[d.kind] = (seen[d.kind] ?? 0) + 1);
+    const src = d.src && d.src.kind === d.kind ? d.src : undefined;
+    let n = (seen[d.kind] = (seen[d.kind] ?? 0) + 1);
+    let id = n > 1 ? `${d.kind}${n}` : d.kind;
+    if (src) id = src.id;
+    else while (ids.has(id)) id = `${d.kind}${(n = seen[d.kind] = n + 1)}`;
     const rest = d.kind === 'rest';
-    const absOn = d.abs && !rest && draft.absList.length > 0;
+    const ownAbs = !absShared && src && src.abs.length ? src.abs : null;
+    const absList = ownAbs ?? draft.absList;
+    const absOn = d.abs && !rest && absList.length > 0;
+    const ownCardio = !cardioShared && src && src.cardio.minutes > 0 ? src.cardio : null;
+    const name = d.name?.trim();
+    // a name read back unchanged keeps its Arabic; a new name (typed in one language) is used for both
+    const sameName = src && name && name === src.en.replace(/ \+ Abs$/, '');
+    const arName = sameName ? src!.ar.replace(/ \+ البطن$/, '') : name;
+    const absCount = absList.reduce((s, e) => s + e.sets, 0);
+    const minutesNow = rest ? (d.cardio ? ownCardio?.minutes ?? draft.cardioMin : 0) : minutesFor(d, absCount, ownCardio?.minutes ?? draft.cardioMin);
+    // nothing changed on this day: keep the length that was written for it
+    const untouched = src && d.exercises === src.exercises && d.abs === src.abs.length > 0 && d.cardio === src.cardio.minutes > 0 && (!d.abs || absList === src.abs) && (!d.cardio || !!ownCardio);
     return {
-      id: n > 1 ? `${d.kind}${n}` : d.kind,
-      en: (d.name?.trim() || k.en) + (absOn ? ' + Abs' : ''),
-      ar: (d.name?.trim() || k.ar) + (absOn ? ' + البطن' : ''),
-      minutes: rest ? (d.cardio ? draft.cardioMin : 0) : minutesFor(d, absSets, draft.cardioMin),
+      id,
+      // an untouched day keeps its names exactly as written (a pasted plan has no " + Abs")
+      en: untouched && sameName ? src!.en : (name || k.en) + (absOn ? ' + Abs' : ''),
+      ar: untouched && sameName ? src!.ar : (arName || k.ar) + (absOn ? ' + البطن' : ''),
+      minutes: untouched ? src!.minutes : minutesNow,
       rest,
       exercises: rest ? [] : d.exercises.map((e) => ({ ...e, last: [] })),
-      abs: absOn ? draft.absList.map((e) => ({ ...e, last: [] })) : [],
-      cardio: d.cardio ? { minutes: draft.cardioMin, en: c.lineEn, ar: c.lineAr } : { minutes: 0, en: '', ar: '' },
+      abs: absOn ? absList.map((e) => ({ ...e, last: [] })) : [],
+      cardio: d.cardio ? (ownCardio ?? { minutes: draft.cardioMin, en: c.lineEn, ar: c.lineAr }) : { minutes: 0, en: '', ar: '' },
     };
   });
 }
@@ -362,14 +400,26 @@ export function planToDraft(days: PlanDay[]): Draft | null {
   const withCardio = days.find((d) => d.cardio?.minutes > 0);
   const kind = (Object.keys(CARDIO) as CardioKind[]).find((k) => CARDIO[k].lineEn === withCardio?.cardio.en) ?? 'treadmill';
   const absDay = days.find((d) => d.abs.length > 0);
+  const absList = absDay?.abs ?? ['leg-raise', 'cable-crunch', 'side-plank'].map((id) => toExercise(libById(id)!));
+  const cardioMin = withCardio?.cardio.minutes ?? 20;
   return {
     days: days.map((d) => {
       const k = kindOf(d);
       const base = d.en.replace(/ \+ Abs$/, '');
-      return { kind: k, name: base === KINDS[k].en ? undefined : base, exercises: d.exercises, abs: d.abs.length > 0, cardio: (d.cardio?.minutes ?? 0) > 0 };
+      const abs = d.abs ?? [];
+      const cardio = d.cardio ?? { minutes: 0, en: '', ar: '' };
+      return {
+        kind: k,
+        name: base === KINDS[k].en ? undefined : base,
+        exercises: d.exercises ?? [],
+        abs: abs.length > 0,
+        cardio: (cardio.minutes ?? 0) > 0,
+        src: { id: d.id, kind: k, en: d.en, ar: d.ar, minutes: d.minutes, exercises: d.exercises ?? [], abs, cardio },
+      };
     }),
-    absList: absDay?.abs ?? ['leg-raise', 'cable-crunch', 'side-plank'].map((id) => toExercise(libById(id)!)),
+    absList,
     cardioKind: kind,
-    cardioMin: withCardio?.cardio.minutes ?? 20,
+    cardioMin,
+    src: { absList, cardioKind: kind, cardioMin },
   };
 }

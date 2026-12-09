@@ -25,13 +25,19 @@ export default function CheckIn() {
   // the coach's own check-in is just saved for him (nobody to send it to)
   const coached = app.coached && !isCoach;
   const data = useData();
-  const prev = data.checkins[data.checkins.length - 1];
-  const prevWeight = data.weights[data.weights.length - 1];
-  const [weight, setWeight] = useState(prevWeight ?? app.weight);
+  // a check-in already sent today is corrected, not replaced: its numbers are filled in, and the
+  // comparison is with the check-in before it
+  const d0 = new Date();
+  const todayStr = `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, '0')}-${String(d0.getDate()).padStart(2, '0')}`;
+  const last = data.checkins[data.checkins.length - 1];
+  const todays = last?.checkin_date === todayStr ? last : undefined;
+  const prev = todays ? data.checkins[data.checkins.length - 2] : last;
+  const prevWeight = todays ? data.weights[data.weights.length - 2] : data.weights[data.weights.length - 1];
+  const [weight, setWeight] = useState(todays?.weight_kg ?? prevWeight ?? app.weight);
   // measurements start empty (last week's numbers are only shown as a hint): only what is typed is saved
-  const [waist, setWaist] = useState<number | null>(null);
-  const [neck, setNeck] = useState<number | null>(null);
-  const [hips, setHips] = useState<number | null>(null);
+  const [waist, setWaist] = useState<number | null>(todays?.waist_cm != null ? Number(todays.waist_cm) : null);
+  const [neck, setNeck] = useState<number | null>(todays?.neck_cm != null ? Number(todays.neck_cm) : null);
+  const [hips, setHips] = useState<number | null>(todays?.hips_cm != null ? Number(todays.hips_cm) : null);
   const [photos, setPhotos] = useState<Partial<Record<PhotoPos, string>>>({});
   const [scores, setScores] = useState({ energy: 3, sleep: 3, hunger: 3, stress: 3 });
   const [busy, setBusy] = useState(false);
@@ -45,7 +51,7 @@ export default function CheckIn() {
   const navyBf = waist != null && neck != null && !neckTooBig && (sex !== 'female' || hips != null) ? navyBodyFat({ sex, height, waist, neck, hips: hips ?? 0 }) : null;
   const ar = app.lang === 'ar';
   // the first check-in has no last week to compare with
-  const first = data.checkins.length === 0;
+  const first = !prev;
   const same = Math.abs(weight - prevWeight) < 0.05;
   // today's day name (day.0 = Saturday), so a check-in on another day is not titled with the planned day
   const todayIdx = (new Date().getDay() + 1) % 7;
@@ -92,7 +98,7 @@ export default function CheckIn() {
         waist_cm: waist,
         neck_cm: neck,
         hips_cm: sex === 'female' ? hips : null,
-        body_fat_pct: bf != null ? Math.round(bf * 10) / 10 : null,
+        body_fat_pct: bf != null ? Math.round(bf * 10) / 10 : (todays?.body_fat_pct ?? null),
         ...scores,
       } as unknown as NewCheckin,
       photos,

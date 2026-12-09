@@ -3,7 +3,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { Initials, shortDate } from '../../../components/CoachUI';
-import { ActionBtn, BarChart, Cols, DashHeader, DashPage, Empty, Kpi, Panel, SplitBar, Tag, TileGrid, useWide } from '../../../components/Dash';
+import { ActionBtn, BarChart, Cols, DashHeader, DashPage, Empty, Kpi, Panel, SplitBar, Tag, TileGrid, useWide, LoadError } from '../../../components/Dash';
 import { Txt } from '../../../components/Txt';
 import { Divider, IconBtn, Pill, Press, Rise, Row, Seg } from '../../../components/ui';
 import { byClient, byMonth, change, currenciesOf, MONTHS_AR, MONTHS_EN, Currency, expected, METHODS, money, monthlyRun, monthToDate, monthTotal, Payment, renewalRate, renewals, renewalsIn, totals, yearTotal } from '../../../data/money';
@@ -64,7 +64,7 @@ export default function CoachMoney() {
     const who = client(p.client_id);
     // (what was chosen when it was recorded, or, recorded elsewhere, when the package is ending)
     const renew = !!who && !!p.package_weeks && (renewOnPaid(p.id) || pkg(who).state === 'ending' || pkg(who).state === 'ended' || pkg(who).state === 'none');
-    if (await setPaymentStatus(p.id, 'paid', renew)) showToast(k('markedPaid'));
+    showToast((await setPaymentStatus(p.id, 'paid', renew)) ? k('markedPaid') : k('failed'));
   };
 
   const renewPanel = (
@@ -226,6 +226,7 @@ export default function CoachMoney() {
           </>
         }
       />
+      <LoadError />
 
       {loaded || payments.length ? (
         <>
@@ -241,7 +242,7 @@ export default function CoachMoney() {
 
           <Rise i={2}>
             <Panel title={k('revenue12')} right={<Txt size={11} muted>{cur}</Txt>}>
-              <BarChart values={chart.map((x) => x.total)} labels={chart.map((x) => (wide ? months[x.month] : months[x.month].slice(0, lang === 'ar' ? 6 : 1)))} fmt={(v) => fmt(v)} height={wide ? 210 : 170} />
+              <BarChart values={chart.map((x) => x.total)} labels={chart.map((x) => (wide ? months[x.month] : lang === 'ar' ? String(x.month + 1) : months[x.month].slice(0, 1)))} fmt={(v) => fmt(v)} height={wide ? 210 : 170} />
             </Panel>
           </Rise>
 

@@ -52,6 +52,20 @@ func arSetsOf(_ n: Int) -> String {
   arCount(n, one: "مجموعة واحدة", two: "مجموعتين", few: "مجموعات", many: "مجموعةً", zero: "مجموعة")
 }
 
+/// "3 تمارين" (exercises)
+func arExercises(_ n: Int) -> String {
+  arCount(n, one: "تمرين واحد", two: "تمرينان", few: "تمارين", many: "تمرينًا", zero: "تمرين")
+}
+
+/// The words under a streak number shown on its own ("5" / "أيام متتالية"): they agree with the number.
+func arStreakLabel(_ n: Int) -> String {
+  let h = n % 100
+  if n == 2 { return "يومان متتاليان" }
+  if (3...10).contains(h) { return "أيام متتالية" }
+  if h >= 11 { return "يومًا متتاليًا" }
+  return "يوم متتالٍ"
+}
+
 /// "3 أكواب" (glasses)
 func arCups(_ n: Int) -> String {
   arCount(n, one: "كوب واحد", two: "كوبان", few: "أكواب", many: "كوبًا", zero: "كوب")
@@ -113,6 +127,8 @@ struct PrimaryButton: View {
   let title: String
   var icon: String? = nil
   var doubleTap = false
+  /// 44 pt; a little less on the smallest watches
+  var height: CGFloat = 44
   let action: () -> Void
 
   var body: some View {
@@ -123,7 +139,7 @@ struct PrimaryButton: View {
       }
       .font(.system(.body, design: .rounded).weight(.bold))
       .foregroundStyle(.black)
-      .frame(maxWidth: .infinity, minHeight: 44)
+      .frame(maxWidth: .infinity, minHeight: height)
       .background(Capsule().fill(Color.bbhLime))
     }
     .buttonStyle(.plain)
@@ -328,7 +344,8 @@ struct TodayView: View {
           store.beginWorkout()
         }
       }
-      if workout.denied {
+      // only where it helps: not once today's workout is done
+      if workout.denied && !done && !day.rest {
         Text(store.t("To track heart rate, allow BBH in Settings > Health on your watch, or in the Health app on your iPhone.",
                      "لقياس النبض، اسمح لـ BBH من الإعدادات > الصحة على ساعتك، أو من تطبيق الصحة على الآيفون."))
           .font(.system(size: fs(11))).foregroundStyle(Color.bbhMuted)
@@ -342,7 +359,9 @@ struct TodayView: View {
       let ar: String = arSets(store.totalDone) + " · " + kg + " كجم"
       return store.t("\(store.totalDone) sets · \(kg) kg", ar)
     }
-    return store.t("\(day.exercises.count) exercises, \(day.minutes) min", "\(day.exercises.count) تمارين، \(day.minutes) د")
+    let n = day.exercises.count
+    let ar: String = arExercises(n) + "، \(day.minutes) د"
+    return store.t(n == 1 ? "1 exercise, \(day.minutes) min" : "\(n) exercises, \(day.minutes) min", ar)
   }
 
   private func restDay(_ day: WDay) -> some View {
@@ -405,7 +424,7 @@ struct StatsGrid: View {
 
   var body: some View {
     LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
-      tile(icon: "flame.fill", value: "\(st.streak)", label: store.t("day streak", "أيام متتالية"), progress: nil)
+      tile(icon: "flame.fill", value: "\(st.streak)", label: store.t("day streak", arStreakLabel(st.streak)), progress: nil)
       if st.weightNow > 0 { tile(icon: "scalemass.fill", value: kgText(st.weightNow), label: weightLabel, progress: weightProgress) }
       if st.kcalTarget > 0 {
         tile(icon: "fork.knife", value: "\(st.kcalEaten)", label: store.t("of \(st.kcalTarget) kcal", "من \(st.kcalTarget) سعرة"),
@@ -506,10 +525,12 @@ struct SetView: View {
   @State private var swapping = false
   /// 40/41 mm and smaller: tighter, so the Done button always fits
   private var small: Bool { WKInterfaceDevice.current().screenBounds.height < 230 }
+  /// 40 mm and smaller: tighter still (smaller weight, a shorter ladder and button)
+  private var tiny: Bool { WKInterfaceDevice.current().screenBounds.height < 205 }
 
   var body: some View {
     let done = store.setsDone(exercise)
-    VStack(alignment: .leading, spacing: small ? 2 : 4) {
+    VStack(alignment: .leading, spacing: tiny ? 1 : (small ? 2 : 4)) {
       HStack(alignment: .firstTextBaseline, spacing: 4) {
         Text(store.displayName(exercise))
           .font(.system(.footnote, design: .rounded).weight(.bold)).foregroundStyle(Color.bbhCream).lineLimit(1).minimumScaleFactor(0.7)
@@ -537,7 +558,7 @@ struct SetView: View {
       Spacer(minLength: 0)
       if exercise.isBodyweight || exercise.isTimed { bodyweight } else { weighted }
       Spacer(minLength: 0)
-      PrimaryButton(title: store.t("Done", "تم"), icon: "checkmark", doubleTap: true) {
+      PrimaryButton(title: store.t("Done", "تم"), icon: "checkmark", doubleTap: true, height: tiny ? 36 : 44) {
         if !exercise.isBodyweight && !exercise.isTimed { store.kgPick[exercise.id] = crown }
         store.tick(exercise)
         if store.inWorkout && !workout.running && !workout.denied { workout.start() }
@@ -566,7 +587,7 @@ struct SetView: View {
       VStack(alignment: .leading, spacing: 0) {
         HStack(alignment: .lastTextBaseline, spacing: 2) {
           Text(kgText(crown))
-            .font(.system(size: fs(small ? 38 : 46), weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+            .font(.system(size: fs(weightSize), weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
             .lineLimit(1).minimumScaleFactor(0.6)
             .contentTransition(.numericText())
           Text(store.t("kg", "كجم")).font(.system(size: fs(11), weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhMuted)
@@ -574,10 +595,10 @@ struct SetView: View {
         .focusable(true)
         .digitalCrownRotation($crown, from: 0, through: 400, by: 2.5, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
         .onChange(of: crown) { _, v in if abs(v - store.kg(exercise)) > 0.01 { store.kgPick[exercise.id] = v } }
-        HStack(spacing: 6) {
+        HStack(spacing: tiny ? 4 : 6) {
           step("minus") { store.repsPick[exercise.id] = max(1, store.reps(exercise) - 1) }
           VStack(spacing: -3) {
-            Text("\(store.reps(exercise))").font(.system(size: fs(18), weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+            Text("\(store.reps(exercise))").font(.system(size: fs(tiny ? 15 : 18), weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
             Text(store.t("reps", "تكرار")).font(.system(size: fs(8), design: .rounded)).foregroundStyle(Color.bbhMuted)
           }
           step("plus") { store.repsPick[exercise.id] = min(99, store.reps(exercise) + 1) }
@@ -585,7 +606,7 @@ struct SetView: View {
       }
       Spacer(minLength: 0)
       VStack(alignment: .trailing, spacing: 1) {
-        ForEach([5.0, 2.5, -2.5, -5.0], id: \.self) { d in
+        ForEach(ladder, id: \.self) { d in
           if crown + d >= 0 {
             Text(kgText(crown + d)).font(.system(size: fs(10), weight: .semibold, design: .rounded).monospacedDigit())
               .foregroundStyle(Color.white.opacity(abs(d) > 3 ? 0.25 : 0.5))
@@ -593,7 +614,7 @@ struct SetView: View {
           if d == 2.5 { Capsule().fill(Color.bbhLime).frame(width: 16, height: 3).padding(.vertical, 2) }
         }
         if let l = store.lastTime(exercise), l.kg > 0 {
-          Text(store.t("Last time", "آخر مرة")).font(.system(size: fs(8.5), design: .rounded)).foregroundStyle(Color.bbhMuted).padding(.top, 4)
+          Text(store.t("Last time", "آخر مرة")).font(.system(size: fs(8.5), design: .rounded)).foregroundStyle(Color.bbhMuted).padding(.top, tiny ? 1 : 4)
           Text("\(kgText(l.kg)) × \(l.reps)").font(.system(size: fs(10), weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
         }
       }
@@ -605,7 +626,7 @@ struct SetView: View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(alignment: .lastTextBaseline, spacing: 4) {
         Text("\(Int(crown))")
-          .font(.system(size: fs(small ? 38 : 46), weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
+          .font(.system(size: fs(weightSize), weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(Color.bbhCream)
           .contentTransition(.numericText())
         Text(unitWord(exercise)).font(.system(size: fs(11), weight: .semibold, design: .rounded)).foregroundStyle(Color.bbhMuted)
       }
@@ -616,10 +637,17 @@ struct SetView: View {
     }
   }
 
+  /// the big number: smaller on small watches
+  private var weightSize: CGFloat { tiny ? 32 : (small ? 38 : 46) }
+
+  /// the weights around the picked one (only the nearest on the smallest watches)
+  private var ladder: [Double] { tiny ? [2.5, -2.5] : [5.0, 2.5, -2.5, -5.0] }
+
   private func step(_ icon: String, _ action: @escaping () -> Void) -> some View {
-    Button(action: action) {
+    let side: CGFloat = tiny ? 20 : 24
+    return Button(action: action) {
       Image(systemName: icon).font(.system(size: fs(10), weight: .heavy)).foregroundStyle(Color.bbhCream)
-        .frame(width: 24, height: 24).background(Circle().fill(Color.bbhCard))
+        .frame(width: side, height: side).background(Circle().fill(Color.bbhCard))
     }
     .buttonStyle(.plain)
   }
@@ -941,7 +969,7 @@ struct PlanPage: View {
         Spacer(minLength: 0)
         Text(finished || current
              ? store.t("\(done) of \(e.sets)", "\(done) من \(e.sets)")
-             : store.t("\(e.sets) sets", arSets(e.sets)))
+             : store.t(e.sets == 1 ? "1 set" : "\(e.sets) sets", arSets(e.sets)))
           .font(.system(size: fs(9.5), design: .rounded).monospacedDigit()).foregroundStyle(current ? Color.black.opacity(0.7) : Color.bbhMuted)
       }
       .padding(.horizontal, 8).padding(.vertical, 8)

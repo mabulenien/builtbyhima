@@ -40,6 +40,9 @@ type Persisted = {
   /** self-coached users: the program they are running */
   program: string;
   workoutDone: boolean;
+  /** the day (YYYY-MM-DD) the person pressed Finish on a workout: until then a started workout shows
+   * "Continue (n/N)", not "done", even after the first ticked set */
+  workoutFinished?: string;
   /** cardio: the machine the user picked, minutes done and whether today's is logged */
   cardioMachine: CardioMachine;
   cardioMin?: number;

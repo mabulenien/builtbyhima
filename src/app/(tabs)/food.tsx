@@ -90,8 +90,12 @@ export default function Food() {
   const eaten = meals.filter((m) => mealsDone[m.id]);
   const sum = (k: "kcal" | "protein" | "carbs" | "fat") =>
     eaten.reduce((a, m) => a + m[k], 0);
-  const left = Math.max(0, target.kcal - sum("kcal"));
-  const over = Math.max(0, sum("kcal") - target.kcal);
+  // the plan's meals are rounded one by one, so eating exactly the plan can add up a little above the
+  // target: within 3% (at least 30 kcal) that is "on plan", never "over"
+  const eatenKcal = Math.round(sum("kcal"));
+  const slack = Math.max(30, Math.round(target.kcal * 0.03));
+  const over = eatenKcal - target.kcal > slack ? eatenKcal - target.kcal : 0;
+  const left = Math.max(0, Math.round(target.kcal - eatenKcal));
   const names = ramadan ? ramadanNames(meals.length, ar) : null;
 
   const toggle = (id: string) => {

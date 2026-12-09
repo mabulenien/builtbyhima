@@ -10,7 +10,7 @@ import { Screen } from '../components/Screen';
 import { iso, Txt } from '../components/Txt';
 import { Btn, Card, IconBtn, Press, Rise, Row } from '../components/ui';
 import { goBack } from '../data/nav';
-import { buy, iapAvailable, manageSubscription, onPurchase, restore, SKU, storeProducts, trialEligible, type StoreProduct, type Verified } from '../lib/iap';
+import { buy, iapAvailable, manageSubscription, onPurchase, restore, retryable, SKU, storeProducts, trialEligible, type StoreProduct, type Verified } from '../lib/iap';
 import { supabase } from '../lib/supabase';
 import { useData } from '../state/data';
 import { useApp, useDir } from '../state/app';
@@ -86,6 +86,11 @@ const TEXT = {
   done: ['You are subscribed. Welcome!', 'تم الاشتراك. أهلاً بك!'],
   doneHima: ['You are in! Hima will build your plan.', 'تم الاشتراك! سيبدأ هيما في إعداد خطتك.'],
   failed: ['The payment did not go through. Nothing was charged.', 'لم تكتمل عملية الدفع. لم يُخصم أي مبلغ.'],
+  checking: [
+    'Your purchase is saved with Apple. We could not confirm it yet and will check again automatically, also next time you open the app.',
+    'تم حفظ عملية الشراء لدى Apple. لم نتمكّن من تأكيدها بعد، وسنتحقّق منها تلقائياً مرة أخرى، وكذلك عند فتح التطبيق في المرة القادمة.',
+  ],
+  notConfirmed: ['We could not confirm this purchase. Tap Restore purchases to try again.', 'تعذّر تأكيد عملية الشراء. اضغط «استعادة الاشتراك» للمحاولة مرة أخرى.'],
   restored: ['Your subscription is back.', 'تمت استعادة اشتراكك.'],
   nothing: ['No subscription found for this Apple ID.', 'لا يوجد اشتراك لهذا الحساب في Apple.'],
   active: ['Your plan: {x}', 'باقتك: {x}'],
@@ -189,7 +194,12 @@ export default function Pro() {
         await refresh();
         loadMine();
         if (gated) router.replace('/(tabs)' as never);
-      } else if (v.error !== 'cancelled') showToast(L('failed'));
+      } else if (v.error === 'cancelled') return;
+      // charged by Apple but not confirmed by our server yet: never say "nothing was charged"
+      else if (retryable(v)) showToast(L('checking'));
+      else if (v.error === 'other_account') showToast(L('otherAccount'));
+      else if (v.error === 'store') showToast(L('failed'));
+      else showToast(L('notConfirmed'));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session?.user.id]);
@@ -225,6 +235,7 @@ export default function Pro() {
       loadMine();
       if (gated) router.replace('/(tabs)' as never);
     } else if (r.some((x) => x.error === 'other_account')) showToast(L('otherAccount'));
+    else if (r.some(retryable)) showToast(L('checking'));
     else showToast(L('nothing'));
   };
 

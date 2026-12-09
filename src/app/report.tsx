@@ -14,12 +14,14 @@ import { sc } from '../theme/scale';
 
 // The workout report, shown the moment a workout is finished (on the phone or on the watch).
 export default function Report() {
-  const { day, ex, start } = useLocalSearchParams<{ day?: string; ex?: string; start?: string }>();
+  const { day, ex, start, date: dateParam } = useLocalSearchParams<{ day?: string; ex?: string; start?: string; date?: string }>();
   const { c, t, n, lang, cardioDone, cardioMin } = useApp();
-  const { findDay, todaySets } = useData();
+  const { findDay, todaySets, bestOf } = useData();
   const planDay = ex ? findDay(ex, day) : undefined;
   const list = planDay ? dayList(planDay) : [];
-  const date = workoutDate();
+  // the day the workout started, captured before the live state was ended (a workout past midnight
+  // would otherwise look for its sets on the new day and show an empty report)
+  const [date] = useState(() => (dateParam && /^\d{4}-\d\d-\d\d$/.test(dateParam) ? dateParam : workoutDate()));
   // fixed when the screen opens, so the minutes don't keep counting
   const [now] = useState(Date.now());
 
@@ -28,9 +30,9 @@ export default function Report() {
       const sets = todaySets(e.id, date);
       const volume = sets.reduce((a, s) => a + s.kg * s.reps, 0);
       const top = sets.reduce((b, s) => (s.kg > b.kg || (s.kg === b.kg && s.reps > b.reps) ? s : b), { kg: 0, reps: 0 });
-      const lastKg = e.last.length ? Math.max(...e.last.map((l) => l.kg)) : 0;
-      const lastReps = e.last.length ? Math.max(...e.last.filter((l) => l.kg === lastKg).map((l) => l.reps)) : 0;
-      const record = lastKg > 0 && top.kg > 0 && (top.kg > lastKg || (top.kg === lastKg && top.reps > lastReps));
+      // a record beats the best set ever logged before (not only last time)
+      const prev = bestOf(e.id);
+      const record = !!prev && prev.kg > 0 && top.kg > 0 && (top.kg > prev.kg || (top.kg === prev.kg && top.reps > prev.reps));
       return { e, sets, volume, top, record };
     })
     .filter((r) => r.sets.length > 0);

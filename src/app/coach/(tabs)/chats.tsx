@@ -4,6 +4,7 @@ import React, { useCallback, useMemo } from 'react';
 import { View } from 'react-native';
 
 import { Badge, Initials, useWhen } from '../../../components/CoachUI';
+import { LoadError } from '../../../components/Dash';
 import { Screen } from '../../../components/Screen';
 import { Txt } from '../../../components/Txt';
 import { Card, Divider, Press, Rise } from '../../../components/ui';
@@ -82,7 +83,9 @@ export default function CoachChats() {
             {k('chatsNoneD')}
           </Txt>
         </Card>
-      ) : null}
+      ) : (
+        <LoadError />
+      )}
     </Screen>
   );
 }

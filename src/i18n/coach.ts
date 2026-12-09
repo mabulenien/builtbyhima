@@ -94,6 +94,11 @@ const text = {
   saved: ['Saved', 'تم الحفظ'],
   planLoading: ['Loading this client\u2019s plan. Try again in a second.', 'جارٍ تحميل خطة العميل. حاول بعد لحظة.'],
   failed: ['Could not save. Check your internet and try again.', 'تعذّر الحفظ. تحقّق من الإنترنت وحاول مجدداً.'],
+  replyNotInChat: ['Review saved, but the reply did not reach the chat. Send it there again.', 'حُفظت المراجعة، لكن الرد لم يصل إلى المحادثة. أرسله هناك مرة أخرى.'],
+  renewFailed: ['Payment saved, but the package did not restart. Set it on the client page.', 'حُفظت الدفعة، لكن الباقة لم تتجدد. اضبطها من صفحة العميل.'],
+  loadFailed: ['Could not load your clients', 'تعذّر تحميل العملاء'],
+  loadFailedD: ['Check your internet connection and try again.', 'تحقّق من اتصال الإنترنت وحاول مرة أخرى.'],
+  retry: ['Try again', 'حاول مرة أخرى'],
   weightNow: ['Weight now', 'الوزن الحالي'],
   change: ['Since start', 'منذ البداية'],
   toGoal: ['To goal', 'حتى الهدف'],
@@ -272,7 +277,7 @@ const text = {
   kpiGoalSub: ['{n} clients with a goal weight', '{n:عميل واحد|عميلان|عملاء|عميلاً|عميل} بوزن مستهدف'],
   kpiLost: ['Kg lost', 'الكيلوجرامات المفقودة'],
   kpiLostSub: ['All clients together', 'جميع العملاء معاً'],
-  kpiGainedSub: ['+{n} kg muscle-goal gain', '+{n} كجم لعملاء بناء العضلات'],
+  kpiGainedSub: ['+{n} kg gained by muscle-goal clients', '+{n} كجم اكتسبها عملاء بناء العضلات'],
   kpiBf: ['Body fat change', 'تغيّر الدهون'],
   kpiBfSub: ['Average points since start', 'متوسط النقاط منذ البداية'],
   kpiWrong: ['Going the wrong way', 'عكس الاتجاه'],
@@ -306,17 +311,19 @@ const text = {
   markPaid: ['Mark paid', 'تأكيد الدفع'],
   markedPaid: ['Marked as paid', 'تم تأكيد الدفع'],
   noPayments: ['No payments recorded yet', 'لم تُسجَّل أي دفعات بعد'],
-  noPaymentsD: ['Record each payment here (Instapay, Vodafone Cash, bank, cash). Paymob payments will land here by themselves once Paymob is connected.', 'سجّل كل دفعة هنا (إنستاباي، فودافون كاش، تحويل بنكي، نقداً). ستصل مدفوعات Paymob تلقائياً بعد ربطها.'],
+  noPaymentsD: ['Record each payment here (Instapay, Vodafone Cash, bank, cash).', 'سجّل كل دفعة هنا (إنستاباي، فودافون كاش، تحويل بنكي، نقداً).'],
   byMethod: ['By payment method', 'حسب طريقة الدفع'],
   topClientsMoney: ['Top clients by total paid', 'أعلى العملاء دفعاً'],
   moneyNote: ['Each currency is counted on its own. Amounts are what you recorded.', 'تُحسب كل عملة على حدة. المبالغ كما سجّلتها.'],
   mInstapay: ['Instapay', 'إنستاباي'],
   mVodafone: ['Vodafone Cash', 'فودافون كاش'],
-  mPaymob: ['Paymob', 'Paymob'],
+  // the iPhone app never names the outside payment gateway
+  mPaymob: ['Online card', 'بطاقة إلكترونية'],
   mBank: ['Bank transfer', 'تحويل بنكي'],
   mCash: ['Cash', 'نقداً'],
   mCard: ['Card', 'بطاقة'],
   mOther: ['Other', 'أخرى'],
+  mApple: ['App Store', 'متجر App Store'],
   // record a payment
   pickClient: ['Choose the client', 'اختر العميل'],
   lastPaidWas: ['Last payment {v}', 'آخر دفعة {v}'],
@@ -403,7 +410,7 @@ const text = {
 export type CoachKey = keyof typeof text;
 
 /** The text key for each payment method. */
-export const METHOD_KEY = { instapay: 'mInstapay', vodafone: 'mVodafone', paymob: 'mPaymob', bank: 'mBank', cash: 'mCash', card: 'mCard', other: 'mOther' } as const satisfies Record<string, CoachKey>;
+export const METHOD_KEY = { instapay: 'mInstapay', vodafone: 'mVodafone', paymob: 'mPaymob', bank: 'mBank', cash: 'mCash', card: 'mCard', other: 'mOther', apple: 'mApple' } as const satisfies Record<string, CoachKey>;
 
 /** The coach side's own t(): k('daysLeft', { n: 12 }). */
 export function useK() {

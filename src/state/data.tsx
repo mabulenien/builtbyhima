@@ -2,7 +2,7 @@
 // the workout and meal plans, check-ins with photos and the sets they logged.
 // Until someone signs in (and while offline) the app shows the built-in plans.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { Session } from '@supabase/supabase-js';
+import { isAuthRetryableFetchError, type Session } from '@supabase/supabase-js';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { AppState } from 'react-native';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -80,7 +80,10 @@ export type Access = 'loading' | 'coach' | 'hima' | 'self' | 'pending' | 'none';
 /** days a finished package still works, so a late renewal doesn't cut the client off */
 const GRACE_DAYS = 3;
 
-type Cached = { subs?: Sub[]; startDate: string; days: PlanDay[]; meals: MealPlan; checkins: Checkin[]; history: History; profile: Profile | null; trained: string[]; noWorkout?: boolean; noMeals?: boolean; today?: TodaySets; lastDay?: Record<string, string> };
+type Best = Record<string, { kg: number; reps: number }>;
+/** the better of two top sets: heavier, or as heavy with more reps */
+const better = (a: { kg: number; reps: number } | undefined, b: { kg: number; reps: number }) => (!a || b.kg > a.kg || (b.kg === a.kg && b.reps > a.reps) ? b : a);
+type Cached = { best?: Best; subs?: Sub[]; startDate: string; days: PlanDay[]; meals: MealPlan; checkins: Checkin[]; history: History; profile: Profile | null; trained: string[]; noWorkout?: boolean; noMeals?: boolean; today?: TodaySets; lastDay?: Record<string, string> };
 
 type Ctx = {
   access: Access;
@@ -113,6 +116,8 @@ type Ctx = {
   todaySets: (exerciseId: string, date?: string) => SetDone[];
   /** latest day (yyyy-mm-dd) each exercise was trained, last 120 days */
   lastDone: Record<string, string>;
+  /** the best set ever logged on this phone/account for an exercise, before today (for "new record") */
+  bestOf: (exerciseId: string) => { kg: number; reps: number } | null;
   /** index in planDays of today's workout */
   todaySlot: number;
   /** pick another workout of the plan for today; the order carries on from it */
@@ -244,9 +249,10 @@ const localDate = (s: string) => {
   const [y, m, d] = s.split('-').map(Number);
   return new Date(y, (m || 1) - 1, d || 1);
 };
+// both dates are local midnights: Math.round, so a 23 h / 25 h day (clock change) still counts as one day
 const daysSince = (s: string) => {
   const now = new Date();
-  return Math.floor((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - localDate(s).getTime()) / DAY);
+  return Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - localDate(s).getTime()) / DAY);
 };
 
 /** The plan slot on day `to`, when slot i was the workout of day `from`: each day moves on past
@@ -261,10 +267,56 @@ function walkPlan(days: PlanDay[], trained: Set<string>, i: number, from: string
   return i;
 }
 
+/** The login saved on the phone, read straight from storage. Used when the token has expired and
+ * could not be refreshed because there is no signal: that is NOT a sign-out, the person stays in. */
+async function storedSession(): Promise<Session | null> {
+  try {
+    const key = (supabase.auth as unknown as { storageKey?: string }).storageKey;
+    if (!key) return null;
+    const raw = await AsyncStorage.getItem(key);
+    const s = raw ? (JSON.parse(raw) as Session) : null;
+    return s?.access_token && s.refresh_token && s.user?.id ? s : null;
+  } catch {
+    return null;
+  }
+}
+const isNetworkError = (e: unknown) =>
+  !!e && (isAuthRetryableFetchError(e) || /fetch|network|timeout|offline/i.test(String((e as { message?: string }).message ?? e)));
+
+/** The login: the live one, or (offline with an expired token) the one saved on the phone. */
+async function loadSession(): Promise<Session | null> {
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    if (data.session) return data.session;
+    if (error && isNetworkError(error)) return storedSession();
+    return null;
+  } catch (e) {
+    return isNetworkError(e) ? storedSession() : null;
+  }
+}
+
+/** the last signed-in user id this run, so a set ticked offline still has an owner for the outbox */
+let lastUid: string | null = null;
+
+/** while this phone is claiming the account (right after a sign-in) the "other phone?" check must wait,
+ * or it reads the old phone's row and signs the person straight out again */
+const claim = { busy: false, at: 0 };
+async function claimDevice() {
+  claim.busy = true;
+  try {
+    await claimThisDevice();
+  } catch {
+    // tried again by the check below (it claims when no phone is saved)
+  } finally {
+    claim.busy = false;
+    claim.at = Date.now();
+  }
+}
+
 /** The signed-in user id, read fresh (right after sign-up the screen's copy can be a moment behind). */
 async function currentUid(): Promise<string | null> {
-  const { data } = await supabase.auth.getSession();
-  return data.session?.user.id ?? null;
+  const s = await loadSession();
+  return s?.user.id ?? null;
 }
 
 /**
@@ -296,32 +348,53 @@ const builtInMealPlan: MealPlan = { ...builtInMeals, water: 3000 };
 
 const blank = (): Cached => ({ startDate: ymd(new Date()), days: builtInWeek, meals: builtInMealPlan, checkins: [], history: {}, profile: null, trained: [] });
 
-/** Plan days from the database, made safe for the screens (missing fields filled in). */
+/** Plan days from the database, made safe for the screens (missing fields filled in).
+ * A broken row (no id, an unknown muscle, a note that is plain text, a day that is not an object) is
+ * mended or skipped, so one bad plan row never blanks a screen. */
+const MUSCLES = new Set(['head', 'delts', 'chest', 'abs', 'arms', 'back', 'glutes', 'hams', 'quads', 'calves']);
 function cleanDays(raw: unknown): PlanDay[] {
   if (!Array.isArray(raw) || raw.length === 0) return builtInWeek;
+  const muscle = (m: unknown) => (typeof m === 'string' && MUSCLES.has(m) ? (m as Exercise['primary']) : undefined);
+  const note = (n: unknown): Exercise['note'] => {
+    if (typeof n === 'string' && n.trim()) return { en: n, ar: n };
+    if (n && typeof n === 'object') {
+      const o = n as { en?: unknown; ar?: unknown };
+      const en = typeof o.en === 'string' ? o.en : typeof o.ar === 'string' ? o.ar : '';
+      const ar = typeof o.ar === 'string' ? o.ar : en;
+      return en || ar ? { en, ar } : undefined;
+    }
+    return undefined;
+  };
   const ex = (e: Partial<Exercise>): Exercise => ({
     id: String(e.id ?? ''),
     en: String(e.en ?? ''),
     ar: String(e.ar ?? e.en ?? ''),
-    sets: Math.max(1, Number(e.sets) || 3),
+    sets: Math.min(20, Math.max(1, Math.round(Number(e.sets)) || 3)),
     reps: String(e.reps ?? '10'),
-    primary: (e.primary ?? 'chest') as Exercise['primary'],
-    secondary: e.secondary,
-    bodyweight: e.bodyweight,
-    rest: e.rest,
-    note: e.note,
+    primary: muscle(e.primary) ?? 'chest',
+    secondary: muscle(e.secondary),
+    bodyweight: !!e.bodyweight,
+    rest: Number.isFinite(Number(e.rest)) && e.rest != null ? Math.max(0, Number(e.rest)) : undefined,
+    note: note(e.note),
     last: [],
   });
-  return raw.map((d: Partial<PlanDay>, i) => ({
-    id: String(d.id ?? `day${i}`),
-    en: String(d.en ?? ''),
-    ar: String(d.ar ?? d.en ?? ''),
-    minutes: Number(d.minutes) || 60,
-    rest: !!d.rest,
-    exercises: Array.isArray(d.exercises) ? d.exercises.map(ex) : [],
-    abs: Array.isArray(d.abs) ? d.abs.map(ex) : [],
-    cardio: d.cardio ?? { minutes: 0, en: '', ar: '' },
-  }));
+  const list = (x: unknown) => (Array.isArray(x) ? x.filter((e) => e && typeof e === 'object' && String((e as Exercise).id ?? '').trim()).map((e) => ex(e as Partial<Exercise>)) : []);
+  const days = raw
+    .filter((d) => d && typeof d === 'object')
+    .map((d: Partial<PlanDay>, i) => ({
+      id: String(d.id ?? `day${i}`),
+      en: String(d.en ?? ''),
+      ar: String(d.ar ?? d.en ?? ''),
+      minutes: Number(d.minutes) || 60,
+      rest: !!d.rest,
+      exercises: list(d.exercises),
+      abs: list(d.abs),
+      cardio:
+        d.cardio && typeof d.cardio === 'object'
+          ? { minutes: Math.max(0, Number(d.cardio.minutes) || 0), en: String(d.cardio.en ?? ''), ar: String(d.cardio.ar ?? d.cardio.en ?? '') }
+          : { minutes: 0, en: '', ar: '' },
+    }));
+  return days.length ? days : builtInWeek;
 }
 
 /** Upload one photo, made smaller first (about 1080 px wide, JPEG). */
@@ -345,17 +418,39 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   // "today's workout" pointer is never worked out from the empty placeholder plan
   const [planReady, setPlanReady] = useState(false);
   const uid = session?.user.id ?? null;
+  useEffect(() => {
+    if (uid) lastUid = uid;
+  }, [uid]);
   const loaded = useRef<string | null>(null);
 
-  // the saved login, and any sign in / sign out after that
+  // the saved login, and any sign in / sign out after that.
+  // Offline with an expired token the refresh fails with a network error: the library then reports
+  // "no session", but the login is still saved on the phone. Only a real SIGNED_OUT (or a refresh the
+  // server refused) ends it; otherwise the saved login is kept and refreshed once there is signal.
   useEffect(() => {
-    supabase.auth
-      .getSession()
-      .then(({ data: d }) => setSession(d.session))
+    let live = true;
+    loadSession()
+      .then((s) => live && setSession(s))
       .catch(() => {})
-      .finally(() => setAuthReady(true));
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => sub.subscription.unsubscribe();
+      .finally(() => live && setAuthReady(true));
+    const { data: sub } = supabase.auth.onAuthStateChange((e, s) => {
+      if (s || e === 'SIGNED_OUT') return setSession(s);
+      // a null session that is not a sign-out (e.g. the first event while offline): keep the saved login
+      // (read straight from storage: no auth call from inside this callback)
+      storedSession().then((x) => live && setSession(x));
+    });
+    // back in the app: try the refresh again (a saved login from offline becomes a live one)
+    const app = AppState.addEventListener('change', (st) => {
+      if (st === 'active')
+        loadSession().then((x) => {
+          if (live && x) setSession((cur) => (cur?.access_token === x.access_token ? cur : x));
+        });
+    });
+    return () => {
+      live = false;
+      sub.subscription.unsubscribe();
+      app.remove();
+    };
   }, []);
 
   // the last data we had, for opening the app offline
@@ -371,9 +466,34 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       .catch(() => {});
   }, [uid]);
 
+  // sets ticked while a refresh is loading must not be wiped by its (older) answer
+  const editSeq = useRef(0);
+  const edited = useRef(new Map<string, number>());
+  const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastRefresh = useRef(0);
+  const uidNow = useRef(uid);
+  useEffect(() => {
+    uidNow.current = uid;
+  }, [uid]);
+  // the retry timer calls the latest refresh
+  const again = useRef<() => void>(() => {});
   const refresh = useCallback(async () => {
     if (!uid) return;
-    await flushOutbox();
+    lastRefresh.current = Date.now();
+    if (retry.current) clearTimeout(retry.current);
+    retry.current = null;
+    const seq0 = editSeq.current;
+    // only with a live login: with the saved login of an offline start (expired token) the requests would go
+    // out without it and come back empty, which must never read as "no plan" or "nothing bought"
+    const liveSession = await supabase.auth
+      .getSession()
+      .then((r) => r.data.session)
+      .catch(() => null);
+    if (liveSession?.user.id !== uid) {
+      if (uidNow.current === uid) retry.current = setTimeout(() => again.current(), 20_000);
+      return;
+    }
+    await flushOutbox().catch(() => {});
     const [p, w, m, c, s, sb] = await Promise.all([
       supabase.from('profiles').select('*').eq('id', uid).maybeSingle(),
       supabase.from('workout_plans').select('title, start_date, days').eq('client_id', uid).eq('is_active', true).maybeSingle(),
@@ -382,8 +502,15 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       supabase.from('set_logs').select('exercise_id, performed_on, set_no, kg, reps, day_id').eq('client_id', uid).gte('performed_on', ymd(new Date(Date.now() - 120 * DAY))).order('performed_on', { ascending: false }).order('set_no'),
       supabase.from('subscriptions').select('kind, expires_at, revoked_at').eq('user_id', uid),
     ]);
+    // one failed request must never lock anyone out or blank a screen: whatever failed keeps what we had,
+    // and the whole load is tried again in a moment
+    // signed out or another account meanwhile: this answer is not theirs
+    if (uidNow.current !== uid) return;
+    const failed = !!(p.error || w.error || m.error || c.error || s.error || sb.error);
+    if (failed) retry.current = setTimeout(() => again.current(), 20_000);
     if (p.error && w.error) return; // offline: keep what we have
     const history: History = {};
+    const best: Best = {};
     const latestDay: Record<string, string> = {};
     const todayStr = ymd(new Date());
     const today: TodaySets = { date: todayStr, sets: {} };
@@ -399,33 +526,70 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         if (!list.some((x) => x.set_no === r.set_no)) list.push({ set_no: r.set_no, kg: Number(r.kg), reps: r.reps });
         continue;
       }
+      best[r.exercise_id] = better(best[r.exercise_id], { kg: Number(r.kg), reps: r.reps });
       // "last time" = the latest day before today
       latestDay[r.exercise_id] ??= r.performed_on;
       if (latestDay[r.exercise_id] !== r.performed_on) continue;
       (history[r.exercise_id] ??= []).push({ kg: Number(r.kg), reps: r.reps });
     }
-    const next: Cached = {
-      subs: (sb.data ?? []) as Sub[],
-      profile: (p.data as Profile) ?? null,
-      startDate: w.data?.start_date ?? ymd(new Date()),
-      days: cleanDays(w.data?.days),
-      meals: m.data
-        ? { kcal: m.data.kcal, protein: m.data.protein_g, carbs: m.data.carbs_g, fat: m.data.fat_g, water: m.data.water_ml, meals: (m.data.meals as Meal[]) ?? [] }
-        : builtInMealPlan,
-      checkins: ((c.data ?? []) as Checkin[]).map((x) => ({ ...x, weight_kg: Number(x.weight_kg), body_fat_pct: x.body_fat_pct == null ? null : Number(x.body_fat_pct) })),
-      history,
-      today,
-      trained: [...new Set(rows.map((r) => r.performed_on))].sort().reverse(),
-      lastDay: latestDay,
-      // no plan yet, or still the starter plan every new account gets: the coach has not sent one
-      noWorkout: !w.error && (!w.data || w.data.title === STARTER_WORKOUT),
-      noMeals: !m.error && (!m.data || m.data.title === STARTER_MEALS),
-    };
+    setData((prev) => {
+      const fresh = loaded.current === uid || prev.profile?.id === uid;
+      const old: Partial<Cached> = fresh ? prev : {};
+      const next: Cached = {
+        // unknown (failed) stays as it was; never read as "nothing bought"
+        subs: sb.error ? old.subs : ((sb.data ?? []) as Sub[]),
+        profile: p.error ? (old.profile ?? null) : ((p.data as Profile) ?? null),
+        startDate: w.error ? (old.startDate ?? ymd(new Date())) : (w.data?.start_date ?? ymd(new Date())),
+        days: w.error ? (old.days ?? builtInWeek) : cleanDays(w.data?.days),
+        meals: m.error
+          ? (old.meals ?? builtInMealPlan)
+          : m.data
+            ? { kcal: m.data.kcal, protein: m.data.protein_g, carbs: m.data.carbs_g, fat: m.data.fat_g, water: m.data.water_ml, meals: (m.data.meals as Meal[]) ?? [] }
+            : builtInMealPlan,
+        checkins: c.error
+          ? (old.checkins ?? [])
+          : ((c.data ?? []) as Checkin[]).map((x) => ({ ...x, weight_kg: Number(x.weight_kg), body_fat_pct: x.body_fat_pct == null ? null : Number(x.body_fat_pct) })),
+        history: s.error ? (old.history ?? history) : history,
+        today: s.error && old.today ? old.today : today,
+        trained: s.error && old.trained ? old.trained : [...new Set(rows.map((r) => r.performed_on))].sort().reverse(),
+        lastDay: s.error ? (old.lastDay ?? latestDay) : latestDay,
+        // bests are kept on the phone too, so a record older than the 120 days read here still counts
+        best: (() => {
+          const out: Best = { ...(old.best ?? {}) };
+          // yesterday's sets kept on the phone (now before today) count as history too
+          if (old.today && old.today.date < todayStr) for (const [id, l] of Object.entries(old.today.sets)) for (const x of l) out[id] = better(out[id], x);
+          if (!s.error) for (const [id, b] of Object.entries(best)) out[id] = better(out[id], b);
+          return out;
+        })(),
+        // no plan yet, or still the starter plan every new account gets: the coach has not sent one
+        noWorkout: w.error ? old.noWorkout : !w.data || w.data.title === STARTER_WORKOUT,
+        noMeals: m.error ? old.noMeals : !m.data || m.data.title === STARTER_MEALS,
+      };
+      // sets ticked (or unticked) while this was loading: the phone's newer list wins
+      const during = [...edited.current.entries()].filter(([, q]) => q > seq0).map(([k]) => k);
+      if (during.length && prev.today && next.today?.date === prev.today.date) {
+        const pd = prev.today.date;
+        for (const k of during) {
+          const [date, ex] = [k.slice(0, 10), k.slice(11)];
+          if (date !== pd) continue;
+          next.today = { ...next.today!, dayId: next.today!.dayId ?? prev.today.dayId, sets: { ...next.today!.sets, [ex]: prev.today.sets[ex] ?? [] } };
+        }
+        const any = next.today && Object.values(next.today.sets).some((l) => l.length);
+        if (next.today && any && !next.trained.includes(next.today.date)) next.trained = [next.today.date, ...next.trained].sort().reverse();
+        if (next.today && !any && !prev.trained.includes(next.today.date)) next.trained = next.trained.filter((x) => x !== next.today!.date);
+      }
+      AsyncStorage.setItem(`${CACHE}:${uid}`, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
     loaded.current = uid;
-    setData(next);
     setPlanReady(true);
-    AsyncStorage.setItem(`${CACHE}:${uid}`, JSON.stringify(next)).catch(() => {});
   }, [uid]);
+
+  useEffect(() => {
+    again.current = () => {
+      refresh().catch(() => {});
+    };
+  }, [refresh]);
 
   useEffect(() => {
     if (uid) refresh();
@@ -434,6 +598,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       setData(blank());
       setPlanReady(false);
     }
+    return () => {
+      if (retry.current) clearTimeout(retry.current);
+      retry.current = null;
+    };
   }, [uid, refresh]);
 
   // The plan goes in order, not by weekday: today's workout is the next one not done yet.
@@ -496,14 +664,31 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     [appSet, data.startDate],
   );
 
-  // back online / back in the app: send any sets still waiting
+  // today's sets were logged on another workout of the plan (picked from the list, a link, the watch):
+  // that workout IS today's, so the anchor moves to it and tomorrow carries on after it, not after
+  // the one that was planned
+  const doneDayId = data.today?.date === ymd(new Date()) ? data.today.dayId : undefined;
+  useEffect(() => {
+    if (!doneDayId || !planReady || !app.hydrated || !pos || pos.start !== data.startDate) return;
+    const i = data.days.findIndex((d) => d.id === doneDayId);
+    if (i < 0) return;
+    const today = ymd(new Date());
+    if (walkPlan(data.days, new Set(data.trained), pos.i, pos.d, today) === i) return;
+    appSet({ planPos: { i, d: today, start: data.startDate } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doneDayId, planReady, app.hydrated, data.days, data.startDate, pos?.i, pos?.d, pos?.start, dayKey]);
+
+  // back online / back in the app: send any sets still waiting, and fetch what changed meanwhile
+  // (the coach's new plan, replies, check-ins) - at most once a minute
   useEffect(() => {
     if (!uid) return;
     const sub = AppState.addEventListener('change', (st) => {
-      if (st === 'active') flushOutbox();
+      if (st !== 'active') return;
+      if (Date.now() - lastRefresh.current > 60_000) refresh().catch(() => {});
+      else flushOutbox().catch(() => {});
     });
     return () => sub.remove();
-  }, [uid]);
+  }, [uid, refresh]);
 
   // copy the profile into the app's settings, so every screen shows the real person
   const profile = data.profile;
@@ -550,7 +735,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       if (!r.ok) return r.error ?? 'failed';
       if (r.data?.code_sent) return 'code';
       const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (!error) await claimThisDevice();
+      if (!error) await claimDevice();
       return error ? 'failed' : null;
     },
     [app.name, app.lang],
@@ -563,7 +748,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       // so logging in with the same password is the right ending. A wrong password still fails.
       if (!r.ok && r.error !== 'email_taken') return r.error ?? 'failed';
       const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (!error) await claimThisDevice();
+      if (!error) await claimDevice();
       return error ? (r.ok ? 'failed' : 'email_taken') : null;
     },
     [app.name, app.lang],
@@ -580,7 +765,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const r = await callFunction('reset-password', { email, code, password });
     if (!r.ok) return r.error ?? 'failed';
     const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (!error) await claimThisDevice();
+    if (!error) await claimDevice();
     return error ? 'failed' : null;
   }, []);
 
@@ -602,7 +787,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       if (name && !prof?.full_name) patch.full_name = name;
       if (prof && !prof.onboarded) patch.lang = app.lang;
       if (Object.keys(patch).length) await supabase.from('profiles').update(patch).eq('id', res.user.id);
-      await claimThisDevice();
+      await claimDevice();
       return null;
     } catch (e) {
       return (e as { code?: string })?.code === 'ERR_REQUEST_CANCELED' ? 'cancel' : 'failed';
@@ -612,13 +797,16 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const signIn = useCallback(async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
     if (!error) {
-      await claimThisDevice();
+      await claimDevice();
       return null;
     }
     return /invalid/i.test(error.message) ? 'wrong_login' : /fetch|network/i.test(error.message) ? 'offline' : 'failed';
   }, []);
 
   const signOut = useCallback(async () => {
+    // sets still waiting go up first while the login works (at most a few seconds); any left stay in the
+    // outbox, which is kept across sign-out and sent the next time this person signs in
+    await Promise.race([flushOutbox().catch(() => {}), new Promise((r) => setTimeout(r, 5000))]);
     if (uid) await AsyncStorage.removeItem(`${CACHE}:${uid}`).catch(() => {});
     await AsyncStorage.multiRemove(['bbh:set-drafts', 'bbh:supps']).catch(() => {});
     await forgetPushToken();
@@ -635,8 +823,14 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!uid || role !== 'client') return;
     let live = true;
+    const settled = () => !claim.busy && Date.now() - claim.at > 15_000;
     const check = async () => {
-      if ((await checkThisDevice()) === 'other' && live) {
+      if (!settled()) return;
+      if ((await checkThisDevice().catch(() => 'offline' as const)) !== 'other' || !live) return;
+      // a single answer is not enough (a claim may be landing right now): ask again a moment later
+      await new Promise((r) => setTimeout(r, 4000));
+      if (!live || !settled()) return;
+      if ((await checkThisDevice().catch(() => 'offline' as const)) === 'other' && live) {
         await AsyncStorage.multiRemove([`${CACHE}:${uid}`, 'bbh:set-drafts', 'bbh:supps']).catch(() => {});
         await forgetPushToken();
         await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
@@ -693,7 +887,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         .limit(1);
       const prev = same?.[0]?.id as string | undefined;
       const { data: row, error } = prev
-        ? await supabase.from('checkins').update({ ...c }).eq('id', prev).select('id').single()
+        ? // a correction: a box left empty keeps what was saved earlier today (never wiped to nothing)
+          await supabase
+            .from('checkins')
+            .update(Object.fromEntries(Object.entries(c).filter(([, v]) => v != null)))
+            .eq('id', prev)
+            .select('id')
+            .single()
         : await supabase
             .from('checkins')
             .insert({ client_id: uid, checkin_date: date, ...c })
@@ -727,11 +927,14 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   // and go up the next time the app opens or comes back online, so nothing ticked is lost.
   const logSets = useCallback(
     async (dayId: string | undefined, exerciseId: string, sets: SetDone[], opts?: { date?: string; removed?: number[] }) => {
-      const id = await currentUid();
+      // offline with an expired token there is no live session: the sets still belong to this person
+      // and wait in the outbox (never dropped)
+      const id = (await currentUid()) ?? uid ?? lastUid;
       const removed = (opts?.removed ?? []).filter((no) => !sets.some((s) => s.set_no === no));
       if (!sets.length && !removed.length) return;
       const todayStr = ymd(new Date());
       const performed_on = opts?.date && opts.date <= todayStr ? opts.date : todayStr;
+      edited.current.set(`${performed_on}|${exerciseId}`, ++editSeq.current);
       setData((d) => {
         // the day's ticked sets are kept for today, or for the day a workout that ran past midnight started
         const tracked = d.today?.date === performed_on || performed_on === todayStr;
@@ -744,7 +947,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
           // a day counts as trained while at least one set of it is logged
           trained: any ? (d.trained.includes(performed_on) ? d.trained : [performed_on, ...d.trained].sort().reverse()) : daySets ? others : d.trained,
         };
-        if (uid) AsyncStorage.setItem(`${CACHE}:${uid}`, JSON.stringify(next)).catch(() => {});
+        if (id) AsyncStorage.setItem(`${CACHE}:${id}`, JSON.stringify(next)).catch(() => {});
         return next;
       });
       if (!id) return;
@@ -756,6 +959,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       }
       if (!sets.length) return;
       const rows = sets.map((s) => ({ client_id: id, performed_on, day_id: dayId ?? null, exercise_id: exerciseId, ...s }));
+      // into the outbox first: if the app is closed (or the upload hangs) before the answer, nothing is lost
+      await addToOutbox(rows);
       const ok = await supabase
         .from('set_logs')
         .upsert(rows, { onConflict: 'client_id,performed_on,exercise_id,set_no' })
@@ -763,9 +968,15 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
           (r) => !r.error,
           () => false,
         );
-      // ticked again after an untick that is still waiting: the waiting delete must not remove it later
-      if (!ok) await addToOutbox(rows);
-      else await editBox(OUTBOX_DEL, readDeletes, [], rows);
+      // sent: out of the outbox (unless the same set was ticked again with other numbers meanwhile)
+      if (ok) {
+        const now = new Map((await readOutbox()).map((r) => [outKey(r), r]));
+        const same = rows.filter((r) => {
+          const o = now.get(outKey(r));
+          return o && o.kg === r.kg && o.reps === r.reps;
+        });
+        await editBox(OUTBOX, readOutbox, [], same);
+      }
     },
     [uid],
   );
@@ -832,6 +1043,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     return d?.signedUrl ?? null;
   }, []);
 
+  // the food day's start (midnight, or noon in Ramadan): the meals of the day are worked out again when it moves
+  const foodKey = foodDayStart(!!app.ramadan).getTime();
   const value = useMemo<Ctx>(() => {
     // turn the 7-day cycle so that slot 0 is today
     const n = data.days.length || 1;
@@ -844,7 +1057,15 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         : pos && pos.start === data.startDate && pos.i < n
           ? walkPlan(data.days, trained, pos.i, pos.d, todayStr)
           : ((((daysSince(data.startDate) % n) + n) % n) as number);
-    const withLast = (e: Exercise): Exercise => ({ ...e, last: data.history[e.id] ?? [] });
+    // "last time": the history from the server, or the sets of an earlier day still kept on the phone
+    // (the workout of yesterday, before the next refresh has brought it in)
+    const lastOf = (id: string) => {
+      const t = data.today;
+      const kept = t && t.date < todayStr ? t.sets[id] : undefined;
+      if (kept?.length && !((data.lastDay?.[id] ?? '') > t!.date)) return kept.map((x) => ({ kg: x.kg, reps: x.reps }));
+      return data.history[id] ?? [];
+    };
+    const withLast = (e: Exercise): Exercise => ({ ...e, last: lastOf(e.id) });
     const days = data.days.map((d) => ({ ...d, exercises: d.exercises.map(withLast), abs: d.abs.map(withLast) }));
     const week = [...days.slice(shift), ...days.slice(0, shift)];
     const list = (d: PlanDay) => [...d.exercises, ...d.abs];
@@ -856,10 +1077,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const ws = [start, ...data.checkins.map((c) => c.weight_kg)];
     if (ws.length < 2) ws.push(app.lastCheckin?.weight ?? start);
 
-    const total = p?.package_weeks ?? 12;
-    const begin = p?.package_start ?? p?.created_at?.slice(0, 10) ?? ymd(new Date());
+    // a coached client counts from the package; a self-coached person (or one whose package is
+    // long over) from the day the account started, with no package end to count down to
+    const onPackage = !!(p?.coached && p.package_start && p.package_weeks);
+    const begin = (onPackage ? p!.package_start : null) ?? p?.created_at?.slice(0, 10) ?? ymd(new Date());
     const passed = Math.max(0, daysSince(begin));
-    const program = { week: Math.min(total, Math.floor(passed / 7) + 1), total, daysLeft: Math.max(0, total * 7 - passed) };
+    const total = onPackage ? p!.package_weeks! : Math.max(12, Math.floor(passed / 7) + 1);
+    const program = { week: Math.min(total, Math.floor(passed / 7) + 1), total, daysLeft: onPackage ? Math.max(0, total * 7 - passed) : 0 };
 
     // streak: training days in a row, walking back from today over calendar days, in plan order.
     // A trained day counts. An untrained day whose plan slot was a rest day doesn't break it.
@@ -884,16 +1108,27 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       else break;
     }
     // the latest day each exercise was trained (for muscle recovery)
+    const bestOf = (id: string) => {
+      let b = data.best?.[id];
+      const t = data.today;
+      if (t && t.date < todayStr) for (const x of t.sets[id] ?? []) b = better(b, x);
+      return b ?? (data.history[id]?.length ? data.history[id].reduce<{ kg: number; reps: number } | undefined>((a, x) => better(a, x), undefined)! : null);
+    };
     const lastDone: Record<string, string> = { ...(data.lastDay ?? {}) };
     if (data.today?.date) for (const [id, l] of Object.entries(data.today.sets)) if (l.length && !(lastDone[id] > data.today.date)) lastDone[id] = data.today.date;
 
+    // 'loading' (not known yet, or a request failed) lets the person in; the gate only shows on a known answer
     const access: Access = (() => {
       if (!p) return uid ? 'loading' : 'none';
       if (p.role === 'coach') return 'coach';
       const now = Date.now();
+      const live = (x: Sub) => !x.revoked_at && (!x.expires_at || Date.parse(x.expires_at) > now);
       const pkgEnd = p.package_start && p.package_weeks ? localDate(p.package_start).getTime() + (p.package_weeks * 7 + GRACE_DAYS) * DAY : 0;
-      if (p.coached && pkgEnd > now) return 'hima';
-      if ((data.subs ?? []).some((x) => x.kind === 'self' && !x.revoked_at && (!x.expires_at || Date.parse(x.expires_at) > now))) return 'self';
+      // a running 1-on-1 package always counts, whatever "coached" says (it must never lock a Hima client out)
+      if (pkgEnd > now || (data.subs ?? []).some((x) => x.kind === 'hima' && live(x))) return 'hima';
+      if ((data.subs ?? []).some((x) => x.kind === 'self' && live(x))) return 'self';
+      // the purchases could not be read yet: don't gate on a missing answer
+      if (!data.subs) return 'loading';
       return p.coached ? 'pending' : 'none';
     })();
 
@@ -918,6 +1153,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       todaySlot: shift,
       todaySets: (exerciseId: string, date?: string) => (data.today?.date === (date ?? todayStr) ? (data.today.sets[exerciseId] ?? []) : []),
       lastDone,
+      bestOf,
       setTodayWorkout,
       signUp,
       verifyEmail,
@@ -939,7 +1175,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     };
     // dayKey: today's slot, the streak and todaySets are worked out again when the day changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, pos, dayKey, setTodayWorkout, authReady, session, app.weight, app.lastCheckin, signUp, verifyEmail, signInApple, resetSend, resetConfirm, signIn, signOut, deleteAccount, saveProfile, addCheckin, logSets, photoUrl, saveWorkout, saveMeals, refresh]);
+  }, [data, pos, dayKey, foodKey, app.ramadan, setTodayWorkout, authReady, session, app.weight, app.lastCheckin, signUp, verifyEmail, signInApple, resetSend, resetConfirm, signIn, signOut, deleteAccount, saveProfile, addCheckin, logSets, photoUrl, saveWorkout, saveMeals, refresh]);
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }
@@ -948,6 +1184,52 @@ export function useData() {
   const ctx = useContext(DataContext);
   if (!ctx) throw new Error('useData must be used inside DataProvider');
   return ctx;
+}
+
+/** Which way the weight should go: 1 = down (lose fat), -1 = up (build muscle), 0 = hold (start = goal).
+ * The goal picked wins over start-vs-goal, so a cut that turned into a build is not "goal reached" too early. */
+export function goalWay(goal: Goal | undefined, start: number, target: number): 1 | -1 | 0 {
+  if (goal === 'fat') return 1;
+  if (goal === 'muscle') return -1;
+  const d = start - target;
+  return Math.abs(d) < 0.05 ? 0 : d > 0 ? 1 : -1;
+}
+
+/** Progress to the goal weight: reached (at or past it, the way it should go) and 0..1 of the way there. */
+export function goalProgress(goal: Goal | undefined, start: number, current: number, target: number) {
+  const way = goalWay(goal, start, target);
+  const toGo = Math.abs(current - target);
+  if (way === 0) return { way, toGo, reached: toGo < 0.5, pct: toGo < 0.5 ? 1 : 0 };
+  const reached = (current - target) * way <= 0;
+  const span = (start - target) * way; // > 0 when the start is on the right side of the goal
+  const pct = reached ? 1 : span > 0.05 ? Math.max(0, Math.min(1, ((start - current) * way) / span)) : 0;
+  return { way, toGo, reached, pct };
+}
+
+/** How far today's workout is: sets ticked / sets planned, and the first exercise not finished yet. */
+export function workoutProgress(day: PlanDay, todaySets: (exerciseId: string) => { set_no: number }[]) {
+  let done = 0;
+  let total = 0;
+  let resume: Exercise | undefined;
+  for (const e of dayList(day)) {
+    const got = Math.min(e.sets, todaySets(e.id).length);
+    done += got;
+    total += e.sets;
+    if (!resume && got < e.sets) resume = e;
+  }
+  return { done, total, resume, complete: total > 0 && done >= total };
+}
+
+/** "N exercises" with the right word: English singular for 1; Arabic (MSA) 1 and 2 as words, 3-10 plural,
+ * 11 and up singular accusative ("تمرينًا"). */
+export function countExercises(k: number, lang: 'en' | 'ar', en: [string, string] = ['exercise', 'exercises']) {
+  if (lang !== 'ar') return `${k} ${k === 1 ? en[0] : en[1]}`;
+  const h = k % 100;
+  if (k === 1) return 'تمرين واحد';
+  if (k === 2) return 'تمرينان';
+  if (h >= 3 && h <= 10) return `${k} تمارين`;
+  if (h >= 11) return `${k} تمرينًا`;
+  return `${k} تمرين`;
 }
 
 /** Everything logged set by set on one day, in order: weights first, then abs. */

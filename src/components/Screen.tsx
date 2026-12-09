@@ -33,6 +33,8 @@ export function Screen({
   gap = 10,
   style,
   footer,
+  scrollRef,
+  onScrollY,
 }: {
   children: React.ReactNode;
   scroll?: boolean;
@@ -42,6 +44,10 @@ export function Screen({
   style?: StyleProp<ViewStyle>;
   /** pinned at the bottom, above the home indicator (e.g. the main button) */
   footer?: React.ReactNode;
+  /** to scroll the page from the screen (e.g. the active set into view) */
+  scrollRef?: React.RefObject<React.ComponentRef<typeof ScrollView> | null>;
+  /** the scroll position (null = unchanged) and the visible height, as they change */
+  onScrollY?: (y: number | null, height: number) => void;
 }) {
   const { c } = useApp();
   const insets = useSafeAreaInsets();
@@ -62,7 +68,13 @@ export function Screen({
   return (
     <KeyboardAvoidingView enabled={!scroll} behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
       {scroll ? (
-        <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
+        <ScrollView
+          ref={scrollRef}
+          onScroll={onScrollY ? (e) => onScrollY(e.nativeEvent.contentOffset.y, e.nativeEvent.layoutMeasurement.height) : undefined}
+          onLayout={onScrollY ? (e) => onScrollY(null, e.nativeEvent.layout.height) : undefined}
+          scrollEventThrottle={onScrollY ? 64 : undefined}
+          style={{ flex: 1 }}
+          showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
           {content}
         </ScrollView>
       ) : (

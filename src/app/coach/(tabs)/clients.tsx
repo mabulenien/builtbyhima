@@ -4,11 +4,11 @@ import { TextInput, View } from 'react-native';
 
 import { Chip, HScroll } from '../../../components/Build';
 import { ClientCard, FlagLine, Initials, shortDate, useWhen } from '../../../components/CoachUI';
-import { ActionBtn, DashHeader, DashPage, Panel, Tag, useWide } from '../../../components/Dash';
+import { ActionBtn, DashHeader, DashPage, Panel, Tag, useWide, LoadError } from '../../../components/Dash';
 import { Icon } from '../../../components/Icon';
 import { Txt } from '../../../components/Txt';
 import { Bar, Card, Pill, Press, Row } from '../../../components/ui';
-import { adherence, archived, ClientRow, daysSince, flags, needsYou, pkg, status } from '../../../data/coach';
+import { adherence, archived, ClientRow, daysSince, flags, matchesClient, needsYou, pkg, status } from '../../../data/coach';
 import { byClient, lastPaid, money, paidForCurrent, Payment } from '../../../data/money';
 import { useK } from '../../../i18n/coach';
 import { useApp, useDir } from '../../../state/app';
@@ -66,7 +66,7 @@ export default function CoachClients() {
       paid: (x) => lastPaid(pays[x.r.id])?.paid_on ?? '',
     };
     return [...groups[filter], ...(showPast ? groups.past : [])]
-      .filter((x) => !needle || x.r.full_name.toLowerCase().includes(needle) || (x.r.email ?? '').toLowerCase().includes(needle))
+      .filter((x) => !needle || matchesClient(x.r, needle))
       .sort((a, b) => {
         const ka = key[sort.by](a);
         const kb = key[sort.by](b);
@@ -132,6 +132,7 @@ export default function CoachClients() {
         kicker={rows.length ? k('clientsKicker', { n: n(rows.length), a: n(groups.attention.length) }) : undefined}
         right={wide ? <>{search}<ActionBtn icon="plus" label={k('recordPayment')} onPress={() => router.push('/coach/payment' as never)} /></> : demo ? <Pill onPress={() => set({ coachDemo: false })}>{k('sampleHide')}</Pill> : undefined}
       />
+      <LoadError />
 
       {rows.length ? (
         <>

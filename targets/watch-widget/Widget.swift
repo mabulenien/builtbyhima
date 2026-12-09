@@ -44,6 +44,12 @@ struct BBHEntry: TimelineEntry {
   var progress: Double { total == 0 ? 0 : min(1, Double(done) / Double(total)) }
   var waterProgress: Double { waterGoal == 0 ? 0 : min(1, Double(water) / Double(waterGoal)) }
   var resting: Bool { (restEnd ?? .distantPast) > date }
+  /// The countdown's range. Never "now...end" alone: the entry may be drawn after the rest is over,
+  /// and a range whose start is after its end stops the widget.
+  func restRange(_ end: Date) -> ClosedRange<Date> {
+    let start = min(date, end)
+    return start...end
+  }
   func t(_ en: String, _ ar: String) -> String { arabic ? ar : en }
 
   static let sample = BBHEntry(title: "Push day", done: 6, total: 18, exercises: 5, minutes: 50, streak: 5, pct: 64,
@@ -63,7 +69,12 @@ struct BBHEntry: TimelineEntry {
     e.arabic = d?.bool(forKey: "w.ar") ?? false
     e.streak = d?.integer(forKey: "w.streak") ?? 0
     e.sex = d?.string(forKey: "w.sex") ?? "m"
-    guard d?.string(forKey: "w.date") == today else {
+    // a workout running past midnight keeps its day on the watch face until it ends
+    // (the watch app ends a workout by itself after 3 hours: never longer than that here)
+    let liveStart = d?.integer(forKey: "w.liveStart") ?? 0
+    let liveAge = date.timeIntervalSince1970 - TimeInterval(liveStart)
+    let stillLive = (d?.bool(forKey: "w.live") ?? false) && liveStart > 0 && liveAge < 3.5 * 3600
+    guard d?.string(forKey: "w.date") == today || stillLive else {
       // the app has not run yet today: take today from the week it saved (no sets, water or meals yet)
       return fromWeek(e, d, today)
     }
@@ -132,6 +143,10 @@ private func arSetsOf(_ n: Int) -> String {
   arCount(n, one: "مجموعة واحدة", two: "مجموعتين", few: "مجموعات", many: "مجموعةً", zero: "مجموعة")
 }
 
+private func arExercises(_ n: Int) -> String {
+  arCount(n, one: "تمرين واحد", two: "تمرينان", few: "تمارين", many: "تمرينًا", zero: "تمرين")
+}
+
 private func arStreak(_ n: Int) -> String {
   arCount(n, one: "يوم واحد متتالٍ", two: "يومان متتاليان", few: "أيام متتالية", many: "يومًا متتاليًا", zero: "يوم متتالٍ")
 }
@@ -146,12 +161,18 @@ struct BBHProvider: TimelineProvider {
     // second entry for the moment it ends; the new day starts just after midnight.
     let now = BBHEntry.load()
     var entries = [now]
-    if let end = now.restEnd, end > .now { entries.append(.load(at: end.addingTimeInterval(1))) }
+    if let end = now.restEnd, end > now.date { entries.append(.load(at: end.addingTimeInterval(1))) }
     let midnight = Calendar.current.nextDate(after: .now, matching: DateComponents(hour: 0, minute: 2), matchingPolicy: .nextTime)
       ?? .now.addingTimeInterval(3600)
     // just after midnight the next day shows by itself (from the saved week), even if nothing reloads us
     let next = BBHEntry.load(at: midnight)
     if next.date > (entries.last?.date ?? .now) { entries.append(next) }
+    // a workout kept past midnight: the new day shows by itself once it can no longer be running
+    let liveStart = UserDefaults(suiteName: group)?.integer(forKey: "w.liveStart") ?? 0
+    if now.live && liveStart > 0 {
+      let over = Date(timeIntervalSince1970: TimeInterval(liveStart) + 3.5 * 3600 + 60)
+      if over > (entries.last?.date ?? .now) { entries.append(.load(at: over)) }
+    }
     completion(Timeline(entries: entries, policy: .after(midnight.addingTimeInterval(60))))
   }
 }
@@ -254,7 +275,8 @@ struct TodayCard: View {
       let ar: String = "\(e.done) من " + arSetsOf(e.total)
       return e.t("\(e.done) of \(e.total) sets", ar)
     }
-    return e.t("\(e.exercises) exercises, \(e.minutes) min", "\(e.exercises) تمارين، \(e.minutes) د")
+    let ar: String = arExercises(e.exercises) + "، \(e.minutes) د"
+    return e.t(e.exercises == 1 ? "1 exercise, \(e.minutes) min" : "\(e.exercises) exercises, \(e.minutes) min", ar)
   }
 
   private func restCard(_ end: Date) -> some View {
@@ -266,7 +288,7 @@ struct TodayCard: View {
         Text(e.t("\(e.done)/\(e.total)", "\(e.done)/\(e.total)")).foregroundStyle(muted)
       }
       .font(.system(size: 12, weight: .bold, design: .rounded))
-      Text(timerInterval: Date.now...end, countsDown: true)
+      Text(timerInterval: e.restRange(end), countsDown: true)
         .font(.system(size: 26, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(orange)
         .environment(\.layoutDirection, .leftToRight)
       ProgressView(timerInterval: end.addingTimeInterval(-TimeInterval(max(1, e.restTotal)))...end, countsDown: true) {
@@ -433,7 +455,7 @@ struct RingWorkout: View {
       Image(systemName: "dumbbell.fill")
     } currentValueLabel: {
       if e.resting, let end = e.restEnd {
-        Text(timerInterval: Date.now...end, countsDown: true).font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit())
+        Text(timerInterval: e.restRange(end), countsDown: true).font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit())
       } else if e.rest || e.total == 0 {
         Image(systemName: e.rest ? "moon.zzz.fill" : "dumbbell.fill")
       } else if e.done >= e.total {
@@ -480,7 +502,7 @@ struct InlineLine: View {
   let e: BBHEntry
   var body: some View {
     if e.resting, let end = e.restEnd {
-      Text(timerInterval: Date.now...end, countsDown: true)
+      Text(timerInterval: e.restRange(end), countsDown: true)
     } else if e.rest {
       Text(e.t("Rest day · \(e.pct)% · 🔥\(e.streak)", "يوم راحة · \(e.pct)% · 🔥\(e.streak)"))
     } else if e.total > 0 {

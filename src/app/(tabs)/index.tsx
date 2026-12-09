@@ -19,15 +19,21 @@ import { prefetch3d } from '../../data/model3d';
 import { useK } from '../../i18n/coach';
 import { StringKey } from '../../i18n/strings';
 import { useApp, useDir } from '../../state/app';
-import { useData } from '../../state/data';
+import { countExercises, goalProgress, useData, workoutProgress } from '../../state/data';
 import { sc } from '../../theme/scale';
 
 // 03 · Home dashboard (12 · the same screen in Arabic)
 export default function Home() {
-  const { c, t, n, lang, sex, name, mealsDone, waterMl, waterGoal, workoutDone, cardioDone, showToast, checkinDay, lastCheckin, coached, goalWeight, isCoach, set, motiv } = useApp();
+  const { c, t, n, lang, sex, name, mealsDone, waterMl, waterGoal, workoutDone, workoutFinished, cardioDone, showToast, checkinDay, coached, goalWeight, goal, isCoach, set, motiv } = useApp();
   const k = useK();
   const dir = useDir();
-  const { meals: mealPlan, todayWorkout, weights, streak, workoutWaiting, mealsWaiting, checkins } = useData();
+  const { meals: mealPlan, todayWorkout, weights, streak, workoutWaiting, mealsWaiting, checkins, todaySets } = useData();
+  // one ticked set is not a finished workout: until Finish (or every set) it is "Continue (n/N)"
+  const wp = workoutProgress(todayWorkout, (id) => todaySets(id));
+  const d0 = new Date();
+  const todayYmd = `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, '0')}-${String(d0.getDate()).padStart(2, '0')}`;
+  const finished = workoutDone && (wp.complete || workoutFinished === todayYmd || !wp.total);
+  const resumeEx = wp.resume ?? todayWorkout.exercises[0];
 
   // get today's 3D exercises ready in the background, so each one opens instantly
   const todayIds = dayList(todayWorkout).map((e) => e.id).join(',');
@@ -44,7 +50,7 @@ export default function Home() {
   // the workout while the plan is on its way; on a rest day only its cardio counts (none = left out)
   const restDay = !!todayWorkout.rest;
   const restCardio = restDay && (todayWorkout.cardio?.minutes ?? 0) > 0;
-  const workoutPart = workoutWaiting || (restDay && !restCardio) ? null : restDay ? Number(cardioDone) : Number(workoutDone);
+  const workoutPart = workoutWaiting || (restDay && !restCardio) ? null : restDay ? Number(cardioDone) : finished ? 1 : wp.total ? wp.done / wp.total : 0;
   const mealsPart = mealsWaiting || mealsTotal === 0 ? null : mealsCount / mealsTotal;
   const waterPart = goalL > 0 ? Math.min(1, waterL / goalL) : null;
   const parts = [workoutPart, mealsPart, waterPart].filter((x): x is number => x != null);
@@ -62,12 +68,9 @@ export default function Home() {
   const current = weights[weights.length - 1];
   const lost = weights[0] - current;
   // works both ways: losing weight or gaining it (goal above the start)
-  const toGo = Math.abs(current - goalWeight);
   const trend = weights;
-  const way = Math.sign(weights[0] - goalWeight) || 1;
-  // at or past the goal (in the direction he is going): "goal reached", never "X kg to go" the wrong way
-  const passed = (current - goalWeight) * way <= 0;
-  const goalPct = Math.max(0, Math.min(1, (lost * way) / Math.max(0.1, Math.abs(weights[0] - goalWeight))));
+  // at or past the goal (in the direction the goal asks for): "goal reached", never "X kg to go" the wrong way
+  const { toGo, reached: passed, pct: goalPct } = goalProgress(goal, weights[0], current, goalWeight);
   const dayOne = checkins.length === 0;
 
   return (
@@ -131,7 +134,7 @@ export default function Home() {
               {workoutPart != null ? (
                 <Press onPress={() => router.navigate('/(tabs)/train')}>
                   <View style={{ gap: sc(6) }}>
-                    <Line label={t(restDay ? 'cardio.title' : 'home.workout')} value={`\u2066${n(workoutPart)} / ${n(1)}\u2069`} />
+                    <Line label={t(restDay ? 'cardio.title' : 'home.workout')} value={restDay || !wp.total ? `\u2066${n(Math.round(workoutPart))} / ${n(1)}\u2069` : `\u2066${n(finished ? wp.total : wp.done)} / ${n(wp.total)}\u2069`} />
                     <Bar value={workoutPart} />
                   </View>
                 </Press>
@@ -184,13 +187,26 @@ export default function Home() {
                 </Txt>
               ) : (
               <Txt size={11} muted>
-                {t('home.planMeta', { n: todayWorkout.exercises.length, m: todayWorkout.minutes })}
+                {`${countExercises(todayWorkout.exercises.length, lang)} · ${n(todayWorkout.minutes)} ${lang === 'ar' ? 'دقيقة' : 'min'}`}
                 {'\n'}
                 {t(todayWorkout.abs.length ? 'train.extras' : 'train.extrasNoAbs', { m: n(todayWorkout.cardio.minutes) })}
               </Txt>
               )}
-              {restDay ? null : workoutDone ? (
+              {restDay ? (
+                // a rest day with cardio in the plan: it can be logged from the Train tab
+                restCardio && !cardioDone ? (
+                  <Btn small title={t('cardio.log')} style={{ marginTop: sc(8) }} onPress={() => router.navigate('/(tabs)/train')} />
+                ) : null
+              ) : finished ? (
                 <Btn small ghost title={t('home.doneToday')} style={{ marginTop: sc(8) }} onPress={() => router.push('/story' as never)} />
+              ) : workoutDone && resumeEx ? (
+                <Btn
+                  small
+                  glow
+                  title={`${t('common.continue')} (\u2066${wp.done}/${wp.total}\u2069)`}
+                  style={{ marginTop: sc(8) }}
+                  onPress={() => router.push(`/exercise/${resumeEx.id}?day=${todayWorkout.id}` as never)}
+                />
               ) : (
                 <Btn
                   small

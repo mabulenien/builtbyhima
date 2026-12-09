@@ -1,0 +1,31 @@
+# Supabase CLI settings for this project's edge functions (read by `supabase functions deploy`).
+# verify_jwt = false means Supabase's gateway lets the call through without a signed-in user's token.
+# Only functions that check the caller themselves, or must be called signed out, are listed as false.
+project_id = "builtbyhima"
+
+# Signed out: the account does not exist yet. Checks email, password and rate limits itself.
+[functions.sign-up]
+verify_jwt = false
+
+# Signed out: checks the emailed code (max 5 tries) before it makes the account.
+[functions.verify-email]
+verify_jwt = false
+
+# Signed out: "forgot password". Same answer for every email; checks the emailed code itself.
+[functions.reset-password]
+verify_jwt = false
+
+# Called by Apple's App Store Server Notifications (no user token; Apple's signature is checked),
+# and by the app, where the function checks the user's token itself (auth.getUser).
+[functions.iap]
+verify_jwt = false
+
+# Called by the database (pg_net trigger on new chat messages) without a user token. It only
+# sends a message once, only for messages saved in the last 2 minutes, at most 20 a minute per sender.
+[functions.push]
+verify_jwt = false
+
+# Signed in only: deletes the caller's own account. Keeps the gateway's token check
+# (and checks the token again inside).
+[functions.delete-account]
+verify_jwt = true

@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
@@ -16,17 +16,20 @@ import { sc } from '../theme/scale';
 // The cardio at the end of the workout: same live state as the watch (start time, heart rate),
 // then Finish workout opens the report.
 export default function CardioRun() {
-  const { day, ex } = useLocalSearchParams<{ day?: string; ex?: string }>();
+  const { day, ex, date } = useLocalSearchParams<{ day?: string; ex?: string; date?: string }>();
   const { c, t, n, lang, set } = useApp();
   const { findDay } = useData();
   const planDay = ex ? findDay(ex, day) : undefined;
   const minutes = planDay?.cardio?.minutes ?? 0;
   const [, tick] = useState(0);
   const [live, setLive] = useState(getLive());
+  // the clock counts from the moment the cardio started, kept for this screen: a re-render, a trip back
+  // and forth, or the live state being cleared never starts it over
+  const [start0] = useState(() => getLive().cardioStart || Date.now());
 
   useEffect(() => {
     // opened without the cardio started (e.g. from the watch): start it now
-    if (!getLive().cardioStart) publishLive({ active: true, current: 'cardio', cardioStart: Date.now() });
+    if (!getLive().cardioStart) publishLive({ active: true, current: 'cardio', cardioStart: start0 });
     // finished on the watch: WatchSync opens the report
     const off = subscribeLive((s) => setLive({ ...s }));
     const id = setInterval(() => tick((x) => x + 1), 1000);
@@ -37,7 +40,7 @@ export default function CardioRun() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const start = live.cardioStart || getLive().cardioStart || Date.now();
+  const start = live.cardioStart || getLive().cardioStart || start0;
   const secs = Math.max(0, Math.floor((Date.now() - start) / 1000));
   const goal = minutes * 60;
   const p = goal > 0 ? Math.min(1, secs / goal) : 0;
@@ -46,14 +49,29 @@ export default function CardioRun() {
   const R = 96;
   const L = 2 * Math.PI * R;
 
+  // starts blocked: the exercise screen's Finish sits on the same spot, so a double tap there must not end the cardio
+  const leaving = useRef(true);
+  useEffect(() => {
+    const t = setTimeout(() => (leaving.current = false), 800);
+    return () => clearTimeout(t);
+  }, []);
   const finish = () => {
+    // a double tap must not open the report twice
+    if (leaving.current) return;
+    leaving.current = true;
+    setTimeout(() => (leaving.current = false), 900);
     const startedAt = getLive().startedAt;
+    // the day the workout started, read before the live state is ended
+    const day0 = date && /^\d{4}-\d\d-\d\d$/.test(date) ? date : getLive().date;
     // under a minute is a tap through, not cardio: the workout still ends, the cardio is not logged
-    if (secs >= 60) set({ cardioDone: true, cardioMin: Math.round(secs / 60) });
+    const today = new Date();
+    const ymd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    if (secs >= 60) set({ cardioDone: true, cardioMin: Math.round(secs / 60), workoutFinished: ymd });
+    else set({ workoutFinished: ymd });
     publishLive({ active: false, current: '', restEnd: 0, restTotal: 0, cardioStart: 0 });
     success();
     if (router.canDismiss()) router.dismissAll();
-    router.push(`/report?day=${day ?? ''}&ex=${ex ?? ''}&start=${startedAt ?? ''}` as never);
+    router.push(`/report?day=${day ?? ''}&ex=${ex ?? ''}&start=${startedAt ?? ''}&date=${day0}` as never);
   };
 
   return (
