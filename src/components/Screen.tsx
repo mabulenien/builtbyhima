@@ -1,8 +1,10 @@
 import { BlurView } from 'expo-blur';
+import { useIsFocused } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleProp, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { onScrollTop } from '../lib/scrollTop';
 import { useApp } from '../state/app';
 import { sc } from '../theme/scale';
 import { Txt } from './Txt';
@@ -51,6 +53,14 @@ export function Screen({
 }) {
   const { c } = useApp();
   const insets = useSafeAreaInsets();
+  const own = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const ref = scrollRef ?? own;
+  const focused = useIsFocused();
+  // a tab page: tapping its tab again scrolls it back to the top
+  useEffect(() => {
+    if (!tabs || !focused || !scroll) return;
+    return onScrollTop(() => ref.current?.scrollTo({ y: 0, animated: true }));
+  }, [tabs, focused, scroll, ref]);
   // While the keyboard is up, the main button stops being pinned (it would sit on top of the
   // boxes) and moves to the end of the page instead, and the page scrolls to the box being typed in.
   const typing = useKeyboardOpen();
@@ -69,7 +79,9 @@ export function Screen({
     <KeyboardAvoidingView enabled={!scroll} behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
       {scroll ? (
         <ScrollView
-          ref={scrollRef}
+          ref={ref}
+          // the status bar tap scrolls only the page you see (iOS needs exactly one such scroll view)
+          scrollsToTop={focused}
           onScroll={onScrollY ? (e) => onScrollY(e.nativeEvent.contentOffset.y, e.nativeEvent.layoutMeasurement.height) : undefined}
           onLayout={onScrollY ? (e) => onScrollY(null, e.nativeEvent.layout.height) : undefined}
           scrollEventThrottle={onScrollY ? 64 : undefined}

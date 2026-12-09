@@ -365,37 +365,6 @@ export default function Pro() {
   return (
     <Screen
       gap={12}
-      footer={
-        <View style={{ gap: sc(6) }}>
-          {!mine && summary ? (
-            <Txt size={12} w={700} align="center">
-              {n(summary)}
-            </Txt>
-          ) : null}
-          {!mine && store === 'none' ? (
-            <Press onPress={loadStore} style={{ minHeight: 44, justifyContent: 'center' }}>
-              <Txt size={12} w={700} color={c.orange} align="center">
-                {L('retry')}
-              </Txt>
-            </Press>
-          ) : null}
-          {mine ? (
-            <Btn title={L('manage')} onPress={manage} />
-          ) : (
-            <Btn
-              title={busy ? L('wait') : hima ? L('joinHima') : trial ? L('trial') : L(plan === 'yearly' ? 'subYearly' : 'subMonthly')}
-              onPress={() => !busy && pay(sku)}
-            />
-          )}
-          <Txt size={11} muted align="center" style={{ lineHeight: sc(15) }}>
-            {L('apple')}
-          </Txt>
-          <Row gap={4} style={{ justifyContent: 'center', flexWrap: 'wrap' }}>
-            {legalLink(L('eula'), () => Linking.openURL('https://www.apple.com/legal/internet-services/itunes/dev/stdeula/'))}
-            {legalLink(L('terms'), () => router.push('/legal' as never))}
-          </Row>
-        </View>
-      }
     >
       <Row between style={{ marginTop: sc(8) }}>
         {gated ? (
@@ -496,7 +465,7 @@ export default function Pro() {
               {L('resultsWeeks')}
             </Txt>
           </Row>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -sc(18) }} contentContainerStyle={{ paddingHorizontal: sc(18), gap: sc(10) }}>
+          <ScrollView horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -sc(18) }} contentContainerStyle={{ paddingHorizontal: sc(18), gap: sc(10) }}>
             {RESULTS.map((src, i) => (
               <View key={i} style={{ width: sc(230), height: sc(230), borderRadius: sc(16), overflow: 'hidden', backgroundColor: c.panel2 }}>
                 <Image source={src} style={{ width: '100%', height: '100%' }} resizeMode="cover" accessibilityLabel={`${L('before')} / ${L('after')}`} />
@@ -519,6 +488,36 @@ export default function Pro() {
         </View>
       ) : null}
 
+      {/* the buy button sits after the prices and details, so they are read first */}
+        <View style={{ gap: sc(6), marginTop: sc(8) }}>
+          {!mine && summary ? (
+            <Txt size={12} w={700} align="center">
+              {n(summary)}
+            </Txt>
+          ) : null}
+          {!mine && store === 'none' ? (
+            <Press onPress={loadStore} style={{ minHeight: 44, justifyContent: 'center' }}>
+              <Txt size={12} w={700} color={c.orange} align="center">
+                {L('retry')}
+              </Txt>
+            </Press>
+          ) : null}
+          {mine ? (
+            <Btn title={L('manage')} onPress={manage} />
+          ) : (
+            <Btn
+              title={busy ? L('wait') : hima ? L('joinHima') : trial ? L('trial') : L(plan === 'yearly' ? 'subYearly' : 'subMonthly')}
+              onPress={() => !busy && pay(sku)}
+            />
+          )}
+          <Txt size={11} muted align="center" style={{ lineHeight: sc(15) }}>
+            {L('apple')}
+          </Txt>
+          <Row gap={4} style={{ justifyContent: 'center', flexWrap: 'wrap' }}>
+            {legalLink(L('eula'), () => Linking.openURL('https://www.apple.com/legal/internet-services/itunes/dev/stdeula/'))}
+            {legalLink(L('terms'), () => router.push('/legal' as never))}
+          </Row>
+        </View>
       {gated ? (
         // Apple: an account made in the app can be deleted from inside it, also from this page
         <Card padV={6} padH={12} style={{ marginTop: sc(10) }}>

@@ -1,4 +1,5 @@
 import * as ImagePicker from "expo-image-picker";
+import { useIsFocused } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Image,
@@ -113,6 +114,7 @@ export function Chat({
   const [text, setText] = useState("");
   const [recording, setRecording] = useState(false);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const focused = useIsFocused();
   const [kb, setKb] = useState(false);
   useEffect(() => {
     const show = Keyboard.addListener(
@@ -161,6 +163,7 @@ export function Chat({
 
       <ScrollView
         ref={scroll}
+        scrollsToTop={focused}
         style={{ flex: 1 }}
         contentContainerStyle={{
           flexGrow: 1,

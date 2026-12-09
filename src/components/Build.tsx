@@ -134,6 +134,7 @@ export function HScroll({ children }: { children: React.ReactNode }) {
     <ScrollView
       ref={ref}
       horizontal
+              scrollsToTop={false}
       showsHorizontalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
       onContentSizeChange={() => (flipped ? ref.current?.scrollToEnd({ animated: false }) : null)}

@@ -310,6 +310,7 @@ export default function Food() {
             <Label>{tr("TODAY'S PLATES", "أطباق اليوم")}</Label>
             <ScrollView
               horizontal
+              scrollsToTop={false}
               showsHorizontalScrollIndicator={false}
               style={{ marginTop: sc(8) }}
               contentContainerStyle={{ gap: sc(8) }}
@@ -738,7 +739,7 @@ function SwapSheet({
                 ? "كلها من خطتك وبنفس الهدف تقريباً. التبديل لليوم فقط."
                 : "All from your meal plan, about the same targets. The swap is for today only."}
           </Txt>
-          <ScrollView contentContainerStyle={{ gap: sc(8) }}>
+          <ScrollView scrollsToTop={false} contentContainerStyle={{ gap: sc(8) }}>
             {meal?.alts.map((a, i) => {
               const current = a.en === meal.en;
               return (

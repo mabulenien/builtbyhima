@@ -6,6 +6,7 @@ import { Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { StringKey } from '../i18n/strings';
+import { scrollTop } from '../lib/scrollTop';
 import { WorkoutBar } from './WorkoutBar';
 import { useApp, useDir } from '../state/app';
 import { sc } from '../theme/scale';
@@ -75,6 +76,8 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
                 style={{ flex: 1 }}
                 onPress={() => {
                   if (currentName !== route.name) navigateToTab(route.key);
+                  // already here: back to the top of the page
+                  else scrollTop();
                 }}
               >
                 <View

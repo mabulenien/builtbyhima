@@ -8,7 +8,6 @@ import { Btn, Card, CheckDot, IconBtn, Press, Rise, Ring, Row, success, Toggle }
 import { goBack } from '../data/nav';
 import { askNotifications, PRESETS, Supp, useSupplements } from '../data/supplements';
 import { useL } from '../i18n/local';
-import { latinDigits } from '../lib/digits';
 import { useApp, useDir } from '../state/app';
 import { sc } from '../theme/scale';
 
@@ -70,8 +69,7 @@ export default function Supplements() {
   const next = s.doses.find((x) => !s.done.includes(x.key) && x.time >= hhmm) ?? s.doses.find((x) => !s.done.includes(x.key));
   const showTime = (t: string) => {
     const [h, m] = t.split(':').map(Number);
-    if (lang === 'ar') return `${n(t)}`;
-    return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+    return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? (lang === 'ar' ? 'ص' : 'AM') : lang === 'ar' ? 'م' : 'PM'}`;
   };
 
   if (edit) return <Editor initial={edit} onCancel={() => setEdit(null)} onSave={async (it) => {
@@ -245,6 +243,7 @@ function Editor({ initial, onSave, onCancel, onRemove, mine }: { initial: Supp; 
   const d = useDir();
   const L = useL(W);
   const [it, setIt] = useState<Supp>(initial);
+  const [openT, setOpenT] = useState<number | null>(null);
   const input = (value: string, onChange: (v: string) => void, placeholder: string, width?: number) => (
     <TextInput
       value={value}
@@ -356,20 +355,17 @@ function Editor({ initial, onSave, onCancel, onRemove, mine }: { initial: Supp; 
               </Txt>
               <View style={{ flexDirection: d.row, flexWrap: 'wrap', gap: sc(8), alignItems: 'center' }}>
                 {it.times.map((t, i) => (
-                  <View key={i} style={{ flexDirection: d.row, alignItems: 'center', gap: sc(4) }}>
-                    {/* Arabic keyboards type ٠٨:٣٠ (and sometimes ٫ for the colon): turn them into 08:30 */}
-                    {input(t, (v) => setIt({ ...it, times: it.times.map((x, j) => (j === i ? latinDigits(v.replace(/[٫.]/g, ':')).replace(/[^0-9:]/g, '').slice(0, 5) : x)) }), '08:00', 84)}
-                    {it.times.length > 1 ? (
-                      <Press onPress={() => setIt({ ...it, times: it.times.filter((_, j) => j !== i) })} accessibilityLabel={L('remove')}>
-                        <View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-                          <Icon name="close" size={sc(17)} color={c.muted} />
-                        </View>
-                      </Press>
-                    ) : null}
-                  </View>
+                  <TimePick
+                    key={i}
+                    value={t}
+                    open={openT === i}
+                    onOpen={() => setOpenT(openT === i ? null : i)}
+                    onChange={(v) => setIt({ ...it, times: it.times.map((x, j) => (j === i ? v : x)) })}
+                    onRemove={it.times.length > 1 ? () => { setOpenT(null); setIt({ ...it, times: it.times.filter((_, j) => j !== i) }); } : undefined}
+                  />
                 ))}
                 {it.times.length < 4 ? (
-                  <Press onPress={() => setIt({ ...it, times: [...it.times, '20:00'] })} accessibilityLabel={L('addTime')}>
+                  <Press onPress={() => { setOpenT(it.times.length); setIt({ ...it, times: [...it.times, '20:00'] }); }} accessibilityLabel={L('addTime')}>
                     <View style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: sc(10), borderRadius: 999, backgroundColor: c.panel2 }}>
                       <Txt w={700} size={13} lime>
                         + {L('addTime')}
@@ -389,5 +385,90 @@ function Editor({ initial, onSave, onCancel, onRemove, mine }: { initial: Supp; 
         </Card>
       </Rise>
     </Screen>
+  );
+}
+
+/** One reminder time: a chip with "8:00 AM"; tap it to change hour, minutes and AM/PM with big buttons (no typing). */
+function TimePick({ value, open, onOpen, onChange, onRemove }: { value: string; open: boolean; onOpen: () => void; onChange: (v: string) => void; onRemove?: () => void }) {
+  const { c, lang } = useApp();
+  const d = useDir();
+  const ar = lang === 'ar';
+  const [h24, m] = value.split(':').map(Number);
+  const pm = h24 >= 12;
+  const h12 = ((h24 + 11) % 12) + 1;
+  const ampm = (p: boolean) => (p ? (ar ? 'م' : 'PM') : ar ? 'ص' : 'AM');
+  const set = (h: number, min: number, p: boolean) => {
+    const hh = (h % 12) + (p ? 12 : 0);
+    onChange(`${String(hh).padStart(2, '0')}:${String(min).padStart(2, '0')}`);
+  };
+  const label = `${h12}:${String(m).padStart(2, '0')} ${ampm(pm)}`;
+  const step = (txt: string, onPress: () => void, a11y: string) => (
+    <Press onPress={onPress} accessibilityLabel={a11y}>
+      <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: c.line }}>
+        <Txt w={800} size={18}>
+          {txt}
+        </Txt>
+      </View>
+    </Press>
+  );
+  const MINS = [0, 15, 30, 45];
+  return (
+    <View style={{ width: open ? '100%' : undefined, gap: sc(8) }}>
+      <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(4) }}>
+        <Press onPress={onOpen} accessibilityLabel={label}>
+          <View style={{ minHeight: 44, minWidth: sc(104), paddingHorizontal: sc(14), borderRadius: 999, borderWidth: 1.5, borderColor: open ? c.limeText : c.line, backgroundColor: c.panel2, alignItems: 'center', justifyContent: 'center', flexDirection: d.row, gap: sc(6) }}>
+            <Icon name="clock" size={sc(15)} color={c.muted} />
+            <Txt w={800} size={14} latin={!ar}>
+              {label}
+            </Txt>
+          </View>
+        </Press>
+        {onRemove ? (
+          <Press onPress={onRemove} accessibilityLabel={ar ? 'حذف' : 'remove'}>
+            <View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="close" size={sc(17)} color={c.muted} />
+            </View>
+          </Press>
+        ) : null}
+      </View>
+      {open ? (
+        <View style={{ backgroundColor: c.panel2, borderRadius: sc(16), padding: sc(12), gap: sc(12) }}>
+          {/* hour */}
+          <View style={{ flexDirection: d.row, alignItems: 'center', justifyContent: 'space-between' }}>
+            {step('−', () => set(h12 === 1 ? 12 : h12 - 1, m, pm), ar ? 'ساعة أقل' : 'hour down')}
+            <View style={{ alignItems: 'center' }}>
+              <Txt v="num" size={40} latin>
+                {`${h12}:${String(m).padStart(2, '0')}`}
+              </Txt>
+            </View>
+            {step('+', () => set(h12 === 12 ? 1 : h12 + 1, m, pm), ar ? 'ساعة أكثر' : 'hour up')}
+          </View>
+          {/* minutes */}
+          <View style={{ flexDirection: d.row, gap: sc(6) }}>
+            {MINS.map((x) => (
+              <Press key={x} onPress={() => set(h12, x, pm)} style={{ flex: 1 }} accessibilityLabel={`:${String(x).padStart(2, '0')}`}>
+                <View style={{ height: 40, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: m === x ? c.lime : c.panel }}>
+                  <Txt w={800} size={13} latin color={m === x ? c.onLime : c.fg}>
+                    {`:${String(x).padStart(2, '0')}`}
+                  </Txt>
+                </View>
+              </Press>
+            ))}
+          </View>
+          {/* AM / PM */}
+          <View style={{ flexDirection: d.row, gap: sc(6) }}>
+            {[false, true].map((p) => (
+              <Press key={String(p)} onPress={() => set(h12, m, p)} style={{ flex: 1 }} accessibilityLabel={ampm(p)}>
+                <View style={{ height: 40, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: pm === p ? c.lime : c.panel }}>
+                  <Txt w={800} size={13} color={pm === p ? c.onLime : c.fg}>
+                    {ar ? (p ? 'مساءً' : 'صباحًا') : p ? 'PM' : 'AM'}
+                  </Txt>
+                </View>
+              </Press>
+            ))}
+          </View>
+        </View>
+      ) : null}
+    </View>
   );
 }
