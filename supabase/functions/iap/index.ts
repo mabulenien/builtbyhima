@@ -5,6 +5,7 @@
 import { Buffer } from 'node:buffer';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { Environment, SignedDataVerifier } from 'npm:@apple/app-store-server-library@3.1.0';
+import { verifyAppleJws } from '../_shared/applejws.ts';
 
 const BUNDLE = 'com.builtbyhima.app';
 const APP_APPLE_ID = 6844201783;
@@ -153,15 +154,54 @@ async function apply(tx: Tx, userHint: string | null, autoRenew: boolean | null)
   return { ok: true, active, kind: p.kind, product: tx.productId, expires_at: row.expires_at };
 }
 
+// Apple's JWS checked with WebCrypto (see _shared/applejws.ts): used when the library refuses,
+// because on this runtime its certificate checks failed for real TestFlight purchases.
+async function fallback<T extends { bundleId?: string; appAppleId?: number; environment?: string }>(jws: string, what: string): Promise<T | null> {
+  try {
+    const out = await verifyAppleJws<T>(jws, (await appleRoots()).map((r) => new Uint8Array(r)));
+    if (out.bundleId && out.bundleId !== BUNDLE) throw new Error('bundle');
+    if (out.environment === 'Production' && out.appAppleId && out.appAppleId !== APP_APPLE_ID) throw new Error('app_id');
+    return out;
+  } catch (e) {
+    console.error(`iap ${what}: fallback refused`, String((e as Error)?.message ?? e));
+    return null;
+  }
+}
+
 async function decodeTx(jws: string): Promise<Tx | null> {
+  const errs: string[] = [];
   for (const v of await verifiers()) {
     try {
       return (await v.verifyAndDecodeTransaction(jws)) as Tx;
-    } catch {
-      // try the other environment
+    } catch (e) {
+      errs.push(String((e as Error)?.message ?? e));
     }
   }
-  return null;
+  console.error('iap tx: library refused', errs.join(' | '));
+  return await fallback<Tx>(jws, 'tx');
+}
+
+type Note = { data?: { signedTransactionInfo?: string; signedRenewalInfo?: string; bundleId?: string; appAppleId?: number; environment?: string } };
+async function decodeNotification(signed: string): Promise<{ info: Tx | null; autoRenew: boolean | null } | null> {
+  const errs: string[] = [];
+  for (const v of await verifiers()) {
+    try {
+      const n = await v.verifyAndDecodeNotification(signed);
+      const info = n.data?.signedTransactionInfo ? ((await v.verifyAndDecodeTransaction(n.data.signedTransactionInfo)) as Tx) : null;
+      const renewal = n.data?.signedRenewalInfo ? await v.verifyAndDecodeRenewalInfo(n.data.signedRenewalInfo) : null;
+      return { info, autoRenew: renewal ? renewal.autoRenewStatus === 1 : null };
+    } catch (e) {
+      errs.push(String((e as Error)?.message ?? e));
+    }
+  }
+  console.error('iap notification: library refused', errs.join(' | '));
+  const n = await fallback<Note & { bundleId?: string }>(signed, 'notification');
+  if (!n) return null;
+  if (n.data?.bundleId && n.data.bundleId !== BUNDLE) return null;
+  const info = n.data?.signedTransactionInfo ? await fallback<Tx>(n.data.signedTransactionInfo, 'notification tx') : null;
+  if (n.data?.signedTransactionInfo && !info) return null;
+  const renewal = n.data?.signedRenewalInfo ? await fallback<{ autoRenewStatus?: number; environment?: string }>(n.data.signedRenewalInfo, 'renewal') : null;
+  return { info, autoRenew: renewal ? renewal.autoRenewStatus === 1 : null };
 }
 
 Deno.serve(async (req) => {
@@ -171,20 +211,12 @@ Deno.serve(async (req) => {
 
   // Apple's server notification
   if (body.signedPayload) {
-    for (const v of await verifiers()) {
-      try {
-        const n = await v.verifyAndDecodeNotification(body.signedPayload);
-        const info = n.data?.signedTransactionInfo ? await v.verifyAndDecodeTransaction(n.data.signedTransactionInfo) : null;
-        const renewal = n.data?.signedRenewalInfo ? await v.verifyAndDecodeRenewalInfo(n.data.signedRenewalInfo) : null;
-        const r = info ? await apply(info as Tx, null, renewal ? renewal.autoRenewStatus === 1 : null) : { ok: true };
-        // a save that failed on our side answers 500 so Apple sends the notification again later
-        if (!r.ok && r.error === 'save') return json({ error: 'save' }, 500);
-        return json({ ok: true });
-      } catch {
-        // try the other environment
-      }
-    }
-    return json({ error: 'bad_signature' }, 400);
+    const n = await decodeNotification(body.signedPayload);
+    if (!n) return json({ error: 'bad_signature' }, 400);
+    const r = n.info ? await apply(n.info, null, n.autoRenew) : { ok: true };
+    // a save that failed on our side answers 500 so Apple sends the notification again later
+    if (!r.ok && (r as { error?: string }).error === 'save') return json({ error: 'save' }, 500);
+    return json({ ok: true });
   }
 
   // the app, after a purchase or a restore
