@@ -224,11 +224,30 @@ export function StoryCamera({
   const [busy, setBusy] = useState(false);
   const cam = useRef<CameraView>(null);
   const swipeX = useRef(0);
+  const swipeY = useRef(0);
+  const pinch = useRef<{ d: number; z: number } | null>(null);
+  const pinched = useRef(false);
+  // the back ultra-wide lens (0.5x) if this phone has one; Win Shot opens on it
+  const [ultra, setUltra] = useState<string | null>(null);
+  const [lensPick, setLensPick] = useState<0.5 | 1 | 2>(0.5);
+  const [zoom, setZoom] = useState(0);
+  const useUltra = facing === "back" && !!ultra && lensPick === 0.5;
+  const zoomOpts: (0.5 | 1 | 2)[] = facing === "back" && ultra ? [0.5, 1, 2] : [1, 2];
+  const pickLens = (z: 0.5 | 1 | 2) => {
+    setLensPick(z);
+    // zoom maps exponentially to the lens range; ~0.18 is about 2x on the main lens
+    setZoom(z === 2 ? 0.18 : 0);
+  };
+  const onLenses = (list: { deviceType: string }[]) => {
+    const u = list.find((l) => /ultrawide/i.test(l.deviceType));
+    setUltra(u ? u.deviceType : null);
+  };
 
-  // a 9:16 frame centred on the screen, like the story it becomes
+  // a 9:16 frame centred on the screen, like the story it becomes;
+  // leaves room for the top bar (52), the look pills (~48) and the shutter (96)
   const fw = Math.min(
-    width,
-    (height - insets.top - insets.bottom - 120) * (9 / 16),
+    width - 16,
+    (height - insets.top - insets.bottom - 52 - 48 - 96 - 12) * (9 / 16),
   );
   const fh = fw * (16 / 9);
 
@@ -272,16 +291,26 @@ export function StoryCamera({
             paddingHorizontal: 16,
           }}
         >
-          <Pressable onPress={onClose} hitSlop={12} accessibilityLabel="close">
-            <Icon name="close" size={22} color="#fff" />
+          <Pressable
+            onPress={onClose}
+            hitSlop={12}
+            accessibilityLabel="close"
+            style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: "rgba(255,255,255,0.16)", alignItems: "center", justifyContent: "center" }}
+          >
+            <Icon name="close" size={20} color="#fff" />
           </Pressable>
           <Txt w={800} size={14} color="#fff">
             {ar ? "لقطة الإنجاز" : "Win Shot"}
           </Txt>
           <Pressable
-            onPress={() => setFacing((f) => (f === "back" ? "front" : "back"))}
+            onPress={() => {
+              setFacing((f) => (f === "back" ? "front" : "back"));
+              setLensPick(facing === "back" ? 1 : 0.5);
+              setZoom(0);
+            }}
             hitSlop={12}
             accessibilityLabel="flip camera"
+            style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: "rgba(255,255,255,0.16)", alignItems: "center", justifyContent: "center" }}
           >
             <Icon name="swap" size={22} color="#fff" />
           </Pressable>
@@ -292,10 +321,35 @@ export function StoryCamera({
         >
           {permission?.granted ? (
             <View
-              onTouchStart={(e) => (swipeX.current = e.nativeEvent.pageX)}
+              onTouchStart={(e) => {
+                swipeX.current = e.nativeEvent.pageX;
+                swipeY.current = e.nativeEvent.pageY;
+                pinched.current = false;
+              }}
+              onTouchMove={(e) => {
+                const t = e.nativeEvent.touches;
+                if (t.length < 2) return;
+                // two fingers: pinch to zoom
+                const d = Math.hypot(t[0].pageX - t[1].pageX, t[0].pageY - t[1].pageY);
+                pinched.current = true;
+                if (!pinch.current) {
+                  pinch.current = { d, z: zoom };
+                  return;
+                }
+                const next = Math.max(0, Math.min(1, pinch.current.z + (d - pinch.current.d) / 900));
+                setZoom(next);
+              }}
               onTouchEnd={(e) => {
+                if (e.nativeEvent.touches.length === 0) pinch.current = null;
+                if (pinched.current) return;
                 const dx = e.nativeEvent.pageX - swipeX.current;
-                if (Math.abs(dx) < 40) return;
+                const dy = e.nativeEvent.pageY - swipeY.current;
+                // swipe down closes the camera
+                if (dy > 90 && Math.abs(dx) < 70) {
+                  onClose();
+                  return;
+                }
+                if (Math.abs(dx) < 40 || Math.abs(dy) > Math.abs(dx)) return;
                 // swipe left = next look (mirrored in Arabic)
                 const step = (dx < 0) !== ar ? 1 : -1;
                 onLook((((look + step) % 3) + 3) % 3 as ShotLook);
@@ -313,8 +367,34 @@ export function StoryCamera({
                 style={{ width: fw, height: fh }}
                 facing={facing}
                 mirror={facing === "front"}
+                zoom={zoom}
+                selectedLens={useUltra ? ultra! : undefined}
+                onAvailableLensesChanged={(e) => onLenses(e.lenses)}
+                onCameraReady={() => {
+                  cam.current?.getAvailableLensesAsync().then(onLenses).catch(() => {});
+                }}
               />
               <PhotoOverlay w={fw} h={fh} day={day} stats={stats} look={look} quote={quote} />
+              <View
+                style={{ position: "absolute", top: fw * 0.2, alignSelf: "center", flexDirection: "row", gap: 6, backgroundColor: "rgba(0,0,0,0.35)", borderRadius: 99, padding: 4 }}
+              >
+                {zoomOpts.map((z) => {
+                  const on = lensPick === z || (z === 1 && lensPick === 0.5 && !useUltra);
+                  return (
+                    <Pressable
+                      key={z}
+                      onPress={() => pickLens(z)}
+                      hitSlop={6}
+                      accessibilityLabel={`zoom ${z}x`}
+                      style={{ minWidth: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: on ? "rgba(255,255,255,0.22)" : "transparent" }}
+                    >
+                      <Txt w={800} size={12} latin color={on ? "#FC931F" : "#fff"}>
+                        {z === 0.5 ? ".5" : `${z}${on ? "x" : ""}`}
+                      </Txt>
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
           ) : (
             <View
