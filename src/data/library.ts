@@ -268,7 +268,10 @@ export function exerciseFinder(lang: 'en' | 'ar', only: 'weights' | 'abs') {
 
 // ---------- suggested weeks ----------
 
-export type DayKind = 'push' | 'pull' | 'legs' | 'upper' | 'lower' | 'full' | 'rest';
+export type DayKind =
+  | 'push' | 'pull' | 'legs' | 'upper' | 'lower' | 'full'
+  | 'chest' | 'back' | 'shoulders' | 'arms' | 'glutes' | 'chestback' | 'chesttri' | 'backbi' | 'shoulderarms'
+  | 'rest';
 
 export const KINDS: Record<DayKind, { en: string; ar: string; groups: Group[]; picks: string[] }> = {
   push: { en: 'Push', ar: 'دفع', groups: ['chest', 'shoulders', 'triceps'], picks: ['bench', 'incline-db', 'shoulder-press', 'cable-lateral', 'pushdown'] },
@@ -277,6 +280,16 @@ export const KINDS: Record<DayKind, { en: string; ar: string; groups: Group[]; p
   upper: { en: 'Upper body', ar: 'الجزء العلوي', groups: ['chest', 'back', 'shoulders', 'biceps', 'triceps'], picks: ['incline-bb', 'lat-pulldown', 'shoulder-press', 'cable-row', 'ez-curl', 'pushdown'] },
   lower: { en: 'Lower body', ar: 'الجزء السفلي', groups: ['quads', 'hams', 'glutes', 'calves'], picks: ['legpress', 'rdl', 'lunge', 'seated-curl', 'seated-calf'] },
   full: { en: 'Full body', ar: 'الجسم كاملاً', groups: ['chest', 'back', 'shoulders', 'quads', 'hams', 'biceps', 'triceps', 'glutes', 'calves'], picks: ['squat', 'bench', 'lat-pulldown', 'shoulder-press', 'rdl', 'bb-curl'] },
+  // one or two muscle groups a day
+  chest: { en: 'Chest', ar: 'الصدر', groups: ['chest'], picks: ['bench', 'incline-db', 'machine-press', 'pecdeck'] },
+  back: { en: 'Back', ar: 'الظهر', groups: ['back'], picks: ['lat-pulldown', 'bb-row', 'cable-row', 'chest-row', 'backext'] },
+  shoulders: { en: 'Shoulders', ar: 'الأكتاف', groups: ['shoulders'], picks: ['shoulder-press', 'cable-lateral', 'reardelt', 'face-pull'] },
+  arms: { en: 'Arms', ar: 'الذراعان', groups: ['biceps', 'triceps'], picks: ['bb-curl', 'pushdown', 'hammer', 'rope-ext', 'incline-curl'] },
+  glutes: { en: 'Glutes & hamstrings', ar: 'الأرداف والفخذ الخلفي', groups: ['glutes', 'hams'], picks: ['hipthrust', 'rdl', 'bulgarian', 'cablekick', 'abductor'] },
+  chestback: { en: 'Chest & back', ar: 'الصدر والظهر', groups: ['chest', 'back'], picks: ['bench', 'lat-pulldown', 'incline-db', 'cable-row', 'pecdeck'] },
+  chesttri: { en: 'Chest & triceps', ar: 'الصدر والترايسبس', groups: ['chest', 'triceps'], picks: ['bench', 'incline-db', 'pecdeck', 'pushdown', 'rope-ext'] },
+  backbi: { en: 'Back & biceps', ar: 'الظهر والبايسبس', groups: ['back', 'biceps'], picks: ['lat-pulldown', 'bb-row', 'cable-row', 'bb-curl', 'hammer'] },
+  shoulderarms: { en: 'Shoulders & arms', ar: 'الأكتاف والذراعان', groups: ['shoulders', 'biceps', 'triceps'], picks: ['shoulder-press', 'cable-lateral', 'ez-curl', 'pushdown', 'hammer'] },
   rest: { en: 'Rest day', ar: 'يوم راحة', groups: [], picks: [] },
 };
 
@@ -323,7 +336,8 @@ export type Draft = {
 
 export const suggestedDay = (kind: DayKind): DraftDay => ({
   kind,
-  exercises: KINDS[kind].picks.map((id) => toExercise(libById(id)!)),
+  // only 3 to start, as an example: the person adds the rest from search
+  exercises: KINDS[kind].picks.slice(0, 3).map((id) => toExercise(libById(id)!)),
   abs: false,
   cardio: false,
 });

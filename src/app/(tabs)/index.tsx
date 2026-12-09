@@ -73,6 +73,10 @@ export default function Home() {
   // at or past the goal (in the direction the goal asks for): "goal reached", never "X kg to go" the wrong way
   const { toGo, reached: passed, pct: goalPct } = goalProgress(goal, weights[0], current, goalWeight);
   const dayOne = checkins.length === 0;
+  // weekly check-in: done in the last 6 days, or due today (day.0 = Saturday)
+  const lastCi = checkins[checkins.length - 1]?.checkin_date;
+  const ciDone = !!lastCi && Date.now() - Date.parse(`${lastCi}T12:00:00`) < 6.5 * 86400000;
+  const ciDue = !ciDone && (new Date().getDay() + 1) % 7 === checkinDay;
 
   return (
     <Screen tabs>
@@ -255,6 +259,21 @@ export default function Home() {
           <View style={{ marginTop: sc(10) }}>
             <Bar value={goalPct} />
           </View>
+          {/* the weekly check-in lives here, with the progress it feeds */}
+          <Row between gap={10} style={{ marginTop: sc(12), paddingTop: sc(10), borderTopWidth: 1, borderTopColor: c.line }}>
+            <Row gap={8} style={{ flex: 1 }}>
+              <Icon name={ciDone ? 'check' : 'scale'} size={sc(16)} color={ciDue ? c.orange : c.limeText} />
+              <View style={{ flex: 1 }}>
+                <Txt size={13} w={800}>
+                  {t(ciDone ? 'home.ciDone' : ciDue ? 'home.ciToday' : 'home.ciTitle')}
+                </Txt>
+                <Txt size={11} muted>
+                  {t('home.ciNext', { day: t(`day.${checkinDay}` as StringKey) })}
+                </Txt>
+              </View>
+            </Row>
+            <Btn small glow={ciDue} ghost={!ciDue} title={t(ciDone ? 'home.ciEdit' : 'home.ciGo')} onPress={() => router.push('/checkin')} />
+          </Row>
         </Card>
       </Rise>
 
@@ -271,12 +290,12 @@ export default function Home() {
               {t('home.streak')}
             </Txt>
           </Card>
-          <Card pad={10} style={{ flex: 1 }} onPress={() => router.push('/checkin')}>
-            <Txt v="num" size={lang === 'ar' ? 17 : 20}>
-              {t(`day.${checkinDay}` as StringKey)}
+          <Card pad={10} style={{ flex: 1 }}>
+            <Txt v="num" size={20}>
+              {n(workoutsDone)}
             </Txt>
             <Txt size={11} muted>
-              {t('home.checkin')}
+              {t('home.workouts')}
             </Txt>
           </Card>
         </Row>

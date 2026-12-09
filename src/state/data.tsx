@@ -1004,7 +1004,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       const startDate = keepStart || ymd(new Date());
       const keep = () =>
         setData((d) => {
-          const next = { ...d, days, startDate };
+          const next = { ...d, days, startDate, noWorkout: false }; // their own plan now: no Build card
           if (uid) AsyncStorage.setItem(`${CACHE}:${uid}`, JSON.stringify(next)).catch(() => {});
           return next;
         });
@@ -1030,7 +1030,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     async (plan: MealPlan) => {
       const keep = () =>
         setData((d) => {
-          const next = { ...d, meals: plan };
+          const next = { ...d, meals: plan, noMeals: false }; // their own meals now: no Build card
           if (uid) AsyncStorage.setItem(`${CACHE}:${uid}`, JSON.stringify(next)).catch(() => {});
           return next;
         });

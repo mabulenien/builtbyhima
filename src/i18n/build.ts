@@ -46,11 +46,15 @@ const text = {
   // workout: days
   wTitle: ['My workout', 'تمريني'],
   wDaysQ: ['How many days a week do you train?', 'كم يوماً تتمرّن في الأسبوع؟'],
-  wDaysHint: ['This is the week we suggest. Tap a day to change it.', 'هذا هو الأسبوع الذي نقترحه. اضغط على أي يوم لتغييره.'],
+  wOwnName: ['Or write your own name, e.g. Chest & shoulders', 'أو اكتب اسمًا من عندك، مثل: الصدر والأكتاف'],
+  wDaysHint: ['This is the week we suggest. Tap a day to change it or move it.', 'هذا هو الأسبوع الذي نقترحه. اضغط على أي يوم لتغييره أو نقله.'],
+  wMoveUp: ['Move day up', 'نقل اليوم للأعلى'],
+  wMoveDown: ['Move day down', 'نقل اليوم للأسفل'],
   wDaysN: ['{n} days', '{n} أيام'],
   // workout: exercises
   wExQ: ['Pick your exercises', 'اختر تمارينك'],
-  wExHint: ['We filled each day with good choices. Keep them, remove them or add your own.', 'ملأنا كل يوم باختيارات مناسبة. أبقِها أو احذفها أو أضف ما تريد.'],
+  wExHint: ['Search and add your exercises. Each day starts with 3 as an example: keep or remove them.', 'ابحث عن تمارينك وأضفها. يبدأ كل يوم بثلاثة تمارين كمثال: أبقِها أو احذفها.'],
+  wSearchTop: ['Search exercises to add', 'ابحث عن تمرين لإضافته'],
   wAddEx: ['Add exercise', 'إضافة تمرين'],
   wSets: ['Sets', 'المجموعات'],
   wReps: ['Reps', 'التكرارات'],
@@ -82,8 +86,10 @@ const text = {
 
   // meals: count
   mTitle: ['My meals', 'وجباتي'],
-  mCountQ: ['How many meals a day?', 'كم وجبة في اليوم؟'],
-  mCountHint: ['Pick what fits your day. The total calories stay the same.', 'اختر ما يناسب يومك. إجمالي السعرات لا يتغيّر.'],
+  mCountQ: ['Your meals of the day', 'وجبات يومك'],
+  mCountHint: ['We start you with 4. Add or remove meals and tap one to rename it. You add the food in the next steps.', 'نبدأ معك بأربع وجبات. أضف أو احذف وجبة، واضغط على أي وجبة لتغيير اسمها. ستضيف الطعام في الخطوات التالية.'],
+  mAddMeal: ['Add a meal', 'إضافة وجبة'],
+  mOwnMealName: ['Or write your own name', 'أو اكتب اسمًا من عندك'],
   mCountN: ['{n} meals', '{n} وجبات'],
   // meals: target
   mTargetQ: ['What is your target?', 'ما هدفك؟'],
@@ -111,6 +117,8 @@ const text = {
   mBreakfast: ['Breakfast', 'الفطور'],
   mBuildQ: ['Build {meal}', 'كوّن {meal}'],
   mLeft: ['Left for the day', 'المتبقي لليوم'],
+  mLeftShort: ['{n} kcal left', 'متبقٍ {n} سعرة'],
+  mOverShort: ['{n} kcal over', 'زيادة {n} سعرة'],
   mOver: ['Over by {n} kcal', 'زيادة بمقدار {n} سعرة'],
   mAim: ['Aim for about {k} kcal and {p} g protein in this meal', 'استهدف نحو {k} سعرة و {p} جم بروتين في هذه الوجبة'],
   mAddFood: ['Add food', 'إضافة طعام'],

@@ -114,7 +114,7 @@ export default function Grocery() {
     save({ mine: list.mine.filter((m) => m.id !== id), done });
   };
   const share = () => {
-    const lines = [tr("Grocery list for the week", "قائمة التسوق للأسبوع"), ""];
+    const lines = [tr("Grocery list for 7 days (amounts for the whole week)", "قائمة التسوق لمدة 7 أيام (الكميات لأسبوع كامل)"), ""];
     for (const g of groups) {
       lines.push(`${groupNames[g.group][lang]}:`);
       g.items.forEach((i) =>
@@ -187,14 +187,14 @@ export default function Grocery() {
         <Card highlight>
           <Row between>
             <View style={{ flex: 1, gap: sc(2) }}>
-              <Label lime>{tr("THIS WEEK", "هذا الأسبوع")}</Label>
+              <Label lime>{tr("FOR 7 DAYS", "لمدة 7 أيام")}</Label>
               <Txt v="num" size={28}>
                 {bought}/{all.length}
               </Txt>
               <Txt size={12} muted>
                 {tr(
-                  "Everything your meal plan needs for 7 days.",
-                  "كل ما تحتاجه خطة وجباتك لمدة 7 أيام.",
+                  "Amounts are for 7 days: every meal in your plan, added up for the whole week.",
+                  "الكميات تكفي 7 أيام: كل وجبات خطتك مجموعة لأسبوع كامل.",
                 )}
               </Txt>
             </View>

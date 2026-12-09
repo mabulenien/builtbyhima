@@ -25,6 +25,27 @@ import { sc } from '../../theme/scale';
 type Item = { id: string; qty: number };
 const CATS: FoodCat[] = ['protein', 'carbs', 'fats', 'dairy', 'fruit', 'veg', 'dishes', 'snacks', 'drinks'];
 const round = (v: number) => Math.round(v);
+// example meal names to pick from (the person can also type their own)
+const SUG = [
+  { k: 'breakfast', en: 'Breakfast', ar: 'الفطور' },
+  { k: 'lunch', en: 'Lunch', ar: 'الغداء' },
+  { k: 'dinner', en: 'Dinner', ar: 'العشاء' },
+  { k: 'snack', en: 'Snack', ar: 'وجبة خفيفة' },
+  { k: 'pre', en: 'Pre-workout', ar: 'قبل التمرين' },
+  { k: 'post', en: 'Post-workout', ar: 'بعد التمرين' },
+  { k: 'suhoor', en: 'Suhoor', ar: 'السحور' },
+  { k: 'iftar', en: 'Iftar', ar: 'الإفطار' },
+];
+type MealSlot = { k?: string; text?: string };
+const DEFAULT_SLOTS: MealSlot[] = [{ k: 'breakfast' }, { k: 'lunch' }, { k: 'snack' }, { k: 'dinner' }];
+const MAX_MEALS = 8;
+// a saved meal's name back to a slot: a known example keeps both languages, "Meal 2" is just a number
+const slotOf = (m: { en: string; ar: string }): MealSlot => {
+  const sg = SUG.find((x) => x.en === m.en || x.ar === m.ar);
+  if (sg) return { k: sg.k };
+  if (/^Meal \d+$/.test(m.en)) return {};
+  return { text: m.en };
+};
 
 export default function BuildNutrition() {
   const app = useApp();
@@ -49,7 +70,9 @@ export default function BuildNutrition() {
   const saved = forClient ? forClient.meals : !coached && data.profile ? data.planMeals : null;
   const savedMeals = saved?.meals.every((m) => Array.isArray(m.foods)) ? saved.meals : null;
 
-  const [count, setCount] = useState(savedMeals?.length ?? 4);
+  const [slots, setSlots] = useState<MealSlot[]>(() => savedMeals?.map(slotOf) ?? DEFAULT_SLOTS);
+  const count = slots.length;
+  const [openSlot, setOpenSlot] = useState<number | null>(null);
   const [target, setTarget] = useState<Target>(goal === 'fat' ? 'lose' : goal === 'muscle' ? 'gain' : 'keep');
   const [pace, setPace] = useState<Pace>('normal');
   const [age, setAge] = useState(forClient ? 30 : app.age || 25);
@@ -78,7 +101,31 @@ export default function BuildNutrition() {
 
   const food = (id: string) => foodById(id, myFoods);
   const name = (f: Food) => (ar ? f.ar : f.en);
-  const mealName = (i: number) => (i === 0 ? b('mBreakfast') : b('mMeal', { n: n(i + 1) }));
+  const slotName = (sl: MealSlot | undefined, i: number, l: 'en' | 'ar') => {
+    const sg = SUG.find((x) => x.k === sl?.k);
+    if (sg) return sg[l];
+    if (sl?.text?.trim()) return sl.text.trim();
+    return l === 'ar' ? `الوجبة ${i + 1}` : `Meal ${i + 1}`;
+  };
+  const mealName = (i: number) => {
+    const sl = slots[i];
+    return sl?.k || sl?.text?.trim() ? slotName(sl, i, ar ? 'ar' : 'en') : b('mMeal', { n: n(i + 1) });
+  };
+  const setSlot = (i: number, sl: MealSlot) => setSlots((x) => x.map((v, k) => (k === i ? sl : v)));
+  const addSlot = () => {
+    if (count >= MAX_MEALS) return;
+    // the first example not used yet, else a plain numbered meal
+    const free = SUG.find((x) => !slots.some((s0) => s0.k === x.k));
+    setSlots((x) => [...x, free ? { k: free.k } : {}]);
+    setOpenSlot(count);
+  };
+  const removeSlot = (i: number) => {
+    if (count <= 1) return;
+    setSlots((x) => x.filter((_, k) => k !== i));
+    // the foods of that meal go with it
+    setMeals((m) => m.filter((_, k) => k !== i));
+    setOpenSlot(null);
+  };
   const sumItems = (items: Item[]) =>
     items.reduce(
       (a, it) => {
@@ -131,8 +178,8 @@ export default function BuildNutrition() {
       return {
         id: `m${i + 1}`,
         time: String(i + 1),
-        en: i === 0 ? 'Breakfast' : `Meal ${i + 1}`,
-        ar: i === 0 ? 'الفطور' : `الوجبة ${i + 1}`,
+        en: slotName(slots[i], i, 'en'),
+        ar: slotName(slots[i], i, 'ar'),
         kcal: round(t.kcal),
         protein: round(t.protein),
         carbs: round(t.carbs),
@@ -181,7 +228,7 @@ export default function BuildNutrition() {
       <View style={{ marginTop: sc(8) }}>
         <Bar value={Math.min(1, totals.kcal / Math.max(1, dayKcal))} color={left < -50 ? c.orange : undefined} delay={0} />
       </View>
-      <Row gap={14} style={{ marginTop: sc(10) }}>
+      <Row gap={14} style={{ marginTop: sc(10), flexWrap: 'wrap', rowGap: sc(4) }}>
         {(['protein', 'carbs', 'fat'] as const).map((k) => (
           <Txt key={k} size={11} muted numberOfLines={1}>
             {b(k)}{' '}
@@ -195,6 +242,24 @@ export default function BuildNutrition() {
         ))}
       </Row>
     </Card>
+  );
+
+  // while building a meal: just a small badge with the calories left (or over) for the day
+  const over = left < -50;
+  const leftPill = (
+    <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(8), flexWrap: 'wrap' }}>
+      <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(6), paddingVertical: sc(6), paddingHorizontal: sc(12), borderRadius: 999, backgroundColor: over ? c.orange : c.limeSoft }}>
+        <Icon name="fire" size={sc(14)} color={over ? '#fff' : c.limeText} />
+        <Txt w={800} size={13} color={over ? '#fff' : c.limeText}>
+          {over ? b('mOverShort', { n: n(grouped(-left)) }) : b('mLeftShort', { n: n(grouped(Math.max(0, left))) })}
+        </Txt>
+      </View>
+      <Txt size={11} muted numberOfLines={1}>
+        {b('protein')} {'\u2066'}
+        {n(round(totals.protein))}/{n(goalMacros.protein)}
+        {`\u00A0${b('g')}\u2069`}
+      </Txt>
+    </View>
   );
 
   const foodRow = (f: Food) => {
@@ -272,7 +337,62 @@ export default function BuildNutrition() {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <StepPage title={forClient ? forClient.row.full_name.split(' ')[0] || b('mTitle') : b('mTitle')} step={step} total={TOTAL} question={question} hint={hint} onBack={back} onNext={next} nextLabel={onReview ? b('save') : undefined} busy={saving}>
-        {step === 1 ? <Choices value={count} onChange={setCount} options={[2, 3, 4, 5, 6].map((v) => ({ value: v, label: n(v) }))} /> : null}
+        {step === 1 ? (
+          <View style={{ gap: sc(6) }}>
+            {slots.map((sl, i) => (
+              <Card key={i} pad={12} onPress={() => setOpenSlot(openSlot === i ? null : i)}>
+                <Row between gap={8}>
+                  <Row gap={10} style={{ flex: 1 }}>
+                    <Txt size={11} w={700} muted style={{ width: sc(22) }}>
+                      {n(i + 1)}
+                    </Txt>
+                    <Txt w={800} size={14} style={{ flex: 1 }} numberOfLines={1}>
+                      {mealName(i)}
+                    </Txt>
+                  </Row>
+                  <Txt size={11} w={700} color={c.limeText}>
+                    {b('change')}
+                  </Txt>
+                  {count > 1 ? (
+                    <Press onPress={() => removeSlot(i)} accessibilityLabel={`${b('remove')} ${mealName(i)}`}>
+                      <View style={{ width: sc(28), height: sc(28), borderRadius: sc(14), alignItems: 'center', justifyContent: 'center', backgroundColor: c.panel2 }}>
+                        <Icon name="close" size={sc(12)} color={c.muted} />
+                      </View>
+                    </Press>
+                  ) : null}
+                </Row>
+                {openSlot === i ? (
+                  <View style={{ marginTop: sc(10), gap: sc(10) }}>
+                    <ChipRow>
+                      {SUG.map((x) => (
+                        <Chip key={x.k} label={ar ? x.ar : x.en} on={sl.k === x.k} onPress={() => setSlot(i, { k: x.k })} />
+                      ))}
+                    </ChipRow>
+                    <TextInput
+                      value={sl.k ? '' : (sl.text ?? '')}
+                      onChangeText={(v) => setSlot(i, { text: v.slice(0, 30) })}
+                      placeholder={b('mOwnMealName')}
+                      placeholderTextColor={c.muted}
+                      accessibilityLabel={b('mOwnMealName')}
+                      maxLength={30}
+                      style={{ color: c.fg, fontFamily: ar ? 'Cairo_600SemiBold' : 'Inter_600SemiBold', fontSize: sc(14), paddingVertical: sc(10), paddingHorizontal: sc(12), borderRadius: sc(12), borderWidth: 1, borderColor: c.line, backgroundColor: c.panel2, textAlign: d.start }}
+                    />
+                  </View>
+                ) : null}
+              </Card>
+            ))}
+            {count < MAX_MEALS ? (
+              <Card pad={12} dashed onPress={addSlot}>
+                <Row gap={10}>
+                  <Icon name="plus" size={sc(16)} color={c.limeText} />
+                  <Txt w={800} size={13.5} color={c.limeText}>
+                    {b('mAddMeal')}
+                  </Txt>
+                </Row>
+              </Card>
+            ) : null}
+          </View>
+        ) : null}
 
         {step === 2 ? (
           <>
@@ -342,7 +462,24 @@ export default function BuildNutrition() {
 
         {onMeal ? (
           <>
-            {leftBar}
+            {leftPill}
+            {/* search first: the meal starts empty and the person adds what they eat */}
+            <Press
+              onPress={() => {
+                setCat('all');
+                setOwn(null);
+                setPicking(true);
+              }}
+              accessibilityLabel={b('mSearchFood')}
+            >
+              <Row gap={10} style={{ paddingVertical: sc(13), paddingHorizontal: sc(14), borderRadius: sc(14), borderWidth: 1, borderColor: c.limeText, backgroundColor: c.panel2 }}>
+                <Icon name="search" size={sc(17)} color={c.limeText} />
+                <Txt w={700} size={14} color={c.muted} style={{ flex: 1 }}>
+                  {b('mSearchFood')}
+                </Txt>
+                <Icon name="plus" size={sc(16)} color={c.limeText} />
+              </Row>
+            </Press>
             <View style={{ gap: sc(8) }}>
               {items(mealIx).length === 0 ? (
                 <Txt size={12.5} muted>
@@ -378,22 +515,6 @@ export default function BuildNutrition() {
                   </Card>
                 );
               })}
-              <Card
-                pad={12}
-                dashed
-                onPress={() => {
-                  setCat('all');
-                  setOwn(null);
-                  setPicking(true);
-                }}
-              >
-                <Row gap={10}>
-                  <Icon name="plus" size={sc(16)} color={c.limeText} />
-                  <Txt w={800} size={13.5} color={c.limeText}>
-                    {b('mAddFood')}
-                  </Txt>
-                </Row>
-              </Card>
             </View>
           </>
         ) : null}

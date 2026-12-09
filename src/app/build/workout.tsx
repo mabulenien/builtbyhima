@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '../../data/nav';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { TextInput, View } from 'react-native';
 
 import { Chip, ChipRow, Choices, Finder, Sheet, StepPage, Stepper } from '../../components/Build';
 import { Icon } from '../../components/Icon';
@@ -36,7 +36,7 @@ import { sc } from '../../theme/scale';
 // days -> workout -> abs -> cardio -> review. Every step starts filled in with a good suggestion.
 
 const REPS = ['5', '6–8', '8–10', '10–12', '12–15', '15–20'];
-const KIND_ORDER: DayKind[] = ['push', 'pull', 'legs', 'upper', 'lower', 'full', 'rest'];
+const KIND_ORDER: DayKind[] = ['push', 'pull', 'legs', 'upper', 'lower', 'full', 'chest', 'back', 'shoulders', 'arms', 'glutes', 'chestback', 'chesttri', 'backbi', 'shoulderarms', 'rest'];
 const TOTAL = 5;
 
 export default function BuildWorkout() {
@@ -44,6 +44,7 @@ export default function BuildWorkout() {
   const { c, lang, n, showToast, goal, coached } = app;
   const b = useB();
   const d = useDir();
+  const d0 = d; // the map below names each day d
   const data = useData();
   const coach = useCoach();
   const ar = lang === 'ar';
@@ -69,7 +70,13 @@ export default function BuildWorkout() {
   const count = draft.days.filter((d) => d.kind !== 'rest').length;
   const training = draft.days.map((d, i) => ({ d, i })).filter((x) => x.d.kind !== 'rest');
   const kindName = (k: DayKind) => (ar ? KINDS[k].ar : KINDS[k].en);
-  const dayName = (i: number) => draft.days[i].name?.trim() || kindName(draft.days[i].kind);
+  const dayName = (i: number) => {
+    const x = draft.days[i];
+    const nm = x.name?.trim();
+    // a name read back from the saved plan shows in Arabic too (the plan keeps both)
+    if (nm && ar && x.src && nm === x.src.en.replace(/ \+ Abs$/, '')) return x.src.ar.replace(/ \+ البطن$/, '');
+    return nm || kindName(x.kind);
+  };
   const exName = (e: { en: string; ar: string }) => (ar ? e.ar : e.en);
 
   const setDay = (i: number, patch: Partial<Draft['days'][number]>) => setDraft((d) => ({ ...d, days: d.days.map((x, k) => (k === i ? { ...x, ...patch } : x)) }));
@@ -80,6 +87,14 @@ export default function BuildWorkout() {
     setDraft(suggestedDraft(v, goal));
     setOpenSlot(null);
     setDayIx(0);
+  };
+  const moveDay = (i: number, j: number) => {
+    setDraft((d) => {
+      const days = [...d.days];
+      [days[i], days[j]] = [days[j], days[i]];
+      return { ...d, days };
+    });
+    setOpenSlot(j); // stays open on the day that moved
   };
   const changeKind = (i: number, kind: DayKind) => {
     setDay(i, { ...suggestedDay(kind), name: undefined, abs: kind === 'rest' ? false : draft.days[i].abs, cardio: draft.days[i].cardio });
@@ -211,13 +226,13 @@ export default function BuildWorkout() {
             <View style={{ gap: sc(6) }}>
               {draft.days.map((d, i) => (
                 <Card key={i} pad={12} onPress={() => setOpenSlot(openSlot === i ? null : i)}>
-                  <Row between>
-                    <Row gap={10}>
+                  <Row between gap={8}>
+                    <Row gap={10} style={{ flex: 1 }}>
                       <Txt size={11} w={700} muted style={{ width: sc(48) }}>
                         {b('day', { n: n(i + 1) })}
                       </Txt>
-                      <Txt w={800} size={14} color={d.kind === 'rest' ? c.muted : c.fg}>
-                        {kindName(d.kind)}
+                      <Txt w={800} size={14} color={d.kind === 'rest' ? c.muted : c.fg} style={{ flexShrink: 1 }} numberOfLines={1}>
+                        {dayName(i)}
                       </Txt>
                     </Row>
                     <Txt size={11} w={700} color={c.limeText}>
@@ -228,9 +243,40 @@ export default function BuildWorkout() {
                     <View style={{ marginTop: sc(10) }}>
                       <ChipRow>
                         {KIND_ORDER.map((k) => (
-                          <Chip key={k} label={kindName(k)} on={d.kind === k} onPress={() => changeKind(i, k)} />
+                          <Chip key={k} label={kindName(k)} on={d.kind === k && !d.name?.trim()} onPress={() => changeKind(i, k)} />
                         ))}
                       </ChipRow>
+                      {/* move the day up or down the week (swaps with its neighbour) */}
+                      <Row gap={8} style={{ marginTop: sc(10) }}>
+                        {([-1, 1] as const).map((dir) => {
+                          const j = i + dir;
+                          if (j < 0 || j >= draft.days.length) return null;
+                          return (
+                            <Press key={dir} onPress={() => moveDay(i, j)} accessibilityLabel={b(dir < 0 ? 'wMoveUp' : 'wMoveDown')}>
+                              <Row gap={6} style={{ paddingVertical: sc(8), paddingHorizontal: sc(12), borderRadius: 999, backgroundColor: c.panel2 }}>
+                                <View style={{ transform: [{ rotate: dir < 0 ? '-90deg' : '90deg' }] }}>
+                                  <Icon name="chev" size={sc(11)} color={c.fg} />
+                                </View>
+                                <Txt size={12} w={700}>
+                                  {b(dir < 0 ? 'wMoveUp' : 'wMoveDown')}
+                                </Txt>
+                              </Row>
+                            </Press>
+                          );
+                        })}
+                      </Row>
+                      {/* or the person names the day in their own words (the picked chip's exercises stay as the start) */}
+                      {d.kind === 'rest' ? null : (
+                        <TextInput
+                          value={d.name ?? ''}
+                          onChangeText={(v) => setDay(i, { name: v.slice(0, 30) })}
+                          placeholder={b('wOwnName')}
+                          placeholderTextColor={c.muted}
+                          accessibilityLabel={b('wOwnName')}
+                          maxLength={30}
+                          style={{ marginTop: sc(10), color: c.fg, fontFamily: ar ? 'Cairo_600SemiBold' : 'Inter_600SemiBold', fontSize: sc(14), paddingVertical: sc(10), paddingHorizontal: sc(12), borderRadius: sc(12), borderWidth: 1, borderColor: c.line, backgroundColor: c.panel2, textAlign: d0.start }}
+                        />
+                      )}
                     </View>
                   ) : null}
                 </Card>
@@ -246,6 +292,23 @@ export default function BuildWorkout() {
                 <Chip key={x.i} label={`${n(x.i + 1)} · ${dayName(x.i)}`} on={x.i === dayIx} onPress={() => setDayIx(x.i)} />
               ))}
             </ChipRow>
+            {/* search first: the 3 exercises below are only an example of a day */}
+            <Press
+              onPress={() => {
+                setGroup('all');
+                setDemo(null);
+                setPicker('weights');
+              }}
+              accessibilityLabel={b('wSearchTop')}
+            >
+              <Row gap={10} style={{ paddingVertical: sc(13), paddingHorizontal: sc(14), borderRadius: sc(14), borderWidth: 1, borderColor: c.limeText, backgroundColor: c.panel2 }}>
+                <Icon name="search" size={sc(17)} color={c.limeText} />
+                <Txt w={700} size={14} color={c.muted} style={{ flex: 1 }}>
+                  {b('wSearchTop')}
+                </Txt>
+                <Icon name="plus" size={sc(16)} color={c.limeText} />
+              </Row>
+            </Press>
             <View style={{ gap: sc(8) }}>
               {day.exercises.length === 0 ? (
                 <Txt size={12.5} muted>
@@ -259,22 +322,6 @@ export default function BuildWorkout() {
                   () => setDay(dayIx, { exercises: day.exercises.filter((x) => x.id !== e.id) }),
                 ),
               )}
-              <Card
-                pad={12}
-                dashed
-                onPress={() => {
-                  setGroup('all');
-                  setDemo(null);
-                  setPicker('weights');
-                }}
-              >
-                <Row gap={10}>
-                  <Icon name="plus" size={sc(16)} color={c.limeText} />
-                  <Txt w={800} size={13.5} color={c.limeText}>
-                    {b('wAddEx')}
-                  </Txt>
-                </Row>
-              </Card>
               <Txt size={11} muted align="center">
                 {b('wRest')}
               </Txt>

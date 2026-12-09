@@ -272,6 +272,8 @@ export default function Train() {
               onPress={() => router.push(`/exercise/${day.exercises[0].id}?day=${day.id}` as never)}
             />
           ) : null}
+          {/* people on their own can change this workout (exercises, days, order) right from here */}
+          {coached ? null : <Btn ghost small icon="swap" title={t('train.edit')} style={{ marginTop: sc(6) }} onPress={() => router.push('/build/workout' as never)} />}
           <Label style={{ marginTop: sc(8) }}>{t('train.strength')}</Label>
           <ExList list={day.exercises} dayId={day.id} />
           {day.abs.length ? (
