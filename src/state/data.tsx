@@ -115,7 +115,7 @@ type Ctx = {
   /** training days in a row (rest days in the plan don't break it) */
   streak: number;
   /** week of the program, total weeks and days left */
-  program: { week: number; total: number; daysLeft: number };
+  program: { week: number; total: number; daysLeft: number; begin: string };
   /** day N of the journey (day 1 = the day the package or account started) */
   dayNumber: number;
   /** training days logged (last 120 days) */
@@ -1094,10 +1094,12 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     // a coached client counts from the package; a self-coached person (or one whose package is
     // long over) from the day the account started, with no package end to count down to
     const onPackage = !!(p?.coached && p.package_start && p.package_weeks);
-    const begin = (onPackage ? p!.package_start : null) ?? p?.created_at?.slice(0, 10) ?? ymd(new Date());
+    // on their own: from the first check-in, else the day their own plan started, else today
+    // (never from account creation: a person who only built a plan today is in week 1)
+    const begin = (onPackage ? p!.package_start : null) ?? data.checkins[0]?.checkin_date ?? (!data.noWorkout ? data.startDate : null) ?? ymd(new Date());
     const passed = Math.max(0, daysSince(begin));
     const total = onPackage ? p!.package_weeks! : Math.max(12, Math.floor(passed / 7) + 1);
-    const program = { week: Math.min(total, Math.floor(passed / 7) + 1), total, daysLeft: onPackage ? Math.max(0, total * 7 - passed) : 0 };
+    const program = { week: Math.min(total, Math.floor(passed / 7) + 1), total, daysLeft: onPackage ? Math.max(0, total * 7 - passed) : 0, begin };
 
     // streak: training days in a row, walking back from today over calendar days, in plan order.
     // A trained day counts. An untrained day whose plan slot was a rest day doesn't break it.

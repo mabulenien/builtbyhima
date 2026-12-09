@@ -45,10 +45,7 @@ export default function Progress() {
     Math.abs(change) < 0.05 || (gp.way === 0 ? Math.abs(current - goalWeight) < 0.5 : gp.way === 1 ? change < 0 : change > 0);
   // the start and every check-in, each placed at the program week of its date (no made-up points)
   // the same start as the program week (data.tsx): the package for a coached client, else the account
-  const begin =
-    (profile?.coached && profile.package_weeks ? profile.package_start : null) ??
-    profile?.created_at?.slice(0, 10) ??
-    checkins[0]?.checkin_date;
+  const begin = program.begin;
   const weekOfDate = (date?: string) =>
     begin && date
       ? Math.max(
@@ -452,7 +449,9 @@ function BeforeAfter() {
   // week and date of each photo ("W3 · 12 Mar"), so it is clear which check-in is shown
   const shortDate = (x?: { checkin_date: string }) =>
     x ? new Date(`${x.checkin_date}T12:00:00`).toLocaleDateString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { day: "numeric", month: "short" }) : "";
-  const tag = (w: number, x?: { checkin_date: string }) => (real && x ? `${wk(w)} · ${shortDate(x)}` : wk(w));
+  // no real photos yet: the example figures say Before / After, not made-up week numbers
+  const tag = (w: number, x?: { checkin_date: string }, after?: boolean) =>
+    real && x ? `${wk(w)} · ${shortDate(x)}` : real ? wk(w) : lang === "ar" ? (after ? "بعد" : "قبل") : after ? "After" : "Before";
   const poses: { k: "front" | "side" | "back"; en: string; ar: string }[] = [
     { k: "front", en: "Front", ar: "أمام" },
     { k: "side", en: "Side", ar: "جانب" },
@@ -563,7 +562,7 @@ function BeforeAfter() {
         </Animated.View>
         {/* sits on the dark photo: a solid pill reads in both themes (the light theme's text lime is too dark here) */}
         <Pill solid style={{ position: "absolute", right: sc(6), top: sc(6) }}>
-          {tag(wB, b)}
+          {tag(wB, b, true)}
         </Pill>
       </Animated.View>
 

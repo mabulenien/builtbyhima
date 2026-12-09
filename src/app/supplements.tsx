@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { TextInput, View } from 'react-native';
 
 import { Icon } from '../components/Icon';
+import { Wheel } from '../components/Wheel';
 import { Screen } from '../components/Screen';
 import { Label, Txt } from '../components/Txt';
 import { Btn, Card, CheckDot, IconBtn, Press, Rise, Ring, Row, success, Toggle } from '../components/ui';
@@ -389,6 +390,9 @@ function Editor({ initial, onSave, onCancel, onRemove, mine }: { initial: Supp; 
 }
 
 /** One reminder time: a chip with "8:00 AM"; tap it to change hour, minutes and AM/PM with big buttons (no typing). */
+const HOURS = Array.from({ length: 12 }, (_, i) => String(i + 1));
+const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
+
 function TimePick({ value, open, onOpen, onChange, onRemove }: { value: string; open: boolean; onOpen: () => void; onChange: (v: string) => void; onRemove?: () => void }) {
   const { c, lang } = useApp();
   const d = useDir();
@@ -411,7 +415,6 @@ function TimePick({ value, open, onOpen, onChange, onRemove }: { value: string; 
       </View>
     </Press>
   );
-  const MINS = [0, 15, 30, 45];
   return (
     <View style={{ width: open ? '100%' : undefined, gap: sc(8) }}>
       <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(4) }}>
@@ -433,39 +436,14 @@ function TimePick({ value, open, onOpen, onChange, onRemove }: { value: string; 
       </View>
       {open ? (
         <View style={{ backgroundColor: c.panel2, borderRadius: sc(16), padding: sc(12), gap: sc(12) }}>
-          {/* hour */}
-          <View style={{ flexDirection: d.row, alignItems: 'center', justifyContent: 'space-between' }}>
-            {step('−', () => set(h12 === 1 ? 12 : h12 - 1, m, pm), ar ? 'ساعة أقل' : 'hour down')}
-            <View style={{ alignItems: 'center' }}>
-              <Txt v="num" size={40} latin>
-                {`${h12}:${String(m).padStart(2, '0')}`}
-              </Txt>
-            </View>
-            {step('+', () => set(h12 === 12 ? 1 : h12 + 1, m, pm), ar ? 'ساعة أكثر' : 'hour up')}
-          </View>
-          {/* minutes */}
-          <View style={{ flexDirection: d.row, gap: sc(6) }}>
-            {MINS.map((x) => (
-              <Press key={x} onPress={() => set(h12, x, pm)} style={{ flex: 1 }} accessibilityLabel={`:${String(x).padStart(2, '0')}`}>
-                <View style={{ height: 40, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: m === x ? c.lime : c.panel }}>
-                  <Txt w={800} size={13} latin color={m === x ? c.onLime : c.fg}>
-                    {`:${String(x).padStart(2, '0')}`}
-                  </Txt>
-                </View>
-              </Press>
-            ))}
-          </View>
-          {/* AM / PM */}
-          <View style={{ flexDirection: d.row, gap: sc(6) }}>
-            {[false, true].map((p) => (
-              <Press key={String(p)} onPress={() => set(h12, m, p)} style={{ flex: 1 }} accessibilityLabel={ampm(p)}>
-                <View style={{ height: 40, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: pm === p ? c.lime : c.panel }}>
-                  <Txt w={800} size={13} color={pm === p ? c.onLime : c.fg}>
-                    {ar ? (p ? 'مساءً' : 'صباحًا') : p ? 'PM' : 'AM'}
-                  </Txt>
-                </View>
-              </Press>
-            ))}
+          {/* rolling wheels: hour, minute (every minute), AM/PM */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sc(6) }}>
+            <Wheel values={HOURS} index={h12 - 1} onChange={(i) => set(i + 1, m, pm)} width={sc(64)} label={ar ? 'الساعة' : 'hour'} latin />
+            <Txt v="num" size={26} latin>
+              :
+            </Txt>
+            <Wheel values={MINUTES} index={m} onChange={(i) => set(h12, i, pm)} width={sc(64)} label={ar ? 'الدقائق' : 'minutes'} latin />
+            <Wheel values={[ar ? 'صباحًا' : 'AM', ar ? 'مساءً' : 'PM']} index={pm ? 1 : 0} onChange={(i) => set(h12, m, i === 1)} width={sc(84)} label={ar ? 'صباحًا أو مساءً' : 'AM or PM'} />
           </View>
         </View>
       ) : null}
