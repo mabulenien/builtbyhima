@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 
 import { ymd } from "../data/coach";
-import { messageText, motivKey, planMotivation } from "../data/motivationPick";
+import { daySlots, messageText, motivKey, planMotivation } from "../data/motivationPick";
 import { ramadanNames } from "../data/sample";
 import { arCount } from "../i18n/arCount";
 import { notificationsAllowed, onNotificationsAllowed } from "../data/supplements";
@@ -118,6 +118,7 @@ export function Reminders() {
     mealsDone,
     waterMl,
     waterLog,
+    goal,
   } = useApp();
   const { week, meals, streak, workoutsDone, trainedDates, workoutWaiting, mealsWaiting } = useData();
   // trained today = any set logged today (the workout does not have to be finished)
@@ -139,10 +140,10 @@ export function Reminders() {
         missed: i === 0 && missed,
       };
     });
-    const next = planMotivation(motiv ?? { plan: {}, used: [] }, days, lang, ramadan, coached);
+    const next = planMotivation(motiv ?? { plan: {}, used: [] }, days, lang, ramadan, coached, goal);
     if (next) set({ motiv: next });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onboarded, lang, ramadan, coached, checkinDay, missed, week.length, new Date().toDateString()]);
+  }, [onboarded, lang, ramadan, coached, goal, checkinDay, missed, week.length, new Date().toDateString()]);
   const motivSig = Object.keys(motiv?.plan ?? {}).length + ":" + (motiv?.used.length ?? 0);
 
   // open the screen a reminder points at
@@ -314,6 +315,23 @@ export function Reminders() {
             url: "/(tabs)", cat: "word",
           });
         }
+        // the day's other moments from Hima: midday food, before training, the evening craving hour, before sleep
+        if (reminders.motivation ?? true) {
+          const info = { date: day, rest: !!plan.rest, checkin: false, missed: false };
+          for (const [slot, h, mi] of daySlots(info, ramadan, coached, goal)) {
+            // already trained today: no "time to train" push
+            if (i === 0 && slot === 2 && trainedToday && !ramadan) continue;
+            const w2 = messageText(motiv?.plan[motivKey(lang, day, slot)], lang);
+            if (!w2) continue;
+            jobs.push({
+              id: `${PREFIX}motiv:${i}:${slot}`,
+              title: coached ? (ar ? "هيما 🧡" : "Hima 🧡") : ar ? "تذكير 🧡" : "Reminder 🧡",
+              body: w2,
+              date: at(day, h, mi),
+              url: "/(tabs)", cat: "word",
+            });
+          }
+        }
         // streak saver: tonight only, when today's training isn't logged yet (made again when it is)
         if (i === 0 && reminders.workout && !workoutWaiting && !plan.rest && !trainedToday && streak >= 2) {
           jobs.push({
@@ -462,6 +480,7 @@ export function Reminders() {
     ramadan,
     checkinDay,
     coached,
+    goal,
     onboarded,
     waterGoal,
     dayKey,

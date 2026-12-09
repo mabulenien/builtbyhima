@@ -28,29 +28,43 @@ function catFor(day: DayInfo, i: number, ramadan: boolean, coached: boolean): Mo
   if (ramadan && i % 2 === 0) return 'd';
   if (day.rest) return 'r';
   const doy = Math.floor(day.date.getTime() / 86400000);
-  const turn: MotivationCat[] = coached ? ['w', 'h', 'm', 'f', 's', 'i', 'h', 'w', 'f'] : ['w', 'm', 'f', 's', 'i', 'w', 'f'];
+  // the morning word: often the "get up, lazy morning" kind
+  const turn: MotivationCat[] = coached ? ['l', 'h', 'm', 'l', 's', 'i', 'h', 'm', 'l'] : ['l', 'm', 'l', 's', 'i', 'm', 'l'];
   return turn[doy % turn.length];
 }
 
-/** Fills the plan for the given days. Returns null when nothing changed. */
+/** The day's moments after the morning word: [slot, hour, minute, kind].
+ * Midday food, before training (or a mindset word on rest days), the evening craving hour
+ * (or "eat enough" when building muscle), and a calm word before sleep. Ramadan: before iftar and after taraweeh. */
+export function daySlots(day: DayInfo, ramadan: boolean, coached: boolean, goal: string): [number, number, number, MotivationCat][] {
+  const evening: MotivationCat = goal === 'muscle' ? 'g' : 'n';
+  if (ramadan) return [[2, 17, 0, 'd'], [3, 23, 0, evening]];
+  const doy = Math.floor(day.date.getTime() / 86400000);
+  const night: MotivationCat[] = coached ? ['r', 's', 'h', 'i', 'r'] : ['r', 's', 'i', 'r', 's'];
+  return [
+    [1, 13, 0, 'f'],
+    [2, 17, 30, day.rest ? 'i' : 'w'],
+    [3, 21, 0, evening],
+    [4, 22, 45, night[doy % night.length]],
+  ];
+}
+
+/** Fills the plan for the given days (the morning word plus the day's other moments). Returns null when nothing changed. */
 export function planMotivation(
   st: MotivState,
   days: DayInfo[],
   lang: 'en' | 'ar',
   ramadan: boolean,
   coached: boolean,
+  goal = 'fat',
 ): MotivState | null {
   const plan = { ...st.plan };
   let used = [...st.used];
   let changed = false;
   const set = lang === 'ar' ? motivationAR : motivationEN;
   const coachRe = lang === 'ar' ? COACH_AR : COACH_EN;
-  days.forEach((day, i) => {
-    const key = `${lang}:${ymd(day.date)}`;
-    // today's word changes to a "welcome back" one if a missed day shows up, otherwise it stays
-    const had = plan[key];
-    if (had && !(day.missed && had.split(':')[1] !== 'x')) return;
-    let cat = catFor(day, i, ramadan, coached);
+  const pick = (key: string, cat0: MotivationCat) => {
+    let cat = cat0;
     if (!coached && (cat === 'h' || cat === 'c')) cat = 'i';
     const lines = set[cat];
     // check-in day lines only (some talk about "tomorrow")
@@ -67,6 +81,18 @@ export function planMotivation(
     plan[key] = id;
     used.push(id);
     changed = true;
+  };
+  days.forEach((day, i) => {
+    const key = `${lang}:${ymd(day.date)}`;
+    // today's word changes to a "welcome back" one if a missed day shows up, otherwise it stays
+    const had = plan[key];
+    if (!(had && !(day.missed && had.split(':')[1] !== 'x'))) pick(key, catFor(day, i, ramadan, coached));
+    for (const [slot, , , cat] of daySlots(day, ramadan, coached, goal)) {
+      const k2 = `${key}:${slot}`;
+      // planned for another kind (goal or Ramadan changed): pick again
+      if (plan[k2]?.split(':')[1] === (coached || (cat !== 'h' && cat !== 'c') ? cat : 'i')) continue;
+      pick(k2, cat);
+    }
   });
   if (!changed) return null;
   // keep only the last 30 days of the plan
@@ -79,7 +105,7 @@ export function planMotivation(
   return { plan, used };
 }
 
-export const motivKey = (lang: 'en' | 'ar', d: Date) => `${lang}:${ymd(d)}`;
+export const motivKey = (lang: 'en' | 'ar', d: Date, slot?: number) => `${lang}:${ymd(d)}${slot ? `:${slot}` : ''}`;
 
 /** A quote to share with other people: no coach voice, short enough for a story. Different each time. */
 export function shareQuote(lang: 'en' | 'ar', not?: string): string {

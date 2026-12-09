@@ -52,7 +52,7 @@ export const cleanCaption = (s: string) => !BLOCKED_EN.test(s) && !BLOCKED_AR.te
 /** a display name as shown to others: one that breaks the word rule is never shown */
 export const safeName = (s?: string | null) => (s && cleanCaption(s) ? s : '—');
 
-const SAMPLE_NAMES = ['Omar K.', 'Sara M.', 'Youssef A.', 'Nour H.', 'Karim E.', 'Laila S.', 'Ahmed R.', 'Mariam T.', 'Hassan F.'];
+const SAMPLE_NAMES = ['Omar Khaled', 'Sara Mostafa', 'Youssef Adel', 'Nour Hassan', 'Karim Ezzat', 'Laila Samir', 'Ahmed Reda', 'Mariam Tarek', 'Hassan Fouad'];
 const SAMPLE: Record<Metric, number[]> = {
   workouts: [7, 6, 6, 5, 5, 4, 4, 3, 2],
   progress: [92, 81, 74, 66, 58, 47, 39, 30, 22],

@@ -106,7 +106,7 @@ const W = {
     "أنت تختار ما يراه الآخرون. الصور فقط عندما تنشرها.",
   ],
   name: ["Name shown to others", "الاسم الظاهر للآخرين"],
-  nameHint: ["e.g. Omar K.", "مثال: عمر ك."],
+  nameHint: ["e.g. Omar Khaled", "مثال: عمر خالد"],
   shareProgress: ["Show my progress to goal (%)", "أظهر نسبة تقدّمي نحو الهدف"],
   shareHealth: ["Show my steps and calories", "أظهر خطواتي وسعراتي"],
   shareHealthD: [
@@ -189,12 +189,30 @@ const hue = (s: string) =>
     [...s].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 7
   ];
 
+/** Members who joined with the old short name ("Omar K.") get their first and second name. */
+function useFullName(cm: CM) {
+  const { name } = useApp();
+  const m = cm.member;
+  useEffect(() => {
+    if (!m || cm.demo) return;
+    const parts = (name || "").trim().split(/\s+/);
+    if (parts.length < 2) return;
+    const old = `${parts[0]} ${parts[1][0]}.`;
+    const full = parts.slice(0, 2).join(" ").slice(0, 24);
+    if (m.display_name === old && full !== old) {
+      cm.join({ display_name: full, share_progress: m.share_progress, share_health: m.share_health });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [m?.display_name, name]);
+}
+
 export default function Community() {
   const { c, lang } = useApp();
   const d = useDir();
   const L = useL(W);
   const { session } = useData();
   const cm = useCommunity(session?.user.id ?? null, lang);
+  useFullName(cm);
   const [tab, setTab] = useState<"board" | "wall">("board");
   const [settings, setSettings] = useState(false);
 
@@ -266,6 +284,7 @@ export function CommunitySection() {
   const L = useL(W);
   const { session } = useData();
   const cm = useCommunity(session?.user.id ?? null, useApp().lang);
+  useFullName(cm);
   const [tab, setTab] = useState<"board" | "wall">("board");
 
   if (cm.member === null)
@@ -863,9 +882,8 @@ function Join({
   const d = useDir();
   const L = useL(W);
   const first = (myName || "").trim().split(/\s+/);
-  const suggested = first[0]
-    ? `${first[0]}${first[1] ? ` ${first[1][0]}.` : ""}`
-    : "";
+  // first and second name (e.g. "Omar Khaled"), as the owner asked
+  const suggested = first.slice(0, 2).join(" ").slice(0, 24);
   const [name, setName] = useState(cm.member?.display_name ?? suggested);
   const [sp, setSp] = useState(cm.member?.share_progress ?? true);
   const [sh, setSh] = useState(cm.member?.share_health ?? false);
