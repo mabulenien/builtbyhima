@@ -8,6 +8,8 @@ type Bridge = {
   sendWeek?(json: string): void;
   watchReady(): boolean;
   sendLive?(json: string): void;
+  /** the phone's reminders, so the watch rings them itself (same ids: the system shows one) */
+  sendNotes?(json: string): void;
   lastWatchLive?(): string;
   /** a set / action message is handled: the native inbox lets it go */
   ackWatch?(key: string): void;
@@ -86,6 +88,18 @@ export function sendWeekToWatch(weekJson: string, todayJson: string) {
   try {
     if (native?.sendWeek) native.sendWeek(weekJson);
     else native?.sendToday(todayJson);
+  } catch {
+    // never break the app for the watch
+  }
+}
+
+/** One reminder as the watch schedules it (at = epoch ms). */
+export type WatchNote = { id: string; title: string; body: string; at: number; cat: string; url: string; mealId?: string | null };
+
+/** All the phone's coming reminders (the whole list each time: the watch drops any not in it). */
+export function sendNotesToWatch(lang: 'en' | 'ar', notes: WatchNote[]) {
+  try {
+    native?.sendNotes?.(JSON.stringify({ lang, notes }));
   } catch {
     // never break the app for the watch
   }

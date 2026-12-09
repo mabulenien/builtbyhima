@@ -126,3 +126,73 @@ final class NoteActions: NSObject, UNUserNotificationCenterDelegate {
     done([.banner, .sound])
   }
 }
+
+/// The phone's reminders, rung by the watch itself with the SAME ids. Apple mirrors a phone reminder to the
+/// watch only while the phone is locked; with a copy on each side the system shows one, at the best place.
+final class WatchNotes {
+  static let shared = WatchNotes()
+  private let prefix = "rem:"
+  private let seenKey = "bbh.notes.last"
+
+  struct Note: Decodable {
+    let id: String
+    let title: String
+    let body: String
+    let at: Double
+    let cat: String
+    let url: String?
+    let mealId: String?
+  }
+  struct List: Decodable {
+    let lang: String?
+    let notes: [Note]
+  }
+
+  /// The whole list each time: reminders not in it are dropped (turned off, eaten, already trained...).
+  func apply(_ json: String) {
+    let d = UserDefaults.standard
+    if d.string(forKey: seenKey) == json { return }
+    guard let data = json.data(using: .utf8), let list = try? JSONDecoder().decode(List.self, from: data) else { return }
+    let center = UNUserNotificationCenter.current()
+    center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+      center.getPendingNotificationRequests { pending in
+        let ours = pending.map(\.identifier).filter { $0.hasPrefix(self.prefix) }
+        center.removePendingNotificationRequests(withIdentifiers: ours)
+        guard granted else { return }
+        self.setCategories(ar: list.lang == "ar")
+        let now = Date().timeIntervalSince1970
+        for n in list.notes where n.id.hasPrefix(self.prefix) && n.at / 1000 > now + 5 {
+          let c = UNMutableNotificationContent()
+          c.title = n.title
+          c.body = n.body
+          c.sound = .default
+          c.categoryIdentifier = n.cat
+          var info: [String: Any] = [:]
+          if let u = n.url { info["url"] = u }
+          if let m = n.mealId { info["mealId"] = m }
+          c.userInfo = info
+          let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: Date(timeIntervalSince1970: n.at / 1000))
+          let req = UNNotificationRequest(identifier: n.id, content: c, trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false))
+          center.add(req)
+        }
+        DispatchQueue.main.async { d.set(json, forKey: self.seenKey) }
+      }
+    }
+  }
+
+  /// The same buttons as on the phone (Start workout, I ate it, +250 ml...).
+  private func setCategories(ar: Bool) {
+    func L(_ en: String, _ a: String) -> String { ar ? a : en }
+    let fg: UNNotificationActionOptions = [.foreground]
+    let cats: [UNNotificationCategory] = [
+      UNNotificationCategory(identifier: "workout", actions: [UNNotificationAction(identifier: "start", title: L("Start workout", "ابدأ التمرين"), options: fg)], intentIdentifiers: [], options: []),
+      UNNotificationCategory(identifier: "meal", actions: [UNNotificationAction(identifier: "eaten", title: L("I ate it ✓", "تناولتها ✓"), options: [])], intentIdentifiers: [], options: []),
+      UNNotificationCategory(identifier: "water", actions: [
+        UNNotificationAction(identifier: "w250", title: L("+250 ml", "+250 مل"), options: []),
+        UNNotificationAction(identifier: "w500", title: L("+500 ml", "+500 مل"), options: []),
+      ], intentIdentifiers: [], options: []),
+      UNNotificationCategory(identifier: "rest", actions: [UNNotificationAction(identifier: "next", title: L("Next set", "المجموعة التالية"), options: fg)], intentIdentifiers: [], options: []),
+    ] + ["word", "streak", "restday", "checkin"].map { UNNotificationCategory(identifier: $0, actions: [], intentIdentifiers: [], options: []) }
+    UNUserNotificationCenter.current().setNotificationCategories(Set(cats))
+  }
+}

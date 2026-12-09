@@ -51,6 +51,11 @@ public class WatchBridgeModule: Module {
       WatchLink.shared.sendLive(json)
     }
 
+    /// {"lang","notes":[{id,title,body,at,cat,url,mealId}]}: the phone's coming reminders, rung by the watch too.
+    Function("sendNotes") { (json: String) in
+      WatchLink.shared.send(notes: json)
+    }
+
     /// The last live state the watch sent (when the app was not listening yet), or "".
     Function("lastWatchLive") { () -> String in
       WatchLink.shared.lastLiveFromWatch ?? ""
@@ -163,11 +168,28 @@ final class WatchLink: NSObject, WCSessionDelegate {
     flush(queue: true)
   }
 
+  private let notesKey = "bbh.watch.notes"
+
+  /// The reminders list: in the app context (latest wins) and once in the queue (arrives with the app closed).
+  func send(notes: String) {
+    let d = UserDefaults.standard
+    if d.string(forKey: notesKey) == notes { return }
+    d.set(notes, forKey: notesKey)
+    activate()
+    guard WCSession.isSupported() else { return }
+    let s = WCSession.default
+    guard s.activationState == .activated, s.isPaired, s.isWatchAppInstalled else { return }
+    try? s.updateApplicationContext(context)
+    s.outstandingUserInfoTransfers.filter { $0.userInfo["notes"] != nil }.forEach { $0.cancel() }
+    s.transferUserInfo(["notes": notes])
+  }
+
   private var context: [String: Any] {
     var ctx: [String: Any] = ["at": Date().timeIntervalSince1970]
     if let w = UserDefaults.standard.string(forKey: weekKey) { ctx["week"] = w }
     if let t = UserDefaults.standard.string(forKey: todayKey) { ctx["today"] = t }
     if let l = UserDefaults.standard.string(forKey: liveKey) { ctx["live"] = l }
+    if let n = UserDefaults.standard.string(forKey: notesKey) { ctx["notes"] = n }
     return ctx
   }
 

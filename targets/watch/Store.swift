@@ -1278,6 +1278,7 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
     let t = todayData.flatMap { try? JSONDecoder().decode(WDay.self, from: $0) }
     // an old copy (older than the watch's own last change, kept across launches) is skipped in takeLive
     if let live = ctx["live"] as? String { applyLive(live) }
+    if let notes = ctx["notes"] as? String { WatchNotes.shared.apply(notes) }
     guard w != nil || t != nil else { return }
     DispatchQueue.main.async {
       if let w, let weekData {

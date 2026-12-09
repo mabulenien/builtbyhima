@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
+import { sendNotesToWatch } from "../../modules/watch-bridge";
 import { router } from "expo-router";
 import { onWatchAction } from "../../modules/watch-bridge";
 import { useEffect, useRef, useState } from "react";
@@ -274,9 +275,15 @@ export function Reminders() {
             ),
           ),
       );
-      if (!anyOn || cancelled) return;
+      if (!anyOn || cancelled) {
+        if (!cancelled) sendNotesToWatch(lang, []);
+        return;
+      }
       // not allowed yet: skip quietly (no system prompt from here)
-      if (!allowed || !(await notificationsAllowed()) || cancelled) return;
+      if (!allowed || !(await notificationsAllowed()) || cancelled) {
+        if (!cancelled) sendNotesToWatch(lang, []);
+        return;
+      }
 
       const now = new Date();
       const jobs: {
@@ -459,6 +466,13 @@ export function Reminders() {
           },
         }).catch(() => {});
       }
+      // the watch rings the same reminders itself, with the same ids (so they show on the watch also
+      // while the phone is in use; when both ring, the system shows one)
+      if (!cancelled)
+        sendNotesToWatch(
+          lang,
+          soon.map((j) => ({ id: j.id, title: j.title, body: j.body, at: j.date.getTime(), cat: j.cat, url: j.url, mealId: j.mealId ?? null })),
+        );
     })();
     return () => {
       cancelled = true;
