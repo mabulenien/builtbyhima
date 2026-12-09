@@ -4,6 +4,7 @@ import React, { useEffect, useRef } from 'react';
 import { AccessibilityInfo, AccessibilityRole, AccessibilityState, Animated, Easing, Image, Insets, Platform, Pressable, StyleProp, StyleSheet, View, ViewProps, ViewStyle } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
+import { avatarImage } from '../data/avatars';
 import { useApp, useDir } from '../state/app';
 import { sc } from '../theme/scale';
 import { Icon, IconName } from './Icon';
@@ -475,10 +476,14 @@ const faces = { m: require('../../assets/brand/face-m.png'), f: require('../../a
 
 /** Circle avatar: the head of the app's character, a man or a woman to match the person. */
 // `of` draws someone else (the coach); without it the avatar is the user's own character
-export function Avatar({ size = 34, onPress, of }: { name?: string; size?: number; onPress?: () => void; of?: 'male' | 'female' }) {
-  const { c, sex: mine, lang } = useApp();
+export function Avatar({ size = 34, onPress, of, id, uri }: { name?: string; size?: number; onPress?: () => void; of?: 'male' | 'female'; /** someone else's avatar id */ id?: string | null; /** someone else's photo */ uri?: string | null }) {
+  const { c, sex: mine, lang, avatar, avatarPhoto } = useApp();
   const sex = of ?? mine;
   const s = sc(size);
+  // whose: another person's (id / uri), or mine when no "of" is given
+  const own = !of && id === undefined && uri === undefined;
+  const photo = uri ?? (own && avatar === 'photo' ? avatarPhoto : null);
+  const icon = avatarImage(own ? avatar : id);
   const inner = (
     <View
       style={{
@@ -491,10 +496,16 @@ export function Avatar({ size = 34, onPress, of }: { name?: string; size?: numbe
         borderColor: c.limeText,
         overflow: 'hidden',
         alignItems: 'center',
-        justifyContent: 'flex-end',
+        justifyContent: photo || icon ? 'center' : 'flex-end',
       }}
     >
-      <Image source={sex === 'female' ? faces.f : faces.m} style={{ width: s * 0.92, height: s * 0.92 }} resizeMode="contain" />
+      {photo ? (
+        <Image source={{ uri: photo }} style={{ width: s, height: s }} resizeMode="cover" />
+      ) : icon ? (
+        <Image source={icon} style={{ width: s, height: s }} resizeMode="cover" />
+      ) : (
+        <Image source={sex === 'female' ? faces.f : faces.m} style={{ width: s * 0.92, height: s * 0.92 }} resizeMode="contain" />
+      )}
     </View>
   );
   return onPress ? (

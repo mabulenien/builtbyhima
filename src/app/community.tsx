@@ -31,6 +31,7 @@ import {
   ReportReason,
   useCommunity,
 } from "../data/community";
+import { avatarImage } from "../data/avatars";
 import { goBack } from "../data/nav";
 import { supportMailto } from "./legal";
 import { useL } from "../i18n/local";
@@ -189,10 +190,24 @@ const hue = (s: string) =>
     [...s].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 7
   ];
 
-/** Members who joined with the old short name ("Omar K.") get their first and second name. */
+/** Members who joined with the old short name ("Omar K.") get their first and second name.
+ *  Also sends the avatar picked in Profile, so other members see it. */
 function useFullName(cm: CM) {
-  const { name } = useApp();
+  const { name, avatar, avatarPhoto, avatarSent, set } = useApp();
   const m = cm.member;
+  const want = avatar === "photo" ? (avatarPhoto ? `photo:${avatarPhoto}` : null) : avatar ?? null;
+  useEffect(() => {
+    // sent already, and the server still has one (someone who left and joined again gets it sent again)
+    if (!m || cm.demo || !want || (want === avatarSent && m.avatar)) return;
+    let live = true;
+    cm.setAvatar(avatar === "photo" ? "photo" : want, avatarPhoto).then((err) => {
+      if (live && !err) set({ avatarSent: want });
+    });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!m, m?.avatar, want, avatarSent]);
   useEffect(() => {
     if (!m || cm.demo) return;
     const parts = (name || "").trim().split(/\s+/);
@@ -449,6 +464,8 @@ function Board({ cm }: { cm: CM }) {
                     <View>
                       <Initials
                         name={r.me ? L("you") : r.display_name}
+                        av={r.av}
+                        me={r.me}
                         size={i === 1 ? 64 : 50}
                         ring={MEDAL[r.rank - 1] ?? c.line}
                       />
@@ -539,7 +556,7 @@ function Board({ cm }: { cm: CM }) {
                 >
                   {r.rank}
                 </Txt>
-                <Initials name={r.me ? L("you") : r.display_name} size={30} />
+                <Initials name={r.me ? L("you") : r.display_name} av={r.av} me={r.me} size={30} />
                 <Txt
                   w={r.me ? 800 : 700}
                   size={13}
@@ -601,7 +618,7 @@ function PostCard({ p, cm }: { p: Post; cm: CM }) {
   return (
     <Card pad={12}>
       <View style={{ flexDirection: d.row, alignItems: "center", gap: sc(10) }}>
-        <Initials name={p.name} size={36} />
+        <Initials name={p.name} av={p.av} me={p.mine} size={36} />
         <View style={{ flex: 1 }}>
           <Txt w={800} size={13.5} autoDir align="start">
             {p.name}
@@ -832,12 +849,39 @@ function Initials({
   name,
   size,
   ring,
+  av,
+  me,
 }: {
   name: string;
   size: number;
   ring?: string;
+  /** their avatar: an icon id ('m01'...) or a link to their photo */
+  av?: string | null;
+  /** my own row: show the avatar I picked on this phone */
+  me?: boolean;
 }) {
+  const { avatar, avatarPhoto } = useApp();
   const s = sc(size);
+  const mine = me ? (avatar === "photo" ? avatarPhoto : avatar) : null;
+  const pick = mine ?? av;
+  const icon = avatarImage(pick);
+  const uri = !icon && pick && /^(https?|file|blob|data|ph|content):/.test(pick) ? pick : null;
+  if (icon || uri)
+    return (
+      <View
+        style={{
+          width: s,
+          height: s,
+          borderRadius: s / 2,
+          backgroundColor: "#030A0D",
+          borderWidth: ring ? 2.5 : 1.5,
+          borderColor: ring ?? "#FC931F",
+          overflow: "hidden",
+        }}
+      >
+        <Image source={icon ?? { uri: uri! }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
+      </View>
+    );
   const col = hue(name);
   // Arabic letters join together, so Arabic names show one letter
   const arabic = /[\u0600-\u06FF]/.test(name);

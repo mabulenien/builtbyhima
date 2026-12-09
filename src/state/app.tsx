@@ -46,6 +46,12 @@ type Persisted = {
   comebackFor?: string;
   /** days the program week was paused for breaks (Coach yourself) */
   pausedDays?: number;
+  /** the person's avatar: 'm01'...'f10', or 'photo' (their own picture at avatarPhoto) */
+  avatar?: string;
+  /** local file of their own avatar photo */
+  avatarPhoto?: string;
+  /** the avatar already sent to the community (so it is sent once) */
+  avatarSent?: string;
   /** longest run of training days so far */
   bestStreak?: number;
   /** self-coached users: the program they are running */

@@ -7,6 +7,7 @@ import { ActivityIndicator, Platform, View } from 'react-native';
 
 import { useActivity } from '../components/Activity';
 
+import { AvatarPicker } from '../components/AvatarPicker';
 import { Icon, IconName } from '../components/Icon';
 import { askFace, canLock } from '../components/Lock';
 import { NotifPrompt } from '../components/NotifPrompt';
@@ -49,6 +50,7 @@ export default function Profile() {
   const showTesting = __DEV__ || app.isCoach || data.profile?.role === 'coach';
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [pickAv, setPickAv] = useState(false);
 
   const leave = () => {
     app.reset();
@@ -101,10 +103,19 @@ export default function Profile() {
 
   return (
     <Screen>
+      <AvatarPicker open={pickAv} onClose={() => setPickAv(false)} />
       <Rise i={0}>
         <Row gap={12}>
           <IconBtn name="back" mirror onPress={goBack} label={t('common.back')} />
-          <Avatar name={app.name || 'B'} size={52} />
+          <Press onPress={() => setPickAv(true)} accessibilityLabel={app.lang === 'ar' ? 'غيّر صورتك الرمزية' : 'Change avatar'}>
+            <View>
+              <Avatar name={app.name || 'B'} size={52} />
+              {/* small pencil: the avatar can be changed */}
+              <View style={{ position: 'absolute', right: -2, bottom: -2, width: sc(20), height: sc(20), borderRadius: sc(10), backgroundColor: c.orange, borderWidth: 2, borderColor: c.bg, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="cam" size={sc(10)} color="#fff" strokeWidth={2.2} />
+              </View>
+            </View>
+          </Press>
           <View style={{ flex: 1 }}>
             <Txt w={800} size={17}>
               {app.name || 'BuiltByHima'}

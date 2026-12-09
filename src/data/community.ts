@@ -8,12 +8,15 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
 export type Metric = 'workouts' | 'progress' | 'steps' | 'calories';
-export type Member = { user_id: string; display_name: string; share_progress: boolean; share_health: boolean };
-export type RankRow = { user_id: string; display_name: string; value: number; rank: number; me: boolean };
+export type Member = { user_id: string; display_name: string; share_progress: boolean; share_health: boolean; avatar?: string | null };
+/** av: the person's avatar id ('m01'...) or a signed link to their own photo */
+export type RankRow = { user_id: string; display_name: string; value: number; rank: number; me: boolean; av?: string | null };
 export type Post = {
   id: string;
   user_id: string;
   name: string;
+  /** the poster's avatar: an id ('m01'...) or a signed link to their photo */
+  av?: string | null;
   kind: 'before_after' | 'milestone' | 'workout' | 'meal' | 'proof';
   caption: string | null;
   before?: string | null;
@@ -79,6 +82,22 @@ async function signed(path?: string | null) {
   return data?.signedUrl ?? null;
 }
 
+/** A member's avatar as something to show: an icon id stays as it is, an own photo becomes a signed link. */
+async function avatarOf(v?: string | null) {
+  if (!v) return null;
+  if (v.startsWith('photo:')) return signed(v.slice(6));
+  return v;
+}
+
+/** Avatars of many members at once (errors and an old table without the column give none). */
+async function avatarsFor(ids: string[]) {
+  const out = new Map<string, string | null>();
+  if (!ids.length) return out;
+  const { data } = await supabase.from('community_members').select('*').in('user_id', ids);
+  await Promise.all(((data ?? []) as Member[]).map(async (m) => out.set(m.user_id, await avatarOf(m.avatar).catch(() => null))));
+  return out;
+}
+
 export function useCommunity(uid: string | null, lang: 'en' | 'ar' = 'en') {
   const demo = !uid;
   const [member, setMember] = useState<Member | null | undefined>(demo ? undefined : undefined);
@@ -108,10 +127,12 @@ export function useCommunity(uid: string | null, lang: 'en' | 'ar' = 'en') {
     const ids = rows.map((r) => r.id as string);
     const people = [...new Set(rows.map((r) => r.user_id as string))];
     const [{ data: names }, { data: cheers }] = await Promise.all([
-      people.length ? supabase.from('community_members').select('user_id, display_name').in('user_id', people) : Promise.resolve({ data: [] as { user_id: string; display_name: string }[] }),
+      people.length ? supabase.from('community_members').select('*').in('user_id', people) : Promise.resolve({ data: [] as Member[] }),
       ids.length ? supabase.from('community_cheers').select('post_id, user_id').in('post_id', ids) : Promise.resolve({ data: [] as { post_id: string; user_id: string }[] }),
     ]);
-    const nameOf = new Map((names ?? []).map((n) => [n.user_id, n.display_name]));
+    const nameOf = new Map(((names ?? []) as Member[]).map((n) => [n.user_id, n.display_name]));
+    const avOf = new Map<string, string | null>();
+    await Promise.all(((names ?? []) as Member[]).map(async (n) => avOf.set(n.user_id, await avatarOf(n.avatar).catch(() => null))));
     const out: Post[] = [];
     for (const r of rows) {
       const cs = (cheers ?? []).filter((x) => x.post_id === r.id);
@@ -119,6 +140,7 @@ export function useCommunity(uid: string | null, lang: 'en' | 'ar' = 'en') {
         id: r.id as string,
         user_id: r.user_id as string,
         name: safeName(nameOf.get(r.user_id as string)),
+        av: avOf.get(r.user_id as string) ?? null,
         kind: r.kind as Post['kind'],
         caption: (r.caption as string) ?? null,
         before: await signed(r.before_path as string),
@@ -144,7 +166,9 @@ export function useCommunity(uid: string | null, lang: 'en' | 'ar' = 'en') {
     async (metric: Metric): Promise<RankRow[]> => {
       if (demo) return sampleBoard(metric, lang);
       const { data } = await supabase.rpc('community_leaderboard', { p_metric: metric });
-      return ((data ?? []) as RankRow[]).map((r) => ({ ...r, display_name: safeName(r.display_name), value: Number(r.value), rank: Number(r.rank) }));
+      const rows = (data ?? []) as RankRow[];
+      const avs = await avatarsFor(rows.map((r) => r.user_id)).catch(() => new Map<string, string | null>());
+      return rows.map((r) => ({ ...r, display_name: safeName(r.display_name), value: Number(r.value), rank: Number(r.rank), av: avs.get(r.user_id) ?? null }));
     },
     [demo, lang],
   );
@@ -161,12 +185,45 @@ export function useCommunity(uid: string | null, lang: 'en' | 'ar' = 'en') {
     [uid, loadMember],
   );
 
+  /** Show my avatar to others: an icon id, or my own photo (uploaded to my folder). Quietly does nothing if the server is not ready. */
+  const setAvatar = useCallback(
+    async (choice: string | null, localPhoto?: string | null) => {
+      if (!uid) return 'not_signed_in';
+      let value: string | null = choice;
+      if (choice === 'photo') {
+        if (!localPhoto) return 'failed';
+        try {
+          const buf = await (await fetch(localPhoto)).arrayBuffer();
+          // a new name each time (the wall's photos can be added and removed, not replaced)
+          const path = `${uid}/avatar-${Date.now()}.jpg`;
+          const { error } = await supabase.storage.from('community-photos').upload(path, new Uint8Array(buf), { contentType: 'image/jpeg' });
+          if (error) return 'failed';
+          value = `photo:${path}`;
+        } catch {
+          return 'failed';
+        }
+      }
+      const old = member?.avatar;
+      const { error } = await supabase.from('community_members').update({ avatar: value }).eq('user_id', uid);
+      if (error) {
+        if (value?.startsWith('photo:')) await supabase.storage.from('community-photos').remove([value.slice(6)]).catch(() => null);
+        return 'failed';
+      }
+      // the old photo is not needed any more
+      if (old?.startsWith('photo:') && old !== value) await supabase.storage.from('community-photos').remove([old.slice(6)]).catch(() => null);
+      setMember((m) => (m ? { ...m, avatar: value } : m));
+      return null;
+    },
+    [uid, member?.avatar],
+  );
+
   // Leaving takes my posts (and their photos) off the wall too, then the membership.
   const leave = useCallback(async () => {
     if (!uid) return 'not_signed_in';
     const { data: rows, error: readErr } = await supabase.from('community_posts').select('id, before_path, after_path').eq('user_id', uid);
     if (readErr) return 'failed';
     const paths = ((rows ?? []) as { before_path: string | null; after_path: string | null }[]).flatMap((r) => [r.before_path, r.after_path]).filter((x): x is string => !!x);
+    if (member?.avatar?.startsWith('photo:')) paths.push(member.avatar.slice(6));
     if ((rows ?? []).length) {
       const { error } = await supabase.from('community_posts').delete().eq('user_id', uid);
       if (error) return 'failed';
@@ -177,7 +234,7 @@ export function useCommunity(uid: string | null, lang: 'en' | 'ar' = 'en') {
     setPosts([]);
     setMember(null);
     return null;
-  }, [uid]);
+  }, [uid, member?.avatar]);
 
   /** Copy two check-in photos to the wall's own folder and post them. */
   const postBeforeAfter = useCallback(
@@ -308,5 +365,5 @@ export function useCommunity(uid: string | null, lang: 'en' | 'ar' = 'en') {
     [uid],
   );
 
-  return { demo, member: demo ? ({ user_id: 'you', display_name: 'You', share_progress: true, share_health: true } as Member) : member, posts, board, join, leave, postBeforeAfter, postToday, cheer, report, block, remove, reload: loadPosts };
+  return { demo, setAvatar, member: demo ? ({ user_id: 'you', display_name: 'You', share_progress: true, share_health: true } as Member) : member, posts, board, join, leave, postBeforeAfter, postToday, cheer, report, block, remove, reload: loadPosts };
 }
