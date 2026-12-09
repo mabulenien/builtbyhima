@@ -488,18 +488,28 @@ export default function BuildWorkout() {
                 ))}
               </View>
             ) : null}
+            <Txt size={11} muted align="center">
+              {swapFrom === null ? b('wSwapHint') : b('wSwapNow', { day: dayName(swapFrom) })}
+            </Txt>
             {plan.map((d, i) => (
               <Card
                 key={d.id}
                 pad={12}
+                border={swapFrom === i ? c.limeText : undefined}
                 onPress={
-                  d.rest
-                    ? undefined
-                    : () => {
-                        setDayIx(i);
-                        setStep(2);
-                      }
+                  swapFrom !== null
+                    ? () => swapTo(i)
+                    : d.rest
+                      ? () => {}
+                      : () => {
+                          setDayIx(i);
+                          setStep(2);
+                        }
                 }
+                onLongPress={() => {
+                  setSwapFrom(i);
+                  thud();
+                }}
               >
                 <Row between>
                   <Row gap={10}>
