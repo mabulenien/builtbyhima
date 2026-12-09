@@ -107,6 +107,7 @@ export function Reminders() {
     reminders,
     lang,
     ramadan,
+    ramadanMonth,
     checkinDay,
     coached,
     onboarded,
@@ -355,7 +356,7 @@ export function Reminders() {
         if (reminders.meals) {
           const count = meals.meals.length;
           const times = mealTimes(count, ramadan);
-          const names = ramadan ? ramadanNames(count, ar) : null;
+          const names = ramadan ? ramadanNames(count, ar, ramadanMonth) : null;
           const main = mainMeals(count, ramadan);
           const wd = (fday.getDay() + 1) % 7; // 0 = Saturday
           meals.meals.slice(0, times.length).forEach((meal, mi) => {

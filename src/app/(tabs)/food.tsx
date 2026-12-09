@@ -40,6 +40,8 @@ export default function Food() {
     mealSwap,
     set,
     ramadan,
+    ramadanMonth,
+    setFasting,
     showToast,
     coached,
     snaps,
@@ -96,7 +98,7 @@ export default function Food() {
   const slack = Math.max(30, Math.round(target.kcal * 0.03));
   const over = eatenKcal - target.kcal > slack ? eatenKcal - target.kcal : 0;
   const left = Math.max(0, Math.round(target.kcal - eatenKcal));
-  const names = ramadan ? ramadanNames(meals.length, ar) : null;
+  const names = ramadan ? ramadanNames(meals.length, ar, ramadanMonth) : null;
 
   const toggle = (id: string) => {
     thud();
@@ -236,13 +238,18 @@ export default function Food() {
               </View>
               <View style={{ flex: 1, gap: sc(2) }}>
                 <Txt w={800} size={14}>
-                  {t("food.ramadanOn")}
+                  {t(ramadanMonth ? "food.ramadanOn" : "food.fastingOn")}
                 </Txt>
                 <Txt size={12} muted>
-                  {tr(
-                    "Same calories and protein, eaten between Iftar and Suhoor. Break the fast with water and dates, drink 2–3 L before Suhoor, and train 60–90 min before Iftar or after Taraweeh.",
-                    "نفس السعرات والبروتين بين الإفطار والسحور. أفطِر على ماء وتمر، واشرب 2–3 لتر قبل السحور، وتمرّن قبل الإفطار بساعة أو ساعة ونصف أو بعد التراويح.",
-                  )}
+                  {ramadanMonth
+                    ? tr(
+                        "Same calories and protein in 3 meals: Iftar, After Taraweeh, and Suhoor (your first and last meals together). Break the fast with water and dates, drink 2–3 L before Suhoor, and train 60–90 min before Iftar or after Taraweeh.",
+                        "نفس السعرات والبروتين في 3 وجبات: الإفطار، ثم بعد التراويح، ثم السحور (وجبتك الأولى والأخيرة معاً). أفطِر على ماء وتمر، واشرب 2–3 لتر قبل السحور، وتمرّن قبل الإفطار بساعة أو ساعة ونصف أو بعد التراويح.",
+                      )
+                    : tr(
+                        "Same calories and protein in 3 meals: Iftar, an evening meal, and Suhoor (your first and last meals together). Break the fast with water and dates, drink 2–3 L before Suhoor, and train 60–90 min before Iftar or in the evening.",
+                        "نفس السعرات والبروتين في 3 وجبات: الإفطار، ثم وجبة المساء، ثم السحور (وجبتك الأولى والأخيرة معاً). أفطِر على ماء وتمر، واشرب 2–3 لتر قبل السحور، وتمرّن قبل الإفطار بساعة أو ساعة ونصف أو في المساء.",
+                      )}
                 </Txt>
               </View>
             </Row>
@@ -367,7 +374,7 @@ export default function Food() {
           />
           <ActionTile
             icon="moon"
-            title={t("food.ramadan")}
+            title={t(ramadanMonth ? "food.ramadan" : "food.fasting")}
             sub={
               ramadan
                 ? tr("On · tap to turn off", "مفعّل · اضغط للإيقاف")
@@ -375,8 +382,8 @@ export default function Food() {
             }
             on={ramadan}
             onPress={() => {
-              if (!ramadan) showToast(t("food.ramadanToast"));
-              set({ ramadan: !ramadan });
+              if (!ramadan) showToast(t(ramadanMonth ? "food.ramadanToast" : "food.fastingToast"));
+              setFasting(!ramadan);
             }}
           />
         </Row>

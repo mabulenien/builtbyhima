@@ -280,7 +280,10 @@ const en = {
   'food.snap': 'Snap a meal',
   'food.ramadan': 'Ramadan mode',
   'food.ramadanOn': 'Ramadan mode on',
-  'food.ramadanToast': 'Ramadan mode: meals move to Iftar and Suhoor',
+  'food.ramadanToast': 'Ramadan mode: Iftar, After Taraweeh, and Suhoor (your first and last meals together)',
+  'food.fasting': 'Fasting mode',
+  'food.fastingOn': 'Fasting mode on',
+  'food.fastingToast': 'Fasting mode: Iftar, an evening meal, and Suhoor (your first and last meals together)',
 
   // 07 check-in
   'ci.title': '{day} check-in',
@@ -751,7 +754,10 @@ const ar: Record<StringKey, string> = {
   'food.snap': 'صوّر طبقك',
   'food.ramadan': 'وضع رمضان',
   'food.ramadanOn': 'وضع رمضان مفعّل',
-  'food.ramadanToast': 'وضع رمضان: وُزّعت وجباتك على الإفطار والسحور',
+  'food.ramadanToast': 'وضع رمضان: الإفطار، ثم وجبة بعد التراويح، ثم السحور (وجبتك الأولى والأخيرة معاً)',
+  'food.fasting': 'وضع الصيام',
+  'food.fastingOn': 'وضع الصيام مفعّل',
+  'food.fastingToast': 'وضع الصيام: الإفطار، ثم وجبة المساء، ثم السحور (وجبتك الأولى والأخيرة معاً)',
 
   'ci.title': 'متابعة {day}',
   'ci.week': 'الأسبوع {n}',

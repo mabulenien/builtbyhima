@@ -11,6 +11,7 @@ import { claimThisDevice, checkThisDevice } from '../lib/device';
 import { forgetPushToken } from '../components/PushToken';
 import { callFunction, supabase } from '../lib/supabase';
 import { week as builtInWeek, type Exercise, type PlanDay } from '../data/plan';
+import { fastingMeals } from '../data/ramadan';
 import { mealPlan as builtInMeals, mealsFor, type Meal } from '../data/sample';
 import { foodDayStart, Goal, Sex, useApp } from './app';
 
@@ -1155,7 +1156,11 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       profile: p,
       week,
       todayWorkout: week[0],
-      meals: mealsFor(data.meals, foodDayStart(!!app.ramadan)),
+      meals: (() => {
+        const m = mealsFor(data.meals, foodDayStart(!!app.ramadan));
+        // fasting / Ramadan: Iftar, the evening meal, and Suhoor (first + last meals together); same totals
+        return app.ramadan ? { ...m, meals: fastingMeals(m.meals) } : m;
+      })(),
       workoutWaiting: !!p?.coached && p.role !== 'coach' && !!data.noWorkout,
       mealsWaiting: !!p?.coached && p.role !== 'coach' && !!data.noMeals,
       checkins: data.checkins,

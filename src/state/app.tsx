@@ -3,6 +3,7 @@ import { getLocales } from 'expo-localization';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, I18nManager, useColorScheme } from 'react-native';
 
+import { ramadanKey } from '../data/ramadan';
 import { Lang, StringKey, translate } from '../i18n/strings';
 import type { Food } from '../data/foods';
 import { dark, light, Palette } from '../theme/tokens';
@@ -47,7 +48,10 @@ type Persisted = {
   cardioMachine: CardioMachine;
   cardioMin?: number;
   cardioDone: boolean;
+  /** Fasting mode turned on by the person (outside Ramadan). */
   ramadan: boolean;
+  /** The Ramadan (its start date) in which the person turned Ramadan mode off. */
+  ramadanOff?: string;
   messages: ChatMessage[];
   lastCheckin?: { weight: number; bf: number };
   /** the food day today's meal and water ticks belong to (YYYY-MM-DD, see foodDay(): noon to noon in Ramadan) */
@@ -166,12 +170,18 @@ export function foodDayStart(ramadan: boolean, now: Date = new Date()): Date {
 /** Training ticks (workout, cardio) always follow the calendar day. */
 const calendarDay = () => ymdOf(new Date());
 
+/** Is fasting mode on now: on by itself during Ramadan (unless turned off for this Ramadan), else the person's switch. */
+export function fastingOn(s: { ramadan: boolean; ramadanOff?: string }, now: Date = new Date()): boolean {
+  const rk = ramadanKey(now);
+  return rk ? s.ramadanOff !== rk : !!s.ramadan;
+}
+
 const FOOD_RESET = { mealsDone: {}, mealSwap: {}, mealAte: {}, snaps: [], waterLog: [] } as const;
 const TRAIN_RESET = { workoutDone: false, cardioDone: false, cardioMin: undefined } as const;
 
 /** Clear what belongs to a finished day: food/water on the food day, training on the calendar day. */
 function rollDay(prev: Persisted): Persisted {
-  const fd = foodDay(prev.ramadan);
+  const fd = foodDay(fastingOn(prev));
   const cd = calendarDay();
   // saved by an older version (day was new Date().toDateString()): today's ticks stay
   const s = prev.day === new Date().toDateString() ? { ...prev, day: fd, trainDay: prev.trainDay ?? cd } : prev;
@@ -205,6 +215,10 @@ type Ctx = Persisted & {
   reset: () => void;
   toast: string | null;
   showToast: (msg: string) => void;
+  /** It is the month of Ramadan now (the switch is called Ramadan mode, and is on by itself). */
+  ramadanMonth: boolean;
+  /** Turn fasting / Ramadan mode on or off. */
+  setFasting: (on: boolean) => void;
 };
 
 const AppContext = createContext<Ctx | null>(null);
@@ -223,7 +237,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const saved = { ...defaults, ...JSON.parse(raw) } as Persisted;
           // a new day starts with nothing ticked
           setState(rollDay(saved));
-        } else setState((s) => ({ ...s, day: foodDay(s.ramadan), trainDay: calendarDay() }));
+        } else setState((s) => ({ ...s, day: foodDay(fastingOn(s)), trainDay: calendarDay() }));
       })
       .catch(() => {})
       .finally(() => setHydrated(true));
@@ -258,11 +272,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     toastTimer.current = setTimeout(() => setToast(null), 2600);
   }, []);
 
+  const setFasting = useCallback((on: boolean) => {
+    const rk = ramadanKey();
+    setState((s) => (rk ? { ...s, ramadanOff: on ? undefined : rk } : { ...s, ramadan: on }));
+  }, []);
+
   const value = useMemo<Ctx>(() => {
     const isDark = state.themePref === 'auto' ? scheme !== 'light' : state.themePref === 'dark';
     const rtl = state.lang === 'ar';
     return {
       ...state,
+      // everywhere in the app "ramadan" means: fasting meals and the noon-to-noon food day are on now
+      ramadan: fastingOn(state),
+      ramadanMonth: !!ramadanKey(),
+      setFasting,
       hydrated,
       t: (key, vars) => translate(state.lang, key, vars),
       waterMl: state.waterLog.reduce((sum, e) => sum + e.ml, 0),
@@ -280,7 +303,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       toast,
       showToast,
     };
-  }, [state, hydrated, scheme, set, reset, toast, showToast]);
+  }, [state, hydrated, scheme, set, reset, toast, showToast, setFasting]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

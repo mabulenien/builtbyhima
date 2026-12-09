@@ -111,10 +111,11 @@ export function alternatives(raw: Meal | undefined): MealDish[] {
 export const grouped = (v: number) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
 /** Ramadan names for the meals, by how many meals the plan has (Food tab and reminders use the same names). */
-export function ramadanNames(count: number, ar: boolean): string[] {
+export function ramadanNames(count: number, ar: boolean, month = true): string[] {
   const iftar = ar ? 'الإفطار' : 'Iftar';
   const suhoor = ar ? 'السحور' : 'Suhoor';
-  const after = ar ? 'بعد التراويح' : 'After Taraweeh';
+  // outside Ramadan (fasting mode) there is no Taraweeh: the second meal is the evening meal
+  const after = month ? (ar ? 'بعد التراويح' : 'After Taraweeh') : ar ? 'وجبة المساء' : 'Evening meal';
   const late = ar ? 'وجبة متأخرة' : 'Late meal';
   if (count <= 1) return [iftar];
   if (count === 2) return [iftar, suhoor];
