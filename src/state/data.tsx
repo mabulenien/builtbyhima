@@ -1161,8 +1161,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         // fasting / Ramadan: Iftar, the evening meal, and Suhoor (first + last meals together); same totals
         return app.ramadan ? { ...m, meals: fastingMeals(m.meals) } : m;
       })(),
-      workoutWaiting: !!p?.coached && p.role !== 'coach' && !!data.noWorkout,
-      mealsWaiting: !!p?.coached && p.role !== 'coach' && !!data.noMeals,
+      // no own plan yet (none, or only the starter copy every new account gets): a coached client waits
+      // for Hima's plan, a Coach-yourself user is asked to build their own. Nobody sees the starter plan.
+      workoutWaiting: !!p && p.role !== 'coach' && !!data.noWorkout,
+      mealsWaiting: !!p && p.role !== 'coach' && !!data.noMeals,
       checkins: data.checkins,
       weights: ws,
       program,

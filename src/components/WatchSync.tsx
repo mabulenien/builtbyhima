@@ -21,7 +21,10 @@ const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 export function WatchSync() {
   const { lang, mealsDone, waterMl, waterGoal, goalWeight, sex, mealAte = {}, mealSwap = {}, myFoods, motiv, checkinDay, workoutDone, ramadan, t } = useApp();
   const sx = sex === 'female' ? 'f' : 'm';
-  const { week, logSets, todaySets, streak, trainedDates, weights, meals, todaySlot, planMeals } = useData();
+  const { week: planWeek, logSets, todaySets, streak, trainedDates, weights, meals: planMealsToday, todaySlot, planMeals, workoutWaiting, mealsWaiting } = useData();
+  // no own plan yet: the watch gets no starter workout or meals either
+  const week = workoutWaiting ? [] : planWeek;
+  const meals = mealsWaiting ? { ...planMealsToday, kcal: 0, meals: [] } : planMealsToday;
   const todaySetsRef = useRef(todaySets);
   useEffect(() => {
     todaySetsRef.current = todaySets;

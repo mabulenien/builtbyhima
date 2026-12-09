@@ -119,7 +119,7 @@ export function Reminders() {
     waterMl,
     waterLog,
   } = useApp();
-  const { week, meals, streak, workoutsDone, trainedDates } = useData();
+  const { week, meals, streak, workoutsDone, trainedDates, workoutWaiting, mealsWaiting } = useData();
   // trained today = any set logged today (the workout does not have to be finished)
   const trainedToday = workoutDone || trainedDates.includes(ymd(new Date()));
   const ar = lang === "ar";
@@ -315,7 +315,7 @@ export function Reminders() {
           });
         }
         // streak saver: tonight only, when today's training isn't logged yet (made again when it is)
-        if (i === 0 && reminders.workout && !plan.rest && !trainedToday && streak >= 2) {
+        if (i === 0 && reminders.workout && !workoutWaiting && !plan.rest && !trainedToday && streak >= 2) {
           jobs.push({
             id: `${PREFIX}streak`,
             title: ar
@@ -329,7 +329,7 @@ export function Reminders() {
           });
         }
         // today's reminder is skipped once any set is logged today
-        if (reminders.workout && !plan.rest && !(i === 0 && trainedToday)) {
+        if (reminders.workout && !workoutWaiting && !plan.rest && !(i === 0 && trainedToday)) {
           const [h, m] = ramadan ? [16, 0] : [18, 0];
           const first = plan.exercises[0];
           jobs.push({
@@ -342,7 +342,7 @@ export function Reminders() {
             url: "/(tabs)/train", cat: "workout",
           });
         }
-        if (reminders.rest && plan.rest) {
+        if (reminders.rest && !workoutWaiting && plan.rest) {
           jobs.push({
             id: `${PREFIX}rest:${i}`,
             title: ar ? "يوم راحة 🌙" : "Rest day 🌙",
@@ -353,7 +353,7 @@ export function Reminders() {
             url: "/(tabs)", cat: "restday",
           });
         }
-        if (reminders.meals) {
+        if (reminders.meals && !mealsWaiting) {
           const count = meals.meals.length;
           const times = mealTimes(count, ramadan);
           const names = ramadan ? ramadanNames(count, ar, ramadanMonth) : null;
@@ -467,6 +467,8 @@ export function Reminders() {
     dayKey,
     mealKey,
     allowed,
+    workoutWaiting,
+    mealsWaiting,
   ]);
 
   return null;
