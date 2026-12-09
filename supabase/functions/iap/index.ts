@@ -128,6 +128,7 @@ async function apply(tx: Tx, userHint: string | null, autoRenew: boolean | null)
       .from('profiles')
       .update({ coached: true, package_name: p.en, package_weeks: p.weeks, package_start: (iso(tx.purchaseDate) ?? new Date().toISOString()).slice(0, 10) })
       .eq('id', user);
+    await welcomeOnce(user);
   }
   if (p.kind === 'self' && active) {
     // chose Coach yourself: train on their own, unless a Hima package is still running
@@ -152,6 +153,56 @@ async function apply(tx: Tx, userHint: string | null, autoRenew: boolean | null)
     }
   }
   return { ok: true, active, kind: p.kind, product: tx.productId, expires_at: row.expires_at };
+}
+
+// The first Hima package: Hima's welcome in the chat, with what he needs to build the plan.
+// Sent once per client (a renewal or a restore never sends it again). Never fails the purchase.
+const WELCOME_EN = `Welcome to 1-on-1 coaching with Hima! I'm glad you're here.
+
+To build your plan, send me these here in the chat:
+1. Your goal (lose fat, build muscle or both) and the weight you want to reach
+2. Your weight, height and age today
+3. Three photos: front, side and back (same light, fitted clothes)
+4. How many days a week you can train, and where (gym or home)
+5. Any injury, pain or health condition
+6. Foods you love, foods you don't eat, and what you usually eat in a day
+7. Your work hours and sleep times
+8. Any supplements or medicines you take
+
+As soon as I have them, I start building your workout and meal plan.`;
+const WELCOME_AR = `أهلًا بك في التدريب الخاص مع هيما! سعيد بانضمامك.
+
+لأبدأ في بناء خطتك، أرسل لي هنا في المحادثة:
+1. هدفك: خسارة الدهون أم بناء العضل أم الاثنان معًا، والوزن الذي تريد الوصول إليه
+2. وزنك وطولك وعمرك اليوم
+3. ثلاث صور: من الأمام ومن الجانب ومن الخلف (بالإضاءة نفسها وبملابس ضيقة)
+4. كم يومًا في الأسبوع تستطيع التمرين، وأين: في النادي أم في البيت
+5. أي إصابة أو ألم أو حالة صحية
+6. الأكلات التي تحبها، وما لا تأكله، وما تأكله عادة في يومك
+7. مواعيد عملك ونومك
+8. أي مكملات أو أدوية تتناولها
+
+بمجرد أن تصلني، أبدأ في تجهيز خطة التمرين والتغذية الخاصة بك.`;
+async function welcomeOnce(user: string) {
+  try {
+    const admin = db();
+    const { data: prof } = await admin.from('profiles').select('coach_id, lang').eq('id', user).maybeSingle();
+    let coach = prof?.coach_id as string | null | undefined;
+    if (!coach) {
+      const { data: c } = await admin.from('profiles').select('id').eq('role', 'coach').order('created_at').limit(1).maybeSingle();
+      coach = c?.id;
+      if (coach) await admin.from('profiles').update({ coach_id: coach }).eq('id', user);
+    }
+    if (!coach) return;
+    // already welcomed (either language): nothing more
+    const { data: sent, error: readErr } = await admin.from('messages').select('body').eq('client_id', user).eq('sender_id', coach).order('created_at').limit(200);
+    if (readErr) return; // unsure: better no welcome than two
+    if ((sent ?? []).some((m: { body: string }) => m.body.startsWith(WELCOME_EN.slice(0, 30)) || m.body.startsWith(WELCOME_AR.slice(0, 20)))) return;
+    const { error } = await admin.from('messages').insert({ client_id: user, sender_id: coach, body: prof?.lang === 'ar' ? WELCOME_AR : WELCOME_EN });
+    if (error) console.error('iap welcome: insert failed', error.message);
+  } catch (e) {
+    console.error('iap welcome:', String((e as Error)?.message ?? e));
+  }
 }
 
 // Apple's JWS checked with WebCrypto (see _shared/applejws.ts): used when the library refuses,

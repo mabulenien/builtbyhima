@@ -193,7 +193,9 @@ export default function Pro() {
         showToast(L(v.kind === 'hima' ? 'doneHima' : 'done'));
         await refresh();
         loadMine();
-        if (gated) router.replace('/(tabs)' as never);
+        // Hima: straight to the chat, where his welcome and what he needs to start are waiting
+        if (v.kind === 'hima') router.replace('/(tabs)/coach' as never);
+        else if (gated) router.replace('/(tabs)' as never);
       } else if (v.error === 'cancelled') return;
       // charged by Apple but not confirmed by our server yet: never say "nothing was charged"
       else if (retryable(v)) showToast(L('checking'));

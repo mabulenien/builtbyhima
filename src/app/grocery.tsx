@@ -136,6 +136,7 @@ export default function Grocery() {
     name: string,
     amount?: string,
     onRemove?: () => void,
+    detail?: string,
   ) => {
     const done = !!list.done[key];
     return (
@@ -152,6 +153,13 @@ export default function Grocery() {
             }}
           >
             {name}
+            {/* how the week's amount is made: per meal × meals a day × 7 days, and which meals */}
+            {detail ? (
+              <Txt size={11} muted>
+                {"\n"}
+                {detail}
+              </Txt>
+            ) : null}
           </Txt>
           {amount ? (
             <Txt size={12} muted latin>
@@ -283,7 +291,7 @@ export default function Grocery() {
               {g.items.map((it, i) => (
                 <View key={it.key}>
                   {i > 0 ? <Divider /> : null}
-                  {row(it.key, it.name, it.amount)}
+                  {row(it.key, it.name, it.amount, undefined, it.detail)}
                 </View>
               ))}
             </View>

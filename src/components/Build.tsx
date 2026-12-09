@@ -5,6 +5,7 @@ import { ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useB } from '../i18n/build';
+import { useData } from '../state/data';
 import { useApp, useDir } from '../state/app';
 import { sc } from '../theme/scale';
 import { Icon } from './Icon';
@@ -317,18 +318,23 @@ export function BuildEntry({ kind }: { kind: 'workout' | 'meals' }) {
   const b = useB();
   const d = useDir();
   const workout = kind === 'workout';
+  const data = useData();
+  // already built their own: the card edits it instead
+  const done = workout ? !data.workoutWaiting : !data.mealsWaiting;
+  const title = done ? (workout ? 'hubWorkoutEdit' : 'hubMealsEdit') : workout ? 'hubWorkout' : 'hubMeals';
+  const sub = done ? (workout ? 'hubWorkoutEditD' : 'hubMealsEditD') : workout ? 'hubWorkoutD' : 'hubMealsD';
   return (
-    <Press onPress={() => router.push(workout ? '/build/workout' : '/build/nutrition')} accessibilityLabel={b(workout ? 'hubWorkout' : 'hubMeals')}>
+    <Press onPress={() => router.push(workout ? '/build/workout' : '/build/nutrition')} accessibilityLabel={b(title)}>
       <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10), borderRadius: sc(18), borderWidth: 1, borderColor: c.limeText, backgroundColor: c.panel, paddingVertical: sc(10), paddingHorizontal: sc(12) }}>
         <View style={{ width: sc(32), height: sc(32), borderRadius: sc(16), backgroundColor: c.lime, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name={workout ? 'train' : 'food'} size={sc(15)} color={c.onLime} />
         </View>
         <View style={{ flex: 1 }}>
           <Txt w={800} size={13.5}>
-            {b(workout ? 'hubWorkout' : 'hubMeals')}
+            {b(title)}
           </Txt>
           <Txt size={11} muted>
-            {b(workout ? 'hubWorkoutD' : 'hubMealsD')}
+            {b(sub)}
           </Txt>
         </View>
         <View style={{ transform: d.mirror }}>

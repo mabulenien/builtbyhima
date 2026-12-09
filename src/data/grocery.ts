@@ -8,6 +8,8 @@ export type GroceryItem = {
   name: string;
   amount: string;
   group: GroupId;
+  /** how the amount adds up: "180 g × 4 meals a day × 7 days · Breakfast, Lunch…" */
+  detail?: string;
 };
 export type GroupId = "protein" | "carbs" | "veg" | "dairy" | "other";
 
@@ -119,13 +121,45 @@ function parsePart(part: string): Entry[] {
   return out;
 }
 
-type Acc = { name: string; en: string; qty: Record<string, number>; bare: number };
+type Acc = { name: string; en: string; qty: Record<string, number>; bare: number; each: number[]; meals: string[] };
 
-function put(acc: Map<string, Acc>, key: string, name: string, en: string, e: Entry) {
-  const a = acc.get(key) ?? { name, en, qty: {}, bare: 0 };
-  if (e.qty > 0) a.qty[e.unit] = (a.qty[e.unit] ?? 0) + e.qty;
-  else a.bare += 1;
+function put(acc: Map<string, Acc>, key: string, name: string, en: string, e: Entry, meal: string) {
+  const a = acc.get(key) ?? { name, en, qty: {}, bare: 0, each: [], meals: [] };
+  if (e.qty > 0) {
+    a.qty[e.unit] = (a.qty[e.unit] ?? 0) + e.qty;
+    a.each.push(e.qty);
+  } else a.bare += 1;
+  if (meal && !a.meals.includes(meal)) a.meals.push(meal);
   acc.set(key, a);
+}
+
+/** "180 g × 4 meals a day × 7 days · in Breakfast, Lunch": how the week's amount is made */
+function detailText(a: Acc, ar: boolean) {
+  const units = Object.keys(a.qty);
+  const r = (x: number) => (Math.round(x * 10) / 10).toString();
+  const u = units[0];
+  const one = (q: number) =>
+    u === "g" ? `${r(q)} ${ar ? "جم" : "g"}` : u === "ml" ? `${r(q)} ${ar ? "مل" : "ml"}` : u === "slice" ? (ar ? `${r(q)} شريحة` : `${r(q)} ${q === 1 ? "slice" : "slices"}`) : r(q);
+  let how = "";
+  if (units.length === 1 && a.each.length) {
+    const same = a.each.every((x) => x === a.each[0]);
+    const perDay = a.each.length / 7;
+    if (same && Number.isInteger(perDay)) {
+      const k = perDay;
+      how = ar
+        ? k === 1
+          ? `${one(a.each[0])} يوميًا × 7 أيام`
+          : `${one(a.each[0])} في ${k === 2 ? "وجبتين" : `${k} وجبات`} يوميًا × 7 أيام`
+        : k === 1
+          ? `${one(a.each[0])} a day × 7 days`
+          : `${one(a.each[0])} × ${k} meals a day × 7 days`;
+    } else {
+      const day = a.qty[u] / 7;
+      how = ar ? `نحو ${one(day)} يوميًا × 7 أيام` : `about ${one(day)} a day × 7 days`;
+    }
+  }
+  const where = a.meals.length ? (ar ? `في: ${a.meals.join("، ")}` : `in ${a.meals.join(", ")}`) : "";
+  return [how, where].filter(Boolean).join(" · ");
 }
 
 function amountText(a: Acc, ar: boolean) {
@@ -169,7 +203,7 @@ export function weeklyGrocery(
       const arParts = (dish.itemsAr || dish.itemsEn || "").split(/\s*·\s*/);
       const aligned = enParts.length === arParts.length;
       if (!ar) {
-        enParts.forEach((part) => parsePart(part).forEach((e) => put(acc, keyOf(e.name), e.name, e.name, e)));
+        enParts.forEach((part) => parsePart(part).forEach((e) => put(acc, keyOf(e.name), e.name, e.name, e, m.en)));
         continue;
       }
       // Arabic: shown in Arabic, saved under the English item's key (same position in the line)
@@ -177,7 +211,7 @@ export function weeklyGrocery(
         const enE = aligned ? parsePart(enParts[i]) : [];
         parsePart(part).forEach((e, j) => {
           const en = enE[j]?.name;
-          put(acc, en ? keyOf(en) : `ar:${keyOf(e.name)}`, e.name, en ?? e.name, e);
+          put(acc, en ? keyOf(en) : `ar:${keyOf(e.name)}`, e.name, en ?? e.name, e, m.ar);
         });
       });
     }
@@ -193,6 +227,7 @@ export function weeklyGrocery(
       name: a.name.charAt(0).toUpperCase() + a.name.slice(1),
       amount: amountText(a, ar),
       group,
+      detail: detailText(a, ar),
     });
     out.set(group, list);
   }

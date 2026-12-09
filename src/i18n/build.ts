@@ -35,6 +35,10 @@ const text = {
   // hub (Plans tab)
   hubTitle: ['Build your own plan', 'ابنِ خطتك بنفسك'],
   hubSub: ['We guide you step by step. It takes about 3 minutes each.', 'نرشدك خطوة بخطوة. كل خطة تستغرق نحو 3 دقائق.'],
+  hubWorkoutEdit: ['Edit my workout', 'تعديل تمريني'],
+  hubWorkoutEditD: ['Change exercises, days or the whole plan', 'غيّر التمارين أو الأيام أو الخطة كلها'],
+  hubMealsEdit: ['Edit my meals', 'تعديل وجباتي'],
+  hubMealsEditD: ['Change foods, meals or the whole meal plan', 'غيّر الأطعمة أو الوجبات أو خطة الأكل كلها'],
   hubWorkout: ['Build my workout', 'ابنِ تمريني'],
   hubWorkoutD: ['Days, exercises, abs and cardio', 'الأيام والتمارين والبطن والكارديو'],
   hubMeals: ['Build my meals', 'ابنِ وجباتي'],
