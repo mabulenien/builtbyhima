@@ -64,6 +64,8 @@ export type ClientDetail = {
   workout: { days: PlanDay[] } | null;
   meals: { kcal: number; protein: number; carbs: number; fat: number; water: number; meals: Meal[] } | null;
   notes: string;
+  /** free access given by the coach, last day included (null = off, 2099-12-31 = no end) */
+  free_until?: string | null;
 };
 
 export type ChatMsg = { id: string; client_id: string; sender_id: string; body: string; created_at: string; read_at: string | null; state?: 'sending' | 'failed'; kind?: 'text' | 'voice' | 'photo' | 'card'; audio_path?: string | null; image_path?: string | null; duration_ms?: number | null; /** a voice note still on this phone (being sent, or a sample) */ local_uri?: string };

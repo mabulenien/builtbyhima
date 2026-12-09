@@ -58,8 +58,10 @@ export default function Onboarding() {
   const clamped = (label: string, v: number, min: number, max: number) =>
     app.showToast(ar ? `${label}: يُقبل من ${min} إلى ${max}، فضُبط على ${v}.` : `${label} must be ${min}–${max}, so it was set to ${v}.`);
 
+  // the name is known already (Sign in with Apple shared it, or the profile has one): never asked again
+  const knownName = !edit && !!data.session ? (prof?.full_name?.trim() ?? '') : '';
   const next = async () => {
-    if (step === 1 && !v.name.trim()) return app.showToast(ar ? 'اكتب اسمك' : 'Type your name');
+    if (step === 1 && !knownName && !v.name.trim()) return app.showToast(ar ? 'اكتب اسمك' : 'Type your name');
     if (step === 1 && !picked.sex) return app.showToast(t('ob.pick'));
     if (step === 2 && !picked.goal) return app.showToast(t('ob.pick'));
     if (step === 3 && !picked.how) return app.showToast(t('ob.pick'));
@@ -88,7 +90,7 @@ export default function Onboarding() {
     if (saving) return;
     setSaving(true);
     const err = await data.saveProfile({
-      full_name: v.name.trim(),
+      full_name: knownName || v.name.trim(),
       sex: v.sex,
       goal: v.goal,
       // only sent when it really changes (never switched off for a Hima client)
@@ -136,13 +138,14 @@ export default function Onboarding() {
       <Bar value={step / TOTAL} delay={0} />
       <Rise key={`t${step}`}>
         <Txt v="display" size={28} style={{ marginTop: sc(4) }}>
-          {t(titles[step])}
+          {step === 1 && knownName ? t('ob.about.title') : t(titles[step])}
         </Txt>
       </Rise>
 
       <Rise key={`s${step}`} i={1} style={{ gap: sc(10) }}>
         {step === 1 && (
           <>
+            {knownName ? null : (
             <Card pad={4}>
               <TextInput
                 value={v.name}
@@ -163,6 +166,7 @@ export default function Onboarding() {
                 }}
               />
             </Card>
+            )}
             <Label style={{ marginTop: sc(6) }}>{t('ob.sex')}</Label>
             <Row gap={8}>
               {(['male', 'female'] as const).map((s) => (

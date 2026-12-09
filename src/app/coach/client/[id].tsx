@@ -9,7 +9,7 @@ import { ask } from '../../../components/Dash';
 import { Icon } from '../../../components/Icon';
 import { Screen } from '../../../components/Screen';
 import { Label, Txt } from '../../../components/Txt';
-import { Bar, Btn, Card, Divider, IconBtn, Pill, Press, Rise, Row, Seg, success } from '../../../components/ui';
+import { Bar, Btn, Card, Divider, IconBtn, Pill, Press, Rise, Row, Seg, success, Toggle } from '../../../components/ui';
 import { ClientDetail, flags, parseDay, pkg, ymd } from '../../../data/coach';
 import { goBack } from '../../../data/nav';
 import { METHOD_KEY, useK } from '../../../i18n/coach';
@@ -43,6 +43,7 @@ export default function CoachClient() {
   const [askMeals, setAskMeals] = useState(false);
   const [allCheckins, setAllCheckins] = useState(false);
   const font = lang === 'ar' ? 'Cairo_600SemiBold' : 'Inter_500Medium';
+  const [freeBusy, setFreeBusy] = useState(false);
 
   const { loadClient } = coach;
   // leaving with private notes typed but not saved: ask first
@@ -124,6 +125,32 @@ export default function CoachClient() {
     setNotesSaved(notes.trim());
     showToast(k('saved'));
   };
+  // free access: Coach-yourself level until a day (included); 2099-12-31 = no end, null = off
+  const FOREVER = '2099-12-31';
+  const todayYmd = ymd(new Date());
+  const freeUntil = detail?.free_until ?? null;
+  const freeLive = !!freeUntil && freeUntil.slice(0, 10) >= todayYmd;
+  const inMonths = (m: number) => {
+    const x = new Date();
+    const day = x.getDate();
+    x.setMonth(x.getMonth() + m);
+    // 31 Jan + 1 month: the last day of February, not early March
+    if (x.getDate() < day) x.setDate(0);
+    return ymd(x);
+  };
+  const setFree = async (until: string | null) => {
+    if (freeBusy) return;
+    if (!detail) return showToast(k('planLoading'));
+    setFreeBusy(true);
+    const ok = await coach.saveFreeAccess(id, until);
+    setFreeBusy(false);
+    if (!ok) return showToast(k('failed'));
+    success();
+    setDetail((x) => (x ? { ...x, free_until: until } : x));
+    showToast(k(until ? 'freeOn' : 'freeStopped'));
+  };
+  const freeDate = (s: string) => `${n(shortDate(s, lang))} ${n(s.slice(0, 4))}`;
+
   const edit = (kind: 'workout' | 'nutrition') => {
     // never open the builder before the real plan is here: saving an empty builder would replace it
     if (!detail) return showToast(k('planLoading'));
@@ -285,6 +312,44 @@ export default function CoachClient() {
               </Row>
             </>
           )}
+        </Card>
+      </Rise>
+
+      {/* free access: Coach yourself without paying, until an end date the coach picks */}
+      <Rise i={1}>
+        <Card>
+          <Row between>
+            <View style={{ flex: 1 }}>
+              <Label lime={freeLive}>{k('freeAccess')}</Label>
+              <Txt size={11.5} muted style={{ marginTop: sc(3) }}>
+                {freeLive
+                  ? freeUntil!.slice(0, 4) >= '2099'
+                    ? k('freeNoEnd')
+                    : k('freeUntil', { date: freeDate(freeUntil!) })
+                  : freeUntil
+                    ? k('freeEnded', { date: freeDate(freeUntil) })
+                    : k('freeAccessD')}
+              </Txt>
+            </View>
+            <Toggle on={freeLive} label={k('freeAccess')} onChange={(v) => setFree(v ? inMonths(1) : null)} />
+          </Row>
+          {freeLive ? (
+            <Row gap={6} style={{ marginTop: sc(10), flexWrap: 'wrap', opacity: freeBusy ? 0.5 : 1 }}>
+              {(
+                [
+                  ['free1m', inMonths(1)],
+                  ['free3m', inMonths(3)],
+                  ['free6m', inMonths(6)],
+                  ['free1y', inMonths(12)],
+                  ['freeForever', FOREVER],
+                ] as const
+              ).map(([key, until]) => (
+                <Pill key={key} lime={freeUntil === until} onPress={() => setFree(until)}>
+                  {k(key)}
+                </Pill>
+              ))}
+            </Row>
+          ) : null}
         </Card>
       </Rise>
 

@@ -114,7 +114,8 @@ function clean(r: Record<string, unknown>): InbodyScan {
   };
 }
 
-/** The signed-in person's scans, oldest first. sample=true while there are none (or no login). */
+/** The signed-in person's scans, oldest first. sample=true only without a login (a preview): a signed-in
+ *  person with no scans sees an empty state, never made-up numbers. */
 export function useInbody(uid: string | null) {
   const [scans, setScans] = useState<InbodyScan[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -130,7 +131,7 @@ export function useInbody(uid: string | null) {
   useEffect(() => {
     load();
   }, [load]);
-  const sample = loaded && scans.length === 0;
+  const sample = loaded && !uid;
   return { scans: sample ? sampleScans : scans, sample, loaded, reload: load };
 }
 

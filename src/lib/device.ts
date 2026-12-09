@@ -50,12 +50,28 @@ export async function deviceId(): Promise<string> {
   return cached;
 }
 
+/** The App Review demo account; Apple reviewers use several devices, so the one-phone rule is off for it. */
+export const REVIEW_EMAILS = ['appreview@builtbyhima.app'];
+
+/** Accounts the one-phone rule does not apply to: the coach (phone + MacBook together) and the review account. */
+async function exempt(): Promise<boolean> {
+  const user = (await supabase.auth.getSession()).data.session?.user;
+  if (!user) return false;
+  const email = (user.email ?? '').trim().toLowerCase();
+  if (email && REVIEW_EMAILS.includes(email)) return true;
+  if (roleCache?.uid === user.id) return roleCache.coach;
+  const { data: me, error } = await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle();
+  const coach = me?.role === 'coach';
+  if (!error && me) roleCache = { uid: user.id, coach };
+  return coach;
+}
+let roleCache: { uid: string; coach: boolean } | null = null;
+
 /** Right after a sign-in: make this phone the account's only phone and end the other logins. */
 export async function claimThisDevice() {
-  // the coach uses the phone and the MacBook at the same time: never end the coach's other logins
-  const uid = (await supabase.auth.getSession()).data.session?.user.id;
-  const { data: me } = uid ? await supabase.from('profiles').select('role').eq('id', uid).maybeSingle() : { data: null };
-  if (me?.role === 'coach') return;
+  // the coach uses the phone and the MacBook at the same time, and App Review uses several devices:
+  // never end their other logins
+  if (await exempt()) return;
   const id = await deviceId();
   const ok = await supabase.rpc('claim_device', { p_device: id, p_platform: Platform.OS }).then(
     (r) => !r.error,
@@ -70,6 +86,8 @@ export async function claimThisDevice() {
  * A login from before this rule (no phone saved yet) claims this phone.
  */
 export async function checkThisDevice(): Promise<'ok' | 'other' | 'offline'> {
+  // the coach and the App Review demo account are never signed out for using another device
+  if (await exempt().catch(() => false)) return 'ok';
   const id = await deviceId();
   const { data, error } = await supabase.from('account_devices').select('device_id').maybeSingle();
   if (error) return 'offline';

@@ -5,6 +5,7 @@ import Svg, { Circle, Polyline } from 'react-native-svg';
 
 import { ActivityCard, TodayBodyCard } from '../../components/Activity';
 import { Icon } from '../../components/Icon';
+import { NotifPrompt } from '../../components/NotifPrompt';
 import { live3d } from '../../components/Live3D';
 import { limeShades, Mannequin } from '../../components/Mannequin';
 import { PlanWaiting } from '../../components/PlanWaiting';
@@ -27,7 +28,7 @@ export default function Home() {
   const { c, t, n, lang, sex, name, mealsDone, waterMl, waterGoal, workoutDone, workoutFinished, cardioDone, showToast, checkinDay, coached, goalWeight, goal, isCoach, set, motiv } = useApp();
   const k = useK();
   const dir = useDir();
-  const { meals: mealPlan, todayWorkout, weights, streak, workoutWaiting, mealsWaiting, checkins, todaySets } = useData();
+  const { meals: mealPlan, todayWorkout, weights, streak, workoutWaiting, mealsWaiting, checkins, todaySets, workoutsDone } = useData();
   // one ticked set is not a finished workout: until Finish (or every set) it is "Continue (n/N)"
   const wp = workoutProgress(todayWorkout, (id) => todaySets(id));
   const d0 = new Date();
@@ -280,6 +281,13 @@ export default function Home() {
           </Card>
         </Row>
       </Rise>
+
+      {/* the soft "Turn on reminders?" card: never on the first open, only once the person has trained */}
+      {workoutsDone > 0 && !isCoach ? (
+        <Rise i={6}>
+          <NotifPrompt />
+        </Rise>
+      ) : null}
 
       <Rise i={6}>
         <TodayBodyCard />

@@ -58,6 +58,8 @@ async function reschedule(s: Saved, words: { title: string; ar: boolean; body: (
   const all = await Notifications.getAllScheduledNotificationsAsync().catch(() => []);
   await Promise.all(all.filter((x) => x.identifier.startsWith('supp:')).map((x) => Notifications.cancelScheduledNotificationAsync(x.identifier)));
   if (!s.reminders) return;
+  // not allowed yet: nothing is scheduled (and no prompt here)
+  if (!(await notificationsAllowed())) return;
   for (const it of s.items)
     for (const t of it.times) {
       const [h, m] = t.split(':').map(Number);
@@ -69,12 +71,44 @@ async function reschedule(s: Saved, words: { title: string; ar: boolean; body: (
     }
 }
 
+// Notification permission (Apple): never asked at launch or right after sign-up. Only at a useful
+// moment the person chose: turning a reminder on, the soft "Turn on reminders?" card, or after the
+// first finished workout. Until it is allowed, reminders are simply not scheduled (no prompt).
+const allowedListeners = new Set<() => void>();
+
+/** Called when notifications become allowed (so reminders and the push token are set up then). */
+export function onNotificationsAllowed(fn: () => void): () => void {
+  allowedListeners.add(fn);
+  return () => {
+    allowedListeners.delete(fn);
+  };
+}
+
+/** Allowed already? Never shows the system prompt. */
+export async function notificationsAllowed(): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
+  const cur = await Notifications.getPermissionsAsync().catch(() => null);
+  return !!cur?.granted;
+}
+
+/** 'undetermined' = never asked yet (the only time the system prompt can still show). */
+export async function notificationStatus(): Promise<'granted' | 'denied' | 'undetermined' | 'none'> {
+  if (Platform.OS === 'web') return 'none';
+  const cur = await Notifications.getPermissionsAsync().catch(() => null);
+  if (!cur) return 'none';
+  if (cur.granted) return 'granted';
+  return cur.canAskAgain ? 'undetermined' : 'denied';
+}
+
+/** Ask for notifications. Call only from something the person tapped (or after their first workout). */
 export async function askNotifications(): Promise<boolean> {
   if (Platform.OS === 'web') return false;
-  const cur = await Notifications.getPermissionsAsync();
-  if (cur.granted) return true;
-  const r = await Notifications.requestPermissionsAsync();
-  return r.granted;
+  const cur = await Notifications.getPermissionsAsync().catch(() => null);
+  if (cur?.granted) return true;
+  if (cur && !cur.canAskAgain) return false;
+  const r = await Notifications.requestPermissionsAsync().catch(() => null);
+  if (r?.granted) allowedListeners.forEach((fn) => fn());
+  return !!r?.granted;
 }
 
 export function useSupplements(words: { title: string; ar: boolean; body: (n: string, d: string, food: boolean) => string }) {
@@ -92,6 +126,11 @@ export function useSupplements(words: { title: string; ar: boolean; body: (n: st
     },
     [words],
   );
+  // notifications allowed later (a reminder switched on elsewhere): schedule the supplement reminders then
+  useEffect(() => {
+    if (!s) return;
+    return onNotificationsAllowed(() => reschedule(s, words));
+  }, [s, words]);
   const state = s ?? sample;
   const doneToday = state.taken[today()] ?? [];
   const doses = state.items.flatMap((it) => it.times.map((t) => ({ key: `${it.id}@${t}`, time: t, item: it }))).sort((a, b) => a.time.localeCompare(b.time));

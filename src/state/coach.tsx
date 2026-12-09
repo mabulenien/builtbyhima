@@ -64,6 +64,8 @@ type Ctx = {
     p: { name: string; weeks: number; start: string },
   ) => Promise<boolean>;
   saveNotes: (clientId: string, body: string) => Promise<boolean>;
+  /** free access (Coach-yourself level) until this day, included; null switches it off */
+  saveFreeAccess: (clientId: string, until: string | null) => Promise<boolean>;
   saveWorkout: (clientId: string, days: PlanDay[]) => Promise<string | null>;
   saveMeals: (clientId: string, plan: MealPlan) => Promise<string | null>;
   /**
@@ -436,7 +438,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
         if (!row || !demoStore.current) return null;
         return (demoStore.current.detail[id] ??= demoDetail(row));
       }
-      const [c, w, m, n] = await Promise.all([
+      const [c, w, m, n, free] = await Promise.all([
         allRows<CoachCheckin>((a, b) =>
           supabase
             .from("checkins")
@@ -466,6 +468,16 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
           .select("body")
           .eq("client_id", id)
           .maybeSingle(),
+        // read on its own: before the free-access SQL is run the column is missing, and the page still opens
+        supabase
+          .from("profiles")
+          .select("free_until")
+          .eq("id", id)
+          .maybeSingle()
+          .then(
+            (r) => (r.error ? null : ((r.data as { free_until?: string | null } | null)?.free_until ?? null)),
+            () => null,
+          ),
       ]);
       if (c.error) return null;
       return {
@@ -491,6 +503,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
             }
           : null,
         notes: n.data?.body ?? "",
+        free_until: free,
       };
     };
 
@@ -580,6 +593,20 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
           body,
           updated_at: new Date().toISOString(),
         });
+      return !error;
+    };
+
+    const saveFreeAccess = async (clientId: string, until: string | null) => {
+      if (demo) {
+        // sample clients: kept on this phone for the preview
+        const d = demoStore.current?.detail[clientId];
+        if (d) d.free_until = until;
+        return true;
+      }
+      const { error } = await supabase
+        .from("profiles")
+        .update({ free_until: until })
+        .eq("id", clientId);
       return !error;
     };
 
@@ -763,6 +790,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       loadClient,
       review,
       savePackage,
+      saveFreeAccess,
       saveNotes,
       saveWorkout,
       saveMeals,

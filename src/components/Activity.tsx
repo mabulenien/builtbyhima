@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { AppState, Platform, View } from 'react-native';
 
 import { useL } from '../i18n/local';
-import { connectHealth, DayActivity, readActivity, readiness, readTodayBody, sampleWeek, syncActivity, TodayBody } from '../lib/health';
+import { connectHealth, DayActivity, readActivity, readiness, readTodayBody, syncActivity, TodayBody } from '../lib/health';
 import { useApp, useDir } from '../state/app';
 import { useData } from '../state/data';
 import { sc } from '../theme/scale';
@@ -44,7 +44,7 @@ const KEY = 'bbh:health-on';
 const KEY_BODY = 'bbh:health-body-asked';
 const EMPTY: TodayBody = { sleepMin: 0, restingHr: 0, restingHrAvg: 0, hrv: 0, hrvAvg: 0, exerciseMin: 0 };
 
-/** Steps + active calories: real numbers once connected, a labelled sample before that. */
+/** Steps + active calories: real numbers once connected; nothing (no sample numbers) before that. */
 export function useActivity() {
   const { session } = useData();
   const uid = session?.user.id ?? null;
@@ -85,7 +85,7 @@ export function useActivity() {
   }, [load]);
 
   const real = on && !!days;
-  return { real, days: real ? days! : sampleWeek(), connect };
+  return { real, days: real ? days! : ([] as DayActivity[]), connect };
 }
 
 export function ActivityCard() {
@@ -94,13 +94,13 @@ export function ActivityCard() {
   const L = useL(W);
   const { real, days, connect } = useActivity();
   const today = days[days.length - 1];
-  const avg = Math.round(days.reduce((s, x) => s + x.steps, 0) / days.length);
+  const avg = days.length ? Math.round(days.reduce((s, x) => s + x.steps, 0) / days.length) : 0;
   const max = Math.max(...days.map((x) => x.steps), 1);
   const goal = 10000;
   const wd = (s: string) => new Date(`${s}T12:00:00`).toLocaleDateString(lang === 'ar' ? 'ar' : 'en-GB', { weekday: 'narrow' });
 
-  // not connected yet: no sample numbers, just what it is and one button
-  if (!real) {
+  // not connected yet (or nothing read): no sample numbers, just what it is and one button
+  if (!real || !today) {
     return (
       <Card>
         <Row gap={6}>

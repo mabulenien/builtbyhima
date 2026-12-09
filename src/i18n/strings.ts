@@ -91,6 +91,7 @@ const en = {
   // 02 onboarding
   'ob.step': 'Step {n} of {total} · about 1 min',
   'ob.name.title': "What's your\nname?",
+  'ob.about.title': 'A bit about\nyou',
   'ob.name.ph': 'Your first name',
   'ob.sex': 'I am',
   'ob.male': 'Male',
@@ -414,8 +415,8 @@ const en = {
   'pro.soon': 'Payments are switched on in the subscriptions part',
 
   // 11 me
-  'me.coached': 'Coached by Hima · since Nov 2026',
-  'me.self': 'Self-coached · since Nov 2026',
+  'me.coached': 'Coached by Hima',
+  'me.self': 'Self-coached',
   'me.package': 'My package',
   'me.active': 'Active',
   'me.pending': 'Hima is setting it up',
@@ -565,6 +566,7 @@ const ar: Record<StringKey, string> = {
 
   'ob.step': 'الخطوة {n} من {total} · دقيقة واحدة تقريباً',
   'ob.name.title': 'ما اسمك؟',
+  'ob.about.title': 'أخبرنا عنك',
   'ob.name.ph': 'اسمك الأول',
   'ob.sex': 'أنا',
   'ob.male': 'ذكر',
@@ -876,8 +878,8 @@ const ar: Record<StringKey, string> = {
   'pro.terms': 'الشروط · الخصوصية',
   'pro.soon': 'سيتوفر الدفع مع تحديث الاشتراكات',
 
-  'me.coached': 'مع المدرب هيما · منذ نوفمبر 2026',
-  'me.self': 'تتدرّب بمفردك · منذ نوفمبر 2026',
+  'me.coached': 'مع المدرب هيما',
+  'me.self': 'تتدرّب بمفردك',
   'me.package': 'اشتراكي',
   'me.active': 'مفعّل',
   'me.pending': 'قيد الإعداد',

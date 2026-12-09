@@ -9,14 +9,16 @@ import { useActivity } from '../components/Activity';
 
 import { Icon, IconName } from '../components/Icon';
 import { askFace, canLock } from '../components/Lock';
+import { NotifPrompt } from '../components/NotifPrompt';
 import { Screen } from '../components/Screen';
 import { Label, Txt } from '../components/Txt';
 import { Avatar, Bar, Card, Divider, IconBtn, Pill, Press, Rise, Row, Seg, Toggle } from '../components/ui';
 import { goBack } from '../data/nav';
+import { askNotifications, notificationStatus } from '../data/supplements';
 import { useK } from '../i18n/coach';
 import { useL } from '../i18n/local';
 import { useApp, useDir } from '../state/app';
-import { useData } from '../state/data';
+import { freeActive, useData } from '../state/data';
 import { sc } from '../theme/scale';
 
 const W = {
@@ -25,6 +27,11 @@ const W = {
   healthConnect: ['Connect', 'اربط'],
   needBuild: ['Reading health data works in the App Store version of the app.', 'قراءة البيانات الصحية تعمل في نسخة المتجر من التطبيق.'],
   denied: ['Allow steps and calories in your phone settings to see them here.', 'اسمح بالخطوات والسعرات من إعدادات هاتفك لتظهر هنا.'],
+  noPkg: ['No package yet', 'لا توجد باقة بعد'],
+  since: ['since {x}', 'منذ {x}'],
+  freeUntil: ['Free access until {x}', 'وصول مجاني حتى {x}'],
+  freeOpen: ['Free access', 'وصول مجاني'],
+  notifOff: ['Notifications are off for BuiltByHima. Turn them on in Settings > Notifications.', 'الإشعارات متوقفة لتطبيق BuiltByHima. فعّلها من الإعدادات ثم الإشعارات.'],
 } as const;
 
 // 11 · Me: package, reminders, theme (Dark / Light / Auto), language, health sync
@@ -76,7 +83,14 @@ export default function Profile() {
 
   const reminder = (key: keyof typeof reminders, icon: IconName, title: string, sub?: string) => (
     <ItemRow icon={icon} title={title} sub={sub}>
-      <Toggle on={reminders[key] ?? true} onChange={(v) => set({ reminders: { ...reminders, [key]: v } })} />
+      <Toggle
+        on={reminders[key] ?? true}
+        onChange={async (v) => {
+          set({ reminders: { ...reminders, [key]: v } });
+          // turning a reminder on is the moment to ask for notifications (never at first open)
+          if (v && Platform.OS !== 'web' && !(await askNotifications()) && (await notificationStatus()) === 'denied') showToast(L('notifOff'));
+        }}
+      />
     </ItemRow>
   );
   const chev = (
@@ -97,10 +111,28 @@ export default function Profile() {
             </Txt>
             <Txt size={11} muted>
               {t(app.coached ? 'me.coached' : 'me.self')}
+              {data.profile?.created_at
+                ? ` · ${L('since', {
+                    x: new Date(data.profile.created_at).toLocaleDateString(app.lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { month: 'short', year: 'numeric' }),
+                  })}`
+                : ''}
             </Txt>
             {data.session?.user.email ? (
               <Txt size={11} muted latin>
                 {data.session.user.email}
+              </Txt>
+            ) : null}
+            {data.profile && data.profile.role !== 'coach' && freeActive(data.profile.free_until) ? (
+              <Txt size={11} w={700} lime>
+                {data.profile.free_until!.slice(0, 4) >= '2099'
+                  ? L('freeOpen')
+                  : L('freeUntil', {
+                      x: new Date(`${data.profile.free_until!.slice(0, 10)}T12:00:00`).toLocaleDateString(app.lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                      }),
+                    })}
               </Txt>
             ) : null}
           </View>
@@ -136,18 +168,27 @@ export default function Profile() {
               <Label lime>{t('me.package')}</Label>
               {data.profile && !data.profile.package_name ? <Pill>{t('me.pending')}</Pill> : <Pill lime>{t('me.active')}</Pill>}
             </Row>
-            <Txt v="display" size={18} style={{ marginTop: sc(5), marginBottom: sc(8) }}>
-              {data.profile?.package_name || t('me.pkgName')}
-            </Txt>
-            <Bar value={p.week / p.total} />
-            <Row between style={{ marginTop: sc(6) }}>
-              <Txt size={11} muted>
-                {t('me.pkgWeek', { n: p.week, total: p.total })}
+            {data.profile && !(data.profile.package_start && data.profile.package_weeks) ? (
+              // no package yet: no made-up weeks or days left
+              <Txt v="display" size={18} style={{ marginTop: sc(5) }}>
+                {L('noPkg')}
               </Txt>
-              <Txt size={11} w={700}>
-                {t('me.left', { n: p.daysLeft })}
-              </Txt>
-            </Row>
+            ) : (
+              <>
+                <Txt v="display" size={18} style={{ marginTop: sc(5), marginBottom: sc(8) }}>
+                  {data.profile?.package_name || t('me.pkgName')}
+                </Txt>
+                <Bar value={p.week / p.total} />
+                <Row between style={{ marginTop: sc(6) }}>
+                  <Txt size={11} muted>
+                    {t('me.pkgWeek', { n: p.week, total: p.total })}
+                  </Txt>
+                  <Txt size={11} w={700}>
+                    {t('me.left', { n: p.daysLeft })}
+                  </Txt>
+                </Row>
+              </>
+            )}
           </Card>
         ) : (
           <Card highlight onPress={() => router.push('/pro')}>
@@ -166,6 +207,7 @@ export default function Profile() {
 
       <Rise i={2} style={{ gap: sc(8) }}>
         <Label>{t('me.reminders')}</Label>
+        <NotifPrompt />
         <Card padV={4} padH={12}>
           {reminder('meals', 'food', t('me.rMeals'), t('me.rMealsD'))}
           <Divider />

@@ -6,6 +6,7 @@ import Svg, { Polyline } from 'react-native-svg';
 import { Icon } from '../components/Icon';
 import { Screen } from '../components/Screen';
 import { Txt } from '../components/Txt';
+import { NotifPrompt } from '../components/NotifPrompt';
 import { Btn, Card, Rise, Row } from '../components/ui';
 import { useApp } from '../state/app';
 import { dayList, useData } from '../state/data';
@@ -104,6 +105,12 @@ export default function Report() {
         ) : null}
         {hr.length > 4 ? <HrGraph hr={hr} /> : null}
       </Rise>
+      {/* a workout just finished: a useful moment to offer reminders (the system prompt only after a tap) */}
+      {empty ? null : (
+        <Rise i={1}>
+          <NotifPrompt afterWorkout />
+        </Rise>
+      )}
       <Rise i={2} style={{ gap: sc(6) }}>
         {rows.map((r) => (
           <Card key={r.e.id} padV={10} padH={12}>

@@ -2,14 +2,14 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
 import { onWatchAction } from "../../modules/watch-bridge";
-import { useEffect, useRef } from "react";
-import { Platform } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AppState, Platform } from "react-native";
 
 import { ymd } from "../data/coach";
 import { messageText, motivKey, planMotivation } from "../data/motivationPick";
 import { ramadanNames } from "../data/sample";
 import { arCount } from "../i18n/arCount";
-import { askNotifications } from "../data/supplements";
+import { notificationsAllowed, onNotificationsAllowed } from "../data/supplements";
 import { foodDayStart, useApp } from "../state/app";
 import { useData } from "../state/data";
 
@@ -227,6 +227,25 @@ export function Reminders() {
     };
   }, []);
 
+  // notification permission: never asked here (Apple: only at a useful moment the person chose).
+  // When it becomes allowed (a reminder switched on, the soft prompt, or in Settings), schedule again.
+  const [allowed, setAllowed] = useState(false);
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    let live = true;
+    const check = () => notificationsAllowed().then((ok) => live && setAllowed(ok));
+    check();
+    const off = onNotificationsAllowed(() => live && setAllowed(true));
+    const sub = AppState.addEventListener("change", (st) => {
+      if (st === "active") check();
+    });
+    return () => {
+      live = false;
+      off();
+      sub.remove();
+    };
+  }, []);
+
   const dayKey = week.map((d) => `${d.id}:${d.rest ? 1 : 0}:${d.en}`).join("|");
   const mealKey = meals.meals.map((m) => `${m.id}:${m.en}`).join("|");
 
@@ -254,7 +273,8 @@ export function Reminders() {
           ),
       );
       if (!anyOn || cancelled) return;
-      if (!(await askNotifications()) || cancelled) return;
+      // not allowed yet: skip quietly (no system prompt from here)
+      if (!allowed || !(await notificationsAllowed()) || cancelled) return;
 
       const now = new Date();
       const jobs: {
@@ -445,6 +465,7 @@ export function Reminders() {
     waterGoal,
     dayKey,
     mealKey,
+    allowed,
   ]);
 
   return null;

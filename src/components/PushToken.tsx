@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 
+import { onNotificationsAllowed } from '../data/supplements';
 import { startIap } from '../lib/iap';
 import { supabase } from '../lib/supabase';
 import { useApp } from '../state/app';
@@ -25,15 +26,22 @@ export function PushToken() {
     const save = async (token: string) => {
       if (!cancelled && token) await supabase.rpc('save_push_token', { p_token: token, p_platform: 'ios', p_lang: lang }).then(() => {}, () => {});
     };
-    (async () => {
+    const fetchToken = async () => {
       const perm = await Notifications.getPermissionsAsync().catch(() => null);
-      if (!perm?.granted) return; // Reminders asks for permission; the token comes once allowed
+      // never asks here: permission is asked only when the person turns reminders on (or taps the prompt)
+      if (!perm?.granted) return;
       const t = await Notifications.getDevicePushTokenAsync().catch(() => null);
       if (t?.data) await save(String(t.data));
-    })();
+    };
+    fetchToken();
+    // allowed later in this run: register the phone for chat notifications then
+    const off = onNotificationsAllowed(() => {
+      fetchToken();
+    });
     const sub = Notifications.addPushTokenListener((t) => save(String(t.data)));
     return () => {
       cancelled = true;
+      off();
       sub.remove();
     };
   }, [uid, lang]);

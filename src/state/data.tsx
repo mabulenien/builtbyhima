@@ -36,8 +36,17 @@ export type Profile = {
   onboarded: boolean;
   // settings kept on the server; plan_pos = today's place in the plan, so it survives sign-out and a new phone
   health_sync?: { plan_pos?: { i: number; d: string; start: string } } & Record<string, unknown>;
+  /** free access given by the coach, last day included ('YYYY-MM-DD'); null = off, 2099-12-31 = no end */
+  free_until?: string | null;
   created_at: string;
 };
+
+/** Free access from the coach still running today (Coach-yourself level). */
+export function freeActive(freeUntil: string | null | undefined, now = new Date()): boolean {
+  if (!freeUntil) return false;
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return freeUntil.slice(0, 10) >= today;
+}
 
 export type Checkin = {
   id: string;
@@ -783,16 +792,20 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       const given = [cred.fullName?.givenName, cred.fullName?.familyName].filter(Boolean).join(' ').trim();
       const { data: prof } = await supabase.from('profiles').select('full_name, onboarded').eq('id', res.user.id).maybeSingle();
       const patch: Record<string, string> = {};
-      const name = given || app.name;
-      if (name && !prof?.full_name) patch.full_name = name;
+      // the name Apple shared wins over a typed one; a profile that already has a name keeps it
+      const name = given || app.name.trim();
+      if (name && !prof?.full_name?.trim()) patch.full_name = name;
       if (prof && !prof.onboarded) patch.lang = app.lang;
       if (Object.keys(patch).length) await supabase.from('profiles').update(patch).eq('id', res.user.id);
+      // onboarding never asks again for a name that is known (from Apple or the profile)
+      const known = prof?.full_name?.trim() || name;
+      if (known) appSet({ name: known });
       await claimDevice();
       return null;
     } catch (e) {
       return (e as { code?: string })?.code === 'ERR_REQUEST_CANCELED' ? 'cancel' : 'failed';
     }
-  }, [app.name, app.lang]);
+  }, [app.name, app.lang, appSet]);
 
   const signIn = useCallback(async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
@@ -1127,6 +1140,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       // a running 1-on-1 package always counts, whatever "coached" says (it must never lock a Hima client out)
       if (pkgEnd > now || (data.subs ?? []).some((x) => x.kind === 'hima' && live(x))) return 'hima';
       if ((data.subs ?? []).some((x) => x.kind === 'self' && live(x))) return 'self';
+      // free access from the coach: Coach-yourself level until its last day (a better access above wins)
+      if (freeActive(p.free_until)) return 'self';
       // the purchases could not be read yet: don't gate on a missing answer
       if (!data.subs) return 'loading';
       return p.coached ? 'pending' : 'none';
