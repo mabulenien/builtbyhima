@@ -1,13 +1,8 @@
 # BuiltByHima (BBH) — Privacy Policy
 
-_Last updated: 8 December 2026_
+_Last updated: 9 December 2026_
 
-> **Owner, before publishing:** check every point against how you run the service, fill in the
-> legal name of the business and its country, confirm that `support@builtbyhima.app` exists and is
-> read, and publish this page at a public URL. Then put that URL in App Store Connect (Privacy
-> Policy URL) and in `POLICY_URL` in `src/app/legal.tsx`. This text matches the in-app privacy page.
-
-This policy explains what the BuiltByHima app ("BBH", "we") keeps about you, why, who can see it,
+BuiltByHima ("BBH", "we") is run by its founder and coach, Hima, in Egypt. This policy explains what the BuiltByHima app keeps about you, why, who can see it,
 and how to delete it. BBH can be used in two ways:
 
 - **Coach yourself** — you build your own plan and the app guides you.
