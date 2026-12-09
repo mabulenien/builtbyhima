@@ -116,7 +116,7 @@ export default function ExerciseScreen() {
   const [focused, setFocused] = useState(true);
   useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
   const d = useDir();
-  const { findDay, logSets, todaySets, bestOf } = useData();
+  const { findDay, logSets, todaySets, bestOf, comebackOn } = useData();
   const { set: appSet } = useApp();
   const [ready, setReady] = useState(draftsLoaded);
   useEffect(() => {
@@ -153,11 +153,13 @@ export default function ExerciseScreen() {
         const last = ex.last[i] ?? ex.last[ex.last.length - 1];
         // first time: empty weight box; after that, last time's weight (+2.5 kg only if every rep was done)
         if (!last) return { kg: ex.bodyweight ? '0' : '', reps: String(parseInt(ex.reps, 10) || ''), done: false };
+        // comeback week after a break: start at about 80% of last time, rounded to 2.5 kg, never more
+        if (comebackOn && last.kg > 0) return { kg: ex.bodyweight ? '0' : String(Math.max(2.5, Math.round((last.kg * 0.8) / 2.5) * 2.5)), reps: String(last.reps), done: false };
         const up = last.kg > 0 && topReps > 0 && last.reps >= topReps ? 2.5 : 0;
         return { kg: ex.bodyweight ? '0' : String(last.kg > 0 ? last.kg + up : 0), reps: String(last.reps), done: false };
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [draftKey, ready, drafts.has(draftKey) ? '' : `${doneToday.map((x) => `${x.set_no}:${x.kg}:${x.reps}`).join(',')}|${lastSig}`],
+    [draftKey, ready, comebackOn, drafts.has(draftKey) ? '' : `${doneToday.map((x) => `${x.set_no}:${x.kg}:${x.reps}`).join(',')}|${lastSig}`],
   );
   const [rows, setRowsRaw] = useState<SetRow[]>(initial);
   const setRows = (r: SetRow[]) => {
@@ -536,6 +538,11 @@ export default function ExerciseScreen() {
       <View key={`sets-${ex.id}`} onLayout={(e) => (setsTop.current = e.nativeEvent.layout.y)}>
       <Rise i={2}>
         <Card padV={8} padH={12}>
+          {comebackOn ? (
+            <Txt size={11} w={700} color={c.orange} style={{ paddingVertical: sc(4) }}>
+              {t('cb.exNote')}
+            </Txt>
+          ) : null}
           <Row gap={0} style={{ paddingBottom: sc(6) }}>
             {(['ex.set', 'ex.last', 'ex.kg', timed ? 'ex.sec' : 'ex.reps'] as StringKey[]).map((k, i) => (
               <Txt key={k} w={700} size={11} muted align={i > 1 ? 'center' : 'start'} style={i === 0 ? { width: sc(lang === 'ar' ? 58 : 34) } : i === 1 ? { flex: 1 } : { width: sc(i === 2 ? 58 : 48) }}>

@@ -123,6 +123,12 @@ type Ctx = {
   workoutsDone: number;
   /** days trained (yyyy-mm-dd) */
   trainedDates: string[];
+  /** days since the last training day (null = never trained) */
+  daysAway: number | null;
+  /** the last training day (yyyy-mm-dd), or null */
+  lastTrained: string | null;
+  /** Comeback mode is on today (weights start at 80%) */
+  comebackOn: boolean;
   /** sets of this exercise already ticked today, or on the given day (saved or waiting to send) */
   todaySets: (exerciseId: string, date?: string) => SetDone[];
   /** latest day (yyyy-mm-dd) each exercise was trained, last 120 days */
@@ -1107,8 +1113,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     // (never from account creation: a person who only built a plan today is in week 1)
     const begin = (onPackage ? p!.package_start : null) ?? data.checkins[0]?.checkin_date ?? (!data.noWorkout ? data.startDate : null) ?? ymd(new Date());
     const passed = Math.max(0, daysSince(begin));
-    const total = onPackage ? p!.package_weeks! : Math.max(12, Math.floor(passed / 7) + 1);
-    const program = { week: Math.min(total, Math.floor(passed / 7) + 1), total, daysLeft: onPackage ? Math.max(0, total * 7 - passed) : 0, begin };
+    // a paid package runs on its own dates; a self-coached program pauses for comeback breaks
+    const wPassed = onPackage ? passed : Math.max(0, passed - (app.pausedDays ?? 0));
+    const total = onPackage ? p!.package_weeks! : Math.max(12, Math.floor(wPassed / 7) + 1);
+    const program = { week: Math.min(total, Math.floor(wPassed / 7) + 1), total, daysLeft: onPackage ? Math.max(0, total * 7 - passed) : 0, begin };
 
     // streak: training days in a row, walking back from today over calendar days, in plan order.
     // A trained day counts. An untrained day whose plan slot was a rest day doesn't break it.
@@ -1182,6 +1190,15 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       dayNumber: passed + 1,
       workoutsDone: data.trained.length,
       trainedDates: data.trained,
+      ...(() => {
+        const last = data.trained.length ? [...data.trained].sort().slice(-1)[0] : null;
+        const today0 = ymd(new Date());
+        return {
+          lastTrained: last,
+          daysAway: last ? Math.max(0, daysSince(last)) : null,
+          comebackOn: !!app.comeback && app.comeback.start <= today0 && today0 <= app.comeback.until,
+        };
+      })(),
       findDay,
       todaySlot: shift,
       todaySets: (exerciseId: string, date?: string) => (data.today?.date === (date ?? todayStr) ? (data.today.sets[exerciseId] ?? []) : []),
@@ -1208,7 +1225,12 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     };
     // dayKey: today's slot, the streak and todaySets are worked out again when the day changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, pos, dayKey, foodKey, app.ramadan, setTodayWorkout, authReady, session, app.weight, app.lastCheckin, signUp, verifyEmail, signInApple, resetSend, resetConfirm, signIn, signOut, deleteAccount, saveProfile, addCheckin, logSets, photoUrl, saveWorkout, saveMeals, refresh]);
+  }, [data, pos, dayKey, foodKey, app.ramadan, app.pausedDays, app.comeback, setTodayWorkout, authReady, session, app.weight, app.lastCheckin, signUp, verifyEmail, signInApple, resetSend, resetConfirm, signIn, signOut, deleteAccount, saveProfile, addCheckin, logSets, photoUrl, saveWorkout, saveMeals, refresh]);
+
+  // remember the longest streak (shown on Home, and kept when a break resets the current one)
+  useEffect(() => {
+    if (app.hydrated && value.streak > (app.bestStreak ?? 0)) appSet({ bestStreak: value.streak });
+  }, [app.hydrated, value.streak, app.bestStreak, appSet]);
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }

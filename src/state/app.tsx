@@ -40,6 +40,14 @@ type Persisted = {
   waterGoal: number;
   /** the person set their own water goal (otherwise it follows their weight and goal) */
   waterManual?: boolean;
+  /** Comeback mode after a break: lighter weights (80%) until `until` (yyyy-mm-dd) */
+  comeback?: { start: string; until: string; away: number };
+  /** the last trained date a comeback was already offered for (shown once per break) */
+  comebackFor?: string;
+  /** days the program week was paused for breaks (Coach yourself) */
+  pausedDays?: number;
+  /** longest run of training days so far */
+  bestStreak?: number;
   /** self-coached users: the program they are running */
   program: string;
   workoutDone: boolean;

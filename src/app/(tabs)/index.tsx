@@ -28,7 +28,8 @@ export default function Home() {
   const { c, t, n, lang, sex, name, mealsDone, waterMl, waterGoal, workoutDone, workoutFinished, cardioDone, checkinDay, coached, goalWeight, goal, isCoach, set, motiv } = useApp();
   const k = useK();
   const dir = useDir();
-  const { meals: mealPlan, todayWorkout, weights, streak, workoutWaiting, mealsWaiting, checkins, todaySets, workoutsDone } = useData();
+  const { meals: mealPlan, todayWorkout, weights, streak, workoutWaiting, mealsWaiting, checkins, todaySets, workoutsDone, daysAway, lastTrained, comebackOn } = useData();
+  const { comeback, comebackFor, pausedDays, bestStreak } = useApp();
   // one ticked set is not a finished workout: until Finish (or every set) it is "Continue (n/N)"
   const wp = workoutProgress(todayWorkout, (id) => todaySets(id));
   const d0 = new Date();
@@ -121,6 +122,51 @@ export default function Home() {
               </View>
             </View>
           </Press>
+        </Rise>
+      ) : null}
+
+      {/* Comeback mode: 5+ days without training. Offered once per break */}
+      {!isCoach && !workoutWaiting && daysAway != null && daysAway >= 5 && lastTrained && comebackFor !== lastTrained && !comebackOn ? (
+        <Rise i={0}>
+          <Card highlight>
+            <Txt w={800} size={15}>
+              {t('cb.title')}
+            </Txt>
+            <Txt size={12} muted style={{ marginTop: sc(4), lineHeight: sc(18) }}>
+              {t('cb.body', { n: n(daysAway) })}
+            </Txt>
+            <Row gap={8} style={{ marginTop: sc(10) }}>
+              <Btn
+                small
+                glow
+                title={t('cb.start')}
+                onPress={() => {
+                  const d0 = new Date();
+                  const end = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + 6);
+                  const f = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+                  set({ comeback: { start: f(d0), until: f(end), away: daysAway }, comebackFor: lastTrained, pausedDays: (pausedDays ?? 0) + daysAway });
+                }}
+              />
+              <Btn small ghost title={t('cb.skip')} onPress={() => set({ comebackFor: lastTrained })} />
+            </Row>
+          </Card>
+        </Rise>
+      ) : null}
+      {comebackOn && comeback ? (
+        <Rise i={0}>
+          <Card pad={12}>
+            <Row gap={10}>
+              <Icon name="fire" size={sc(16)} color={c.orange} />
+              <View style={{ flex: 1 }}>
+                <Txt w={800} size={13}>
+                  {t('cb.on')}
+                </Txt>
+                <Txt size={11} muted>
+                  {t('cb.onD', { day: t(`day.${(new Date(`${comeback.until}T12:00:00`).getDay() + 2) % 7}` as StringKey) })}
+                </Txt>
+              </View>
+            </Row>
+          </Card>
         </Rise>
       ) : null}
 
@@ -288,6 +334,7 @@ export default function Home() {
             </Row>
             <Txt size={11} muted>
               {t('home.streak')}
+              {(bestStreak ?? 0) > streak ? ` · ${t('cb.best', { n: n(bestStreak ?? 0) })}` : ''}
             </Txt>
           </Card>
           <Card pad={10} style={{ flex: 1 }}>
