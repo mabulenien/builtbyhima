@@ -8,7 +8,7 @@ import { Icon } from '../../components/Icon';
 import { live3d, Live3D } from '../../components/Live3D';
 import { NumField } from '../../components/NumField';
 import { Label, Txt } from '../../components/Txt';
-import { Card, Press, Row, success } from '../../components/ui';
+import { Card, Pill, Press, Row, success } from '../../components/ui';
 import {
   CARDIO,
   type CardioKind,
@@ -60,7 +60,9 @@ export default function BuildWorkout() {
 
   // start from the person's own saved plan when there is one, otherwise from a suggestion
   const [draft, setDraft] = useState<Draft>(() => (target ? (target.days ? planToDraft(target.days) : null) : !coached && data.profile ? planToDraft(data.planDays) : null) ?? suggestedDraft(4, target?.row.goal ?? goal));
-  const [step, setStep] = useState(1);
+  // editing a saved plan: open on the summary; each part opens from there and Done brings you back
+  const editing = target ? !!target.days : !coached && !!data.profile && !data.workoutWaiting;
+  const [step, setStep] = useState(() => (editing ? TOTAL : 1));
   const [openSlot, setOpenSlot0] = useState<number | null>(null);
   // the day picker: search first, then a few common day types (the rest under "More")
   const [dq, setDq] = useState('');
@@ -198,7 +200,7 @@ export default function BuildWorkout() {
   );
 
   // ---------- moving between steps ----------
-  const back = () => (step > 1 ? setStep(step - 1) : goBack());
+  const back = () => (editing ? (step === TOTAL ? goBack() : setStep(TOTAL)) : step > 1 ? setStep(step - 1) : goBack());
   const next = async () => {
     if (step === 2) {
       const emptyDay = training.find((x) => x.d.exercises.length === 0);
@@ -209,6 +211,15 @@ export default function BuildWorkout() {
     }
     if (step < TOTAL) {
       if (step === 1) setDayIx(Math.max(0, draft.days.findIndex((d) => d.kind !== 'rest')));
+      if (editing) {
+        // a new training day with no exercises yet opens first
+        const empty = draft.days.findIndex((x) => x.kind !== 'rest' && x.exercises.length === 0);
+        if (step === 1 && empty >= 0) {
+          setDayIx(empty);
+          return setStep(2);
+        }
+        return setStep(TOTAL);
+      }
       return setStep(step + 1);
     }
     if (saving) return;
@@ -228,7 +239,7 @@ export default function BuildWorkout() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <StepPage title={target ? target.row.full_name.split(' ')[0] || b('wTitle') : b('wTitle')} step={step} total={TOTAL} question={questions[step - 1]} hint={hints[step - 1]} onBack={back} onNext={next} nextLabel={step === TOTAL ? b('save') : undefined} busy={saving}>
+      <StepPage title={target ? target.row.full_name.split(' ')[0] || b('wTitle') : b('wTitle')} step={step} total={TOTAL} question={questions[step - 1]} hint={hints[step - 1]} onBack={back} onNext={next} nextLabel={step === TOTAL ? b('save') : editing ? b('done') : undefined} busy={saving}>
         {step === 1 ? (
           <>
             <Choices value={count} onChange={changeCount} options={[2, 3, 4, 5, 6].map((v) => ({ value: v, label: n(v) }))} />
@@ -436,8 +447,34 @@ export default function BuildWorkout() {
 
         {step === 5 ? (
           <View style={{ gap: sc(8) }}>
+            {editing ? (
+              <View style={{ flexDirection: d.row, flexWrap: 'wrap', gap: sc(8) }}>
+                {(
+                  [
+                    [1, b('wEditDays')],
+                    [3, b('wAbs')],
+                    [4, b('eCardio')],
+                  ] as const
+                ).map(([st, label]) => (
+                  <Pill key={st} icon="refresh" onPress={() => setStep(st)}>
+                    {label}
+                  </Pill>
+                ))}
+              </View>
+            ) : null}
             {plan.map((d, i) => (
-              <Card key={d.id} pad={12}>
+              <Card
+                key={d.id}
+                pad={12}
+                onPress={
+                  d.rest
+                    ? undefined
+                    : () => {
+                        setDayIx(i);
+                        setStep(2);
+                      }
+                }
+              >
                 <Row between>
                   <Row gap={10}>
                     <Txt size={11} w={700} muted style={{ width: sc(48) }}>

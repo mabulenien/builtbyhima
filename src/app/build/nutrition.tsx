@@ -8,7 +8,7 @@ import { Icon } from '../../components/Icon';
 import { Scanner } from '../../components/Scanner';
 import { NumField } from '../../components/NumField';
 import { Label, Txt } from '../../components/Txt';
-import { Bar, Btn, Card, Press, Row, success } from '../../components/ui';
+import { Bar, Btn, Card, Pill, Press, Row, success } from '../../components/ui';
 import { foodIdFor, lookup } from '../../data/barcode';
 import { macrosFor, needs, type Pace, type Target } from '../../data/calories';
 import { type Food, type FoodCat, amountText, foodById, foodFinder, macros, stepFor } from '../../data/foods';
@@ -81,7 +81,9 @@ export default function BuildNutrition() {
   const [trainDays, setTrainDays] = useState(() => (forClient ? (forClient.days ?? []) : data.planDays).filter((x) => !x.rest).length || 4);
   const [kcal, setKcal] = useState<number | null>(savedMeals && saved ? saved.kcal : null);
   const [meals, setMeals] = useState<Item[][]>(() => savedMeals?.map((m) => m.foods ?? []) ?? []);
-  const [step, setStep] = useState(1);
+  // editing a saved plan: open on the summary; each part opens from there and Done brings you back
+  const editing = !!savedMeals;
+  const [step, setStep] = useState(() => (savedMeals ? 3 + savedMeals.length + 1 : 1));
   const [picking, setPicking] = useState(false);
   const [cat, setCat] = useState<FoodCat | 'all'>('all');
   const [own, setOwn] = useState<{ name: string; kcal: number; protein: number; carbs: number; fat: number; code?: string } | null>(null);
@@ -192,12 +194,24 @@ export default function BuildNutrition() {
     return { kcal: dayKcal, protein: goalMacros.protein, carbs: goalMacros.carbs, fat: goalMacros.fat, water: app.waterGoal || 3000, meals: list };
   };
 
-  const back = () => (step > 1 ? setStep(step - 1) : goBack());
+  const back = () => (editing ? (step === TOTAL ? goBack() : setStep(TOTAL)) : step > 1 ? setStep(step - 1) : goBack());
   const next = async () => {
     if (onMeal && items(mealIx).length === 0) return showToast(b('mNeedFood', { meal: mealName(mealIx) }));
     if (step < TOTAL) {
       if (step === 2 && !forClient) app.set({ age, weight, height });
+      // editing: one part changed, back to the summary (a new empty meal opens first)
+      if (editing) {
+        const empty = Array.from({ length: count }, (_, i) => i).find((i) => items(i).length === 0);
+        return setStep(step < 4 && empty !== undefined ? 4 + empty : TOTAL);
+      }
       return setStep(step + 1);
+    }
+    {
+      const empty = Array.from({ length: count }, (_, i) => i).find((i) => items(i).length === 0);
+      if (empty !== undefined) {
+        showToast(b('mNeedFood', { meal: mealName(empty) }));
+        return setStep(4 + empty);
+      }
     }
     if (saving) return;
     setSaving(true);
@@ -336,7 +350,7 @@ export default function BuildNutrition() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <StepPage title={forClient ? forClient.row.full_name.split(' ')[0] || b('mTitle') : b('mTitle')} step={step} total={TOTAL} question={question} hint={hint} onBack={back} onNext={next} nextLabel={onReview ? b('save') : undefined} busy={saving}>
+      <StepPage title={forClient ? forClient.row.full_name.split(' ')[0] || b('mTitle') : b('mTitle')} step={step} total={TOTAL} question={question} hint={hint} onBack={back} onNext={next} nextLabel={onReview ? b('save') : editing ? b('done') : undefined} busy={saving}>
         {step === 1 ? (
           <View style={{ gap: sc(6) }}>
             {slots.map((sl, i) => (
@@ -521,6 +535,21 @@ export default function BuildNutrition() {
 
         {onReview ? (
           <>
+            {editing ? (
+              <View style={{ flexDirection: d.row, flexWrap: 'wrap', gap: sc(8) }}>
+                {(
+                  [
+                    [1, b('eMeals')],
+                    [2, b('eTarget')],
+                    [3, b('eKcal', { n: n(grouped(dayKcal)) })],
+                  ] as const
+                ).map(([st, label]) => (
+                  <Pill key={st} icon="refresh" onPress={() => setStep(st)}>
+                    {label}
+                  </Pill>
+                ))}
+              </View>
+            ) : null}
             {leftBar}
             <Txt size={12.5} w={700} color={Math.abs(left) <= 100 ? c.limeText : c.muted} style={{ lineHeight: sc(19) }}>
               {Math.abs(left) <= 100 ? b('mClose') : left > 0 ? b('mUnder', { n: n(grouped(left)) }) : b('mOverT', { n: n(grouped(-left)) })}

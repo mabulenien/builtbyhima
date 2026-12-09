@@ -49,6 +49,11 @@ const text = {
 
   // workout: days
   wTitle: ['My workout', 'تمريني'],
+  wEditDays: ['Days', 'الأيام'],
+  eCardio: ['Cardio', 'الكارديو'],
+  eMeals: ['Meals', 'الوجبات'],
+  eTarget: ['Target', 'الهدف'],
+  eKcal: ['{n} kcal', '{n} سعرة'],
   wDaysQ: ['How many days a week do you train?', 'كم يوماً تتمرّن في الأسبوع؟'],
   wDaySearch: ['Search or type a day name', 'ابحث أو اكتب اسم اليوم'],
   wUseName: ['Use "{n}"', 'استخدم «{n}»'],
