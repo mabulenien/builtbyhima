@@ -25,7 +25,7 @@ import { sc } from '../../theme/scale';
 
 // 03 · Home dashboard (12 · the same screen in Arabic)
 export default function Home() {
-  const { c, t, n, lang, sex, name, mealsDone, waterMl, waterGoal, workoutDone, workoutFinished, cardioDone, showToast, checkinDay, coached, goalWeight, goal, isCoach, set, motiv } = useApp();
+  const { c, t, n, lang, sex, name, mealsDone, waterMl, waterGoal, workoutDone, workoutFinished, cardioDone, checkinDay, coached, goalWeight, goal, isCoach, set, motiv } = useApp();
   const k = useK();
   const dir = useDir();
   const { meals: mealPlan, todayWorkout, weights, streak, workoutWaiting, mealsWaiting, checkins, todaySets, workoutsDone } = useData();
@@ -93,7 +93,7 @@ export default function Home() {
               </Txt>
             </View>
           </Row>
-          <IconBtn name="bell" onPress={() => showToast(t('misc.bell'))} />
+          <IconBtn name="bell" onPress={() => router.push('/profile')} />
         </Row>
       </Rise>
 
@@ -139,7 +139,7 @@ export default function Home() {
               {workoutPart != null ? (
                 <Press onPress={() => router.navigate('/(tabs)/train')}>
                   <View style={{ gap: sc(6) }}>
-                    <Line label={t(restDay ? 'cardio.title' : 'home.workout')} value={restDay || !wp.total ? `\u2066${n(Math.round(workoutPart))} / ${n(1)}\u2069` : `\u2066${n(finished ? wp.total : wp.done)} / ${n(wp.total)}\u2069`} />
+                    <Line label={restDay ? t('cardio.title') : (lang === 'ar' ? todayWorkout.ar : todayWorkout.en) || t('home.workout')} value={`\u2066${n(Math.round(Math.min(1, workoutPart) * 100))}%\u2069`} />
                     <Bar value={workoutPart} />
                   </View>
                 </Press>
@@ -368,9 +368,9 @@ function MiniChart({ data, color }: { data: number[]; color: string }) {
 function Line({ label, value, plus }: { label: string; value: string; plus?: boolean }) {
   const { c } = useApp();
   return (
-    <Row between>
-      <Row gap={5}>
-        <Txt size={11} muted>
+    <Row between gap={8}>
+      <Row gap={5} style={{ flexShrink: 1 }}>
+        <Txt size={11} muted numberOfLines={1} style={{ flexShrink: 1 }}>
           {label}
         </Txt>
         {plus ? (

@@ -48,3 +48,11 @@ export function needs(p: { sex: 'male' | 'female'; weightKg: number; heightCm: n
   const kcal = Math.max(floor, round(maintain * (1 + change), 10));
   return { kcal, maintain, ...macrosFor(kcal, p.weightKg, p.target, p.goalKg) };
 }
+
+/** Recommended water a day (ml) for this weight and goal: 35 ml per kg, 10% more when losing fat
+ * (helps with hunger), rounded to 100 ml, between 1.5 and 5 L. */
+export function waterFor(weightKg: number, goal: string): number {
+  if (!weightKg || weightKg < 30) return 3000;
+  const ml = weightKg * 35 * (goal === 'fat' ? 1.1 : 1);
+  return Math.min(5000, Math.max(1500, Math.round(ml / 100) * 100));
+}

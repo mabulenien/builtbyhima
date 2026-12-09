@@ -1,10 +1,15 @@
 import { router } from "expo-router";
-import React, { useEffect, useState } from "react";
-import { Image, Linking, TextInput, View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { Image, Linking, Platform, ScrollView, TextInput, View } from "react-native";
+import { captureRef } from "react-native-view-shot";
 import * as ImagePicker from "expo-image-picker";
 
 import { Icon, IconName } from "../components/Icon";
 import { Mannequin } from "../components/Mannequin";
+import { PostShot, type ShotKind } from "../components/PostShot";
+import { type OverlayStat, type ShotLook } from "../components/StoryCamera";
+import { postHeadline } from "../data/postCaptions";
+import { alternatives } from "../data/sample";
 import { Screen } from "../components/Screen";
 import { Label, Txt } from "../components/Txt";
 import {
@@ -67,7 +72,24 @@ const W = {
   ],
   j2: ["A wall of real before / after results", "حائط لنتائج حقيقية قبل وبعد"],
   today: ["Post today", "انشر يومك"],
-  todayD: ["Your workout, a meal or proof you showed up", "تمرينك أو وجبة أو دليل على التزامك"],
+  todayD: ["Your workout, a meal, your before & after or proof you showed up", "تمرينك أو وجبتك أو صورك قبل وبعد أو دليل على التزامك"],
+  kBA: ["Before & after", "قبل وبعد"],
+  swipe: ["Swipe: 3 looks", "اسحب: 3 أشكال"],
+  newCaption: ["New caption", "عبارة أخرى"],
+  pickBefore: ["Before photo", "صورة قبل"],
+  pickAfter: ["After photo", "صورة بعد"],
+  needBA: ["Add a before and an after photo.", "أضف صورة قبل وصورة بعد."],
+  baFrom: ["Your first and latest check-in photos. Tap to use other photos.", "صورتك الأمامية في أول وآخر متابعة. اضغط لاختيار صور أخرى."],
+  whichMeal: ["Which meal?", "أي وجبة؟"],
+  sSets: ["Sets", "مجموعات"],
+  sLifted: ["kg lifted", "كجم مرفوعة"],
+  sStreak: ["Days in a row", "أيام متتالية"],
+  sKcal: ["kcal", "سعرة"],
+  sProtein: ["g protein", "جم بروتين"],
+  sCarbs: ["g carbs", "جم نشويات"],
+  sWeeks: ["Weeks", "أسابيع"],
+  sKg: ["kg", "كجم"],
+  sWorkouts: ["Workouts", "تمارين"],
   kWorkout: ["Workout", "تمرين"],
   kMeal: ["Meal", "وجبة"],
   kProof: ["Proof", "دليل"],
@@ -522,131 +544,11 @@ function Board({ cm }: { cm: CM }) {
 }
 
 function Wall({ cm }: { cm: CM }) {
-  const { c, showToast, goal } = useApp();
-  const d = useDir();
   const L = useL(W);
-  const { checkins, photoUrl, weights, dayNumber } = useData();
-  const [composing, setComposing] = useState(false);
-  const [caption, setCaption] = useState("");
-  const [busy, setBusy] = useState(false);
-  const withPhoto = checkins.filter((x) => x.photo_front);
-  const a = withPhoto[0]?.photo_front;
-  const b = withPhoto.length > 1 ? withPhoto[withPhoto.length - 1].photo_front : null;
-  const kgNow = Math.round((weights[weights.length - 1] - weights[0]) * 10) / 10;
-
-  async function post() {
-    if (cm.demo) return showToast(L("signIn"));
-    // a before/after needs two check-ins with photos: without them nothing is posted
-    if (!a || !b) return showToast(L("needPhotos"));
-    setBusy(true);
-    const [ua, ub] = await Promise.all([photoUrl(a), photoUrl(b)]);
-    if (!ua || !ub) {
-      setBusy(false);
-      return showToast(L("failed"));
-    }
-    const kg = kgNow;
-    const err = await cm.postBeforeAfter(caption.trim(), ua, ub, {
-      days: dayNumber,
-      kg,
-      goal,
-    });
-    setBusy(false);
-    if (err === "words") return showToast(L("words"));
-    if (err) return showToast(L("failed"));
-    success();
-    setComposing(false);
-    setCaption("");
-    showToast(L("posted"));
-  }
-
+  // before & after now lives in "Post today" with workout, meal and proof
   return (
     <>
       <PostToday cm={cm} />
-      <Rise i={2}>
-        {composing ? (
-          <Card>
-            <Txt w={800} size={14}>
-              {L("shareBA")}
-            </Txt>
-            {/* say exactly what everyone will see before it goes up */}
-            <Txt size={11.5} muted style={{ marginTop: sc(4) }}>
-              {L("willShow").replace("{d}", String(dayNumber)).replace("{k}", (kgNow > 0 ? "+" : "") + kgNow.toFixed(1))}
-            </Txt>
-            <TextInput
-              value={caption}
-              onChangeText={(v) => setCaption(v.slice(0, 280))}
-              placeholder={L("caption")}
-              placeholderTextColor={c.muted}
-              multiline
-              style={{
-                minHeight: sc(64),
-                marginTop: sc(8),
-                padding: sc(10),
-                borderRadius: sc(12),
-                backgroundColor: c.panel2,
-                color: c.fg,
-                fontFamily: "Inter_500Medium",
-                fontSize: sc(13),
-                textAlign: d.start,
-                textAlignVertical: "top",
-              }}
-            />
-            <Row gap={8} style={{ marginTop: sc(10) }}>
-              <Btn
-                small
-                ghost
-                title={L("cancel")}
-                onPress={() => setComposing(false)}
-              />
-              <View style={{ flex: 1 }}>
-                <Btn
-                  small
-                  stretch
-                  icon="send"
-                  title={busy ? "…" : L("post")}
-                  onPress={post}
-                />
-              </View>
-            </Row>
-          </Card>
-        ) : (
-          <Card dashed onPress={() => setComposing(true)}>
-            <View
-              style={{
-                flexDirection: d.row,
-                alignItems: "center",
-                gap: sc(12),
-              }}
-            >
-              <View
-                style={{
-                  width: sc(42),
-                  height: sc(42),
-                  borderRadius: sc(14),
-                  backgroundColor: c.lime,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Icon
-                  name="plus"
-                  size={sc(20)}
-                  color={c.onLime}
-                  strokeWidth={2.4}
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Txt w={800} size={13.5}>
-                  {L("shareBA")}
-                </Txt>
-                <Txt size={11} muted>
-                  {L("shareBAD")}
-                </Txt>
-              </View>
-            </View>
-          </Card>
-        )}
-      </Rise>
       {cm.posts.map((p, i) => (
         <Rise key={p.id} i={3 + Math.min(i, 3)}>
           <PostCard p={p} cm={cm} />
@@ -777,7 +679,9 @@ function PostCard({ p, cm }: { p: Post; cm: CM }) {
         </Txt>
       ) : null}
 
-      {p.kind === "before_after" ? (
+      {p.kind === "before_after" && p.stats.shot && p.after ? (
+        <Image source={{ uri: p.after }} style={{ width: "100%", aspectRatio: 4 / 5, borderRadius: sc(14), marginTop: sc(10) }} resizeMode="cover" />
+      ) : p.kind === "before_after" ? (
         <View
           style={{
             flexDirection: d.row,
@@ -1118,16 +1022,24 @@ function Join({
   );
 }
 
-/** "Post today": a workout card built from what was logged, a meal, or proof. Max 3 a day. */
+/** "Post today": a workout, a meal, a before & after or proof, drawn like the Win Shot
+ * (logo, the day, its numbers, a headline you can swap, 3 looks to swipe). Max 3 a day. */
 function PostToday({ cm }: { cm: CM }) {
-  const { c, n, showToast, lang } = useApp();
+  const { c, showToast, lang, goal, mealsDone, mealSwap } = useApp();
   const d = useDir();
   const L = useL(W);
-  const { week, todaySets } = useData();
-  const [kind, setKind] = useState<"workout" | "meal" | "proof" | null>(null);
+  const { week, todaySets, streak, workoutsDone, dayNumber, checkins, photoUrl, weights, meals, planMeals } = useData();
+  const ar = lang === "ar";
+  const [kind, setKind] = useState<ShotKind | null>(null);
   const [caption, setCaption] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
+  const [ba, setBa] = useState<{ before: string | null; after: string | null; own: boolean }>({ before: null, after: null, own: false });
+  const [mealId, setMealId] = useState<string | null>(null);
+  const [look, setLook] = useState<ShotLook>(0);
+  const [line, setLine] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [cw, setCw] = useState(0);
+  const shots = useRef<any[]>([]);
 
   // today's logged sets, from the plan day they belong to. Each exercise counts once: the same
   // exercise sits in several plan days, and must not be added again for each of them
@@ -1144,31 +1056,111 @@ function PostToday({ cm }: { cm: CM }) {
       daySets += done.length;
       lifted += done.reduce((a, x) => a + x.kg * x.reps, 0);
     }
-    if (daySets > 0 && !title) title = lang === "ar" ? day.ar : day.en;
+    if (daySets > 0 && !title) title = ar ? day.ar : day.en;
     sets += daySets;
   }
   lifted = Math.round(lifted);
 
-  async function pick(camera: boolean) {
-    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.7, allowsEditing: true, aspect: [4, 5] };
+  // today's meals with the person's swaps; the first eaten one is picked by default
+  const todayMeals = meals.meals.map((m) => {
+    const alts = alternatives(planMeals.meals.find((r) => r.id === m.id));
+    const pick = mealSwap[m.id];
+    return { ...m, ...(pick != null && alts[pick] ? alts[pick] : {}), slot: m.id };
+  });
+  const meal = todayMeals.find((m) => m.slot === mealId) ?? todayMeals.find((m) => mealsDone[m.slot]) ?? todayMeals[0];
+
+  // before & after: first and latest check-in front photos, unless the person picked their own
+  const withPhoto = checkins.filter((x) => x.photo_front);
+  const kgNow = weights.length > 1 ? Math.round((weights[weights.length - 1] - weights[0]) * 10) / 10 : 0;
+  useEffect(() => {
+    if (kind !== "before_after" || ba.own || ba.before) return;
+    if (withPhoto.length < 2) return;
+    let live = true;
+    Promise.all([photoUrl(withPhoto[0].photo_front!), photoUrl(withPhoto[withPhoto.length - 1].photo_front!)]).then(([a, b]) => {
+      if (live) setBa({ before: a, after: b, own: false });
+    });
+    return () => {
+      live = false;
+    };
+  }, [kind, withPhoto.length]);
+
+  const fmt = (x: number) => x.toLocaleString("en-US");
+  const stats: OverlayStat[] =
+    kind === "workout"
+      ? [
+          { value: fmt(sets), label: L("sSets") },
+          { value: fmt(lifted), label: L("sLifted") },
+          ...(streak > 1 ? [{ value: String(streak), label: L("sStreak") }] : []),
+        ]
+      : kind === "meal" && meal
+        ? [
+            { value: fmt(Math.round(meal.kcal)), label: L("sKcal") },
+            { value: String(Math.round(meal.protein)), label: L("sProtein") },
+            { value: String(Math.round(meal.carbs)), label: L("sCarbs") },
+          ]
+        : kind === "before_after"
+          ? [
+              ...(kgNow ? [{ value: `${kgNow > 0 ? "+" : "−"}${Math.abs(kgNow).toFixed(1)}`, label: L("sKg") }] : []),
+              { value: String(Math.max(1, Math.ceil(dayNumber / 7))), label: L("sWeeks") },
+            ]
+          : [
+              ...(streak > 0 ? [{ value: String(streak), label: L("sStreak") }] : []),
+              { value: fmt(workoutsDone), label: L("sWorkouts") },
+            ];
+  const tag =
+    kind === "workout" ? title || L("kWorkout") : kind === "meal" && meal ? (ar ? meal.ar : meal.en) : kind === "proof" ? L("kProof") : undefined;
+  const headline = kind ? postHeadline(kind, ar ? "ar" : "en", line) : "";
+
+  function choose(k: ShotKind) {
+    setKind(kind === k ? null : k);
+    setLine((x) => x + 3);
+  }
+
+  async function pick(camera: boolean, which?: "before" | "after") {
+    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.8, allowsEditing: true, aspect: which ? [2, 5] : [4, 5] };
+    let res: ImagePicker.ImagePickerResult;
     try {
       if (camera) await ImagePicker.requestCameraPermissionsAsync();
-      const res = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
-      if (!res.canceled && res.assets[0]) setPhoto(res.assets[0].uri);
+      res = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
     } catch {
-      const res = await ImagePicker.launchImageLibraryAsync(opts);
-      if (!res.canceled && res.assets[0]) setPhoto(res.assets[0].uri);
+      res = await ImagePicker.launchImageLibraryAsync(opts);
     }
+    if (res.canceled || !res.assets[0]) return;
+    const uri = res.assets[0].uri;
+    if (which) setBa((x) => ({ ...x, [which]: uri, own: true }));
+    else setPhoto(uri);
   }
 
   async function post() {
     if (!kind || busy) return;
     if (cm.demo) return showToast(L("signIn"));
     if (kind === "workout" && sets === 0) return showToast(L("noWorkout"));
-    if (kind !== "workout" && !photo) return showToast(L("needPhoto"));
+    if (kind === "before_after" && (!ba.before || !ba.after)) return showToast(L("needBA"));
+    if ((kind === "meal" || kind === "proof") && !photo) return showToast(L("needPhoto"));
     setBusy(true);
-    const stats = kind === "workout" ? { tracked: true, title, sets, lifted } : {};
-    const err = await cm.postToday(kind, caption.trim(), photo, stats);
+    // the designed picture, exactly as shown, at 1080 x 1350
+    let uri: string | null = null;
+    try {
+      const v = shots.current[look];
+      if (v && Platform.OS !== "web") uri = await captureRef(v as never, { format: "jpg", quality: 0.9, width: 1080, height: 1350, result: "tmpfile" });
+    } catch {
+      uri = null;
+    }
+    if (!uri && kind === "before_after") {
+      setBusy(false);
+      return showToast(L("failed"));
+    }
+    const shot = !!uri;
+    const base = { shot, days: dayNumber };
+    const st =
+      kind === "workout"
+        ? { ...base, tracked: true, title, sets, lifted }
+        : kind === "meal"
+          ? { ...base, kcal: meal ? Math.round(meal.kcal) : undefined }
+          : kind === "before_after"
+            ? { ...base, kg: kgNow || undefined, goal }
+            : base;
+    const err = await cm.postToday(kind, caption.trim(), uri ?? photo, st);
     setBusy(false);
     if (err === "words") return showToast(L("words"));
     if (err === "limit") return showToast(L("limit"));
@@ -1177,14 +1169,17 @@ function PostToday({ cm }: { cm: CM }) {
     setKind(null);
     setCaption("");
     setPhoto(null);
+    setBa({ before: null, after: null, own: false });
     showToast(L("posted"));
   }
 
-  const kinds: { k: "workout" | "meal" | "proof"; icon: IconName; label: string }[] = [
+  const kinds: { k: ShotKind; icon: IconName; label: string }[] = [
     { k: "workout", icon: "train" as IconName, label: L("kWorkout") },
     { k: "meal", icon: "food" as IconName, label: L("kMeal") },
+    { k: "before_after", icon: "image" as IconName, label: L("kBA") },
     { k: "proof", icon: "cam" as IconName, label: L("kProof") },
   ];
+  const canShow = kind === "workout" || (kind === "before_after" ? !!(ba.before && ba.after) : !!photo);
 
   return (
     <Rise i={2}>
@@ -1197,18 +1192,19 @@ function PostToday({ cm }: { cm: CM }) {
         </Txt>
         <View style={{ flexDirection: d.row, gap: sc(6), marginTop: sc(10) }}>
           {kinds.map((x) => (
-            <Press key={x.k} onPress={() => setKind(kind === x.k ? null : x.k)} style={{ flex: 1 }} accessibilityLabel={x.label}>
+            <Press key={x.k} onPress={() => choose(x.k)} style={{ flex: 1 }} accessibilityLabel={x.label}>
               <View
                 style={{
                   alignItems: "center",
                   gap: sc(4),
                   paddingVertical: sc(10),
+                  paddingHorizontal: sc(2),
                   borderRadius: sc(14),
                   backgroundColor: kind === x.k ? c.lime : c.panel2,
                 }}
               >
                 <Icon name={x.icon} size={sc(18)} color={kind === x.k ? c.onLime : c.fg} />
-                <Txt w={700} size={11.5} color={kind === x.k ? c.onLime : c.fg}>
+                <Txt w={700} size={11} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} color={kind === x.k ? c.onLime : c.fg}>
                   {x.label}
                 </Txt>
               </View>
@@ -1216,28 +1212,84 @@ function PostToday({ cm }: { cm: CM }) {
           ))}
         </View>
         {kind ? (
-          <View style={{ marginTop: sc(10), gap: sc(8) }}>
-            {kind === "workout" ? (
-              <View style={{ padding: sc(10), borderRadius: sc(12), backgroundColor: c.panel2 }}>
-                <Txt w={800} size={13}>
-                  {title || L("kWorkout")}
+          <View style={{ marginTop: sc(10), gap: sc(8) }} onLayout={(e) => setCw(Math.floor(e.nativeEvent.layout.width))}>
+            {kind === "meal" && todayMeals.length > 1 ? (
+              <>
+                <Txt size={11} w={700} muted>
+                  {L("whichMeal")}
                 </Txt>
-                <Txt size={11.5} muted>
-                  {`${L("wSets", { x: n(sets) })} · ${L("wKg", { x: n(lifted.toLocaleString("en-US")) })}`}
+                <View style={{ flexDirection: d.row, flexWrap: "wrap", gap: sc(6) }}>
+                  {todayMeals.map((m) => (
+                    <Pill key={m.slot} lime={m.slot === meal?.slot} onPress={() => setMealId(m.slot)}>
+                      {ar ? m.ar : m.en}
+                    </Pill>
+                  ))}
+                </View>
+              </>
+            ) : null}
+            {kind === "before_after" ? (
+              <>
+                <Txt size={11} muted>
+                  {L("baFrom")}
                 </Txt>
-                <Row gap={4} style={{ marginTop: sc(4) }}>
-                  <Icon name="check" size={sc(12)} color={c.limeText} />
-                  <Txt size={10.5} w={700} lime>
-                    {L("tracked")}
-                  </Txt>
+                <Row gap={8}>
+                  <Btn small ghost icon="image" title={L("pickBefore")} onPress={() => pick(false, "before")} />
+                  <Btn small ghost icon="image" title={L("pickAfter")} onPress={() => pick(false, "after")} />
+                </Row>
+              </>
+            ) : null}
+            {canShow && cw > 0 ? (
+              <View>
+                <ScrollView
+                  horizontal
+                  pagingEnabled
+                  showsHorizontalScrollIndicator={false}
+                  onMomentumScrollEnd={(e) => {
+                    const i = Math.round(e.nativeEvent.contentOffset.x / cw);
+                    setLook(Math.max(0, Math.min(2, i)) as ShotLook);
+                  }}
+                  onScroll={Platform.OS === "web" ? (e) => setLook(Math.max(0, Math.min(2, Math.round(e.nativeEvent.contentOffset.x / cw))) as ShotLook) : undefined}
+                  scrollEventThrottle={64}
+                  style={{ width: cw, borderRadius: sc(14) }}
+                >
+                  {([0, 1, 2] as ShotLook[]).map((lk) => (
+                    <PostShot
+                      key={lk}
+                      ref={(v) => {
+                        shots.current[lk] = v;
+                      }}
+                      w={cw}
+                      kind={kind}
+                      photo={photo}
+                      before={ba.before}
+                      after={ba.after}
+                      look={lk}
+                      headline={headline}
+                      day={String(dayNumber)}
+                      stats={stats}
+                      tag={tag}
+                    />
+                  ))}
+                </ScrollView>
+                <Row between gap={8} style={{ marginTop: sc(8) }}>
+                  <Row gap={5} style={{ flex: 1 }}>
+                    {[0, 1, 2].map((i) => (
+                      <View key={i} style={{ width: sc(i === look ? 16 : 6), height: sc(6), borderRadius: sc(3), backgroundColor: i === look ? c.lime : c.line }} />
+                    ))}
+                    <Txt size={10.5} muted numberOfLines={1} style={{ marginStart: sc(4), flexShrink: 1 }}>
+                      {L("swipe")}
+                    </Txt>
+                  </Row>
+                  <Pill onPress={() => setLine((x) => x + 1)}>{`↻ ${L("newCaption")}`}</Pill>
                 </Row>
               </View>
             ) : null}
-            {photo ? <Image source={{ uri: photo }} style={{ width: "100%", height: sc(220), borderRadius: sc(12) }} resizeMode="cover" /> : null}
-            <Row gap={8}>
-              <Btn small ghost icon="cam" title={photo ? L("changePhoto") : L("addPhoto")} onPress={() => pick(true)} />
-              <Btn small ghost icon="image" title="" onPress={() => pick(false)} />
-            </Row>
+            {kind !== "before_after" ? (
+              <Row gap={8}>
+                <Btn small ghost icon="cam" title={photo ? L("changePhoto") : L("addPhoto")} onPress={() => pick(true)} />
+                <Btn small ghost icon="image" title="" onPress={() => pick(false)} />
+              </Row>
+            ) : null}
             <TextInput
               value={caption}
               onChangeText={(v) => setCaption(v.slice(0, 280))}
@@ -1271,8 +1323,14 @@ function TodayPost({ p }: { p: Post }) {
   const label = p.kind === "workout" ? L("kWorkout") : p.kind === "meal" ? L("kMeal") : L("kProof");
   return (
     <View style={{ marginTop: sc(10), gap: sc(8) }}>
-      {p.after ? <Image source={{ uri: p.after }} style={{ width: "100%", height: sc(260), borderRadius: sc(14) }} resizeMode="cover" /> : null}
-      {p.kind === "workout" && p.stats.sets ? (
+      {p.after ? (
+        <Image
+          source={{ uri: p.after }}
+          style={p.stats.shot ? { width: "100%", aspectRatio: 4 / 5, borderRadius: sc(14) } : { width: "100%", height: sc(260), borderRadius: sc(14) }}
+          resizeMode="cover"
+        />
+      ) : null}
+      {p.kind === "workout" && p.stats.sets && !p.stats.shot ? (
         <View style={{ padding: sc(12), borderRadius: sc(14), backgroundColor: c.limeSoft }}>
           <Txt w={800} size={14}>
             {p.stats.title || label}

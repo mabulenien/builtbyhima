@@ -31,6 +31,8 @@ export type Post = {
     lifted?: number;
     records?: number;
     kcal?: number;
+    /** the picture is a designed post (logo, numbers and headline drawn on it): show it whole */
+    shot?: boolean;
   };
   created_at: string;
   cheers: number;
@@ -216,9 +218,10 @@ export function useCommunity(uid: string | null, lang: 'en' | 'ar' = 'en') {
 
   /** "Post today": a workout, a meal or proof (gym, steps...). Max 3 a day (also enforced on the server). */
   const postToday = useCallback(
-    async (kind: 'workout' | 'meal' | 'proof', caption: string, photoUri: string | null, stats: Post['stats']) => {
+    async (kind: 'workout' | 'meal' | 'proof' | 'before_after', caption: string, photoUri: string | null, stats: Post['stats']) => {
       if (!uid) return 'not_signed_in';
       if (caption && !cleanCaption(caption)) return 'words';
+      if (kind === 'before_after' && !photoUri) return 'failed';
       const since = new Date();
       since.setHours(0, 0, 0, 0);
       const { count } = await supabase
@@ -227,7 +230,8 @@ export function useCommunity(uid: string | null, lang: 'en' | 'ar' = 'en') {
         .eq('user_id', uid)
         .in('kind', ['workout', 'meal', 'proof'])
         .gte('created_at', since.toISOString());
-      if ((count ?? 0) >= 3) return 'limit';
+      // the 3-a-day limit is for workout / meal / proof (before & after posts are rare)
+      if (kind !== 'before_after' && (count ?? 0) >= 3) return 'limit';
       let path: string | null = null;
       try {
         if (photoUri) {

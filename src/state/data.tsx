@@ -14,6 +14,7 @@ import { week as builtInWeek, type Exercise, type PlanDay } from '../data/plan';
 import { fastingMeals } from '../data/ramadan';
 import { mealPlan as builtInMeals, mealsFor, type Meal } from '../data/sample';
 import { foodDayStart, Goal, Sex, useApp } from './app';
+import { waterFor } from '../data/calories';
 
 export type MealPlan = { kcal: number; protein: number; carbs: number; fat: number; water: number; meals: Meal[] };
 
@@ -724,7 +725,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   // the last value applied is remembered, so the person's own goal is kept on every other open.
   const coachWater = profile && !data.noMeals ? Number(data.meals.water) || null : null;
   useEffect(() => {
-    if (!coachWater || !uid) return;
+    if (!coachWater || !uid || !app.coached) return;
     const k = `bbh:coachWater:${uid}`;
     let live = true;
     AsyncStorage.getItem(k)
@@ -737,7 +738,15 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     return () => {
       live = false;
     };
-  }, [coachWater, uid, appSet]);
+  }, [coachWater, uid, appSet, app.coached]);
+
+  // everyone else (and a coached client before Hima sets one): the goal follows their weight and
+  // goal, until they choose their own on the water screen
+  const recWater = waterFor(app.weight, app.goal);
+  useEffect(() => {
+    if (!app.hydrated || app.waterManual || (app.coached && coachWater)) return;
+    if (recWater !== app.waterGoal) appSet({ waterGoal: recWater });
+  }, [app.hydrated, app.waterManual, app.coached, coachWater, recWater, app.waterGoal, appSet]);
 
   const signUp = useCallback(
     async (email: string, password: string) => {

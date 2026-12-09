@@ -41,6 +41,8 @@ export function PhotoOverlay({
   stats,
   look = 2,
   quote,
+  tag,
+  scale = 1,
 }: {
   w: number;
   h: number;
@@ -48,10 +50,14 @@ export function PhotoOverlay({
   stats: OverlayStat[];
   look?: ShotLook;
   quote?: string;
+  /** small orange label under the logo (e.g. "Workout", the meal's name) */
+  tag?: string;
+  /** shrink everything (a 4:5 post is shorter than a 9:16 story) */
+  scale?: number;
 }) {
   const { lang } = useApp();
   const ar = lang === "ar";
-  const u = (v: number) => (v * w) / 236;
+  const u = (v: number) => (v * w * scale) / 236;
   const S = (v: number) => u(v) / SCALE;
   // Arabic: "8 ديسمبر" (Arabic month, Western digits); English: "DEC 08"
   const AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
@@ -73,6 +79,13 @@ export function PhotoOverlay({
           {date}
         </Txt>
       </View>
+      {tag ? (
+        <View style={{ alignSelf: ar ? "flex-end" : "flex-start", marginTop: u(8), borderRadius: 999, paddingVertical: u(2.5), paddingHorizontal: u(7), backgroundColor: ORANGE }}>
+          <Txt size={S(6.5)} w={800} numberOfLines={1} style={{ color: "#020C0F", letterSpacing: ar ? 0 : u(0.6), maxWidth: u(180) }}>
+            {ar ? tag : tag.toUpperCase()}
+          </Txt>
+        </View>
+      ) : null}
     </LinearGradient>
   );
   const handle = (

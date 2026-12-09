@@ -4,7 +4,8 @@ import { TextInput, View } from 'react-native';
 import { Icon } from '../components/Icon';
 import { Screen } from '../components/Screen';
 import { Label, Txt } from '../components/Txt';
-import { Btn, Card, Divider, IconBtn, Press, Ring, Rise, Row, success, thud } from '../components/ui';
+import { Btn, Card, Divider, IconBtn, Pill, Press, Ring, Rise, Row, success, thud } from '../components/ui';
+import { waterFor } from '../data/calories';
 import { goBack } from '../data/nav';
 import { StringKey } from '../i18n/strings';
 import { useApp, useDir } from '../state/app';
@@ -20,7 +21,7 @@ const QUICK: { ml: number; label: StringKey }[] = [
 // Water: today's total against the goal, one-tap amounts, a typed amount,
 // today's entries (each can be removed) and the daily goal.
 export default function Water() {
-  const { c, t, n, set, waterLog, waterMl, waterGoal, lang, showToast } = useApp();
+  const { c, t, n, set, waterLog, waterMl, waterGoal, lang, showToast, weight, goal: goalKind, coached, waterManual } = useApp();
   const d = useDir();
   const [custom, setCustom] = useState('');
   // the newest list, also between fast taps before the screen re-renders, so no tap overwrites another
@@ -59,7 +60,10 @@ export default function Water() {
     add(ml);
     if (ml <= 3000) setCustom(''); // too much: keep the typed number so it can be fixed
   };
-  const goal = (delta: number) => set({ waterGoal: Math.min(6000, Math.max(1000, waterGoal + delta)) });
+  const goal = (delta: number) => set({ waterGoal: Math.min(6000, Math.max(1000, waterGoal + delta)), waterManual: true });
+  // what fits their body and goal; a coached client's goal comes from Hima's plan
+  const rec = waterFor(weight, goalKind);
+  const useRec = () => set({ waterGoal: rec, waterManual: false });
 
   return (
     <Screen>
@@ -175,6 +179,18 @@ export default function Water() {
               <Round sign="+" onPress={() => goal(250)} />
             </Row>
           </Row>
+          {!coached ? (
+            <Row between style={{ marginTop: sc(8) }}>
+              <Txt size={11} muted style={{ flex: 1 }}>
+                {t('water.rec', { n: n(litres(rec)) })}
+              </Txt>
+              {waterManual && rec !== waterGoal ? (
+                <Pill lime onPress={useRec}>
+                  {t('water.useRec')}
+                </Pill>
+              ) : null}
+            </Row>
+          ) : null}
         </Card>
       </Rise>
     </Screen>

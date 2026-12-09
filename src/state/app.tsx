@@ -38,6 +38,8 @@ type Persisted = {
   waterLog: WaterEntry[];
   /** daily water goal in ml */
   waterGoal: number;
+  /** the person set their own water goal (otherwise it follows their weight and goal) */
+  waterManual?: boolean;
   /** self-coached users: the program they are running */
   program: string;
   workoutDone: boolean;
