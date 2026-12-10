@@ -276,7 +276,8 @@ export default function Pro() {
   const doRestore = async () => {
     if (!session) return showToast(L('signIn'));
     if (!iapAvailable()) return showToast(L('storeOff'));
-    const r = await restore();
+    // he asked for it on this account: a Coach yourself subscription on another of his accounts moves here
+    const r = await restore(true);
     if (r.some((x) => x.ok && x.active)) {
       showToast(L('restored'));
       await refresh();
