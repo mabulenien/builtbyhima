@@ -67,6 +67,8 @@ const TEXT = {
     'One Apple ID can pay for one BBH account. Sign out and sign in with the account you subscribed with, or use another Apple ID in Settings > App Store.',
     'يمكن لمعرّف Apple واحد أن يدفع لحساب واحد فقط في BBH. سجّل الخروج وادخل بالحساب الذي اشتركت به، أو استخدم معرّف Apple آخر من الإعدادات > App Store.',
   ],
+  ownerApple: ['It is on the account you made with Sign in with Apple. Sign out, then tap Sign in with Apple.', 'الاشتراك على الحساب الذي أنشأته بزر «تسجيل الدخول عبر Apple». سجّل الخروج ثم اضغط زر Apple.'],
+  ownerEmail: ['It is on the account {e}. Sign out, then log in with that email and its password.', 'الاشتراك على الحساب {e}. سجّل الخروج ثم ادخل بهذا البريد وكلمة مروره.'],
   moveBtn: ['Move my subscription to this account', 'انقل اشتراكي إلى هذا الحساب'],
   moveNote: ['Your other BBH account will lose it.', 'سيفقده حسابك الآخر في BBH.'],
   moved: ['Your subscription is now on this account.', 'أصبح اشتراكك على هذا الحساب.'],
@@ -157,6 +159,8 @@ export default function Pro() {
   // packages this Apple ID already pays for on ANOTHER BBH account: buying again only gets Apple's
   // "You are currently subscribed" message and nothing happens, so the page says what to do instead
   const [taken, setTaken] = useState<('hima' | 'self')[]>([]);
+  // which account holds it ('apple' or a masked email), so he knows where to sign in
+  const [owner, setOwner] = useState<Partial<Record<'hima' | 'self', string>>>({});
   const [subs, setSubs] = useState<{ product_id: string; kind: string; expires_at: string | null }[]>([]);
   const day = (iso: string) => new Date(iso).toLocaleDateString(ar ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -176,7 +180,14 @@ export default function Pro() {
     if (!session || !iapAvailable()) return;
     const r = await restore();
     const kindOf = (id?: string) => (id?.includes('.hima.') ? 'hima' : id?.includes('.self.') ? 'self' : null);
-    setTaken([...new Set(r.filter((x) => x.error === 'other_account').map((x) => kindOf(x.product)).filter((k): k is 'hima' | 'self' => !!k))]);
+    const other = r.filter((x) => x.error === 'other_account');
+    setTaken([...new Set(other.map((x) => kindOf(x.product)).filter((k): k is 'hima' | 'self' => !!k))]);
+    const who: Partial<Record<'hima' | 'self', string>> = {};
+    for (const x of other) {
+      const k = kindOf(x.product);
+      if (k && x.owner) who[k] = x.owner;
+    }
+    setOwner(who);
     if (r.some((x) => x.ok && x.active)) {
       await refresh();
       loadMine();
@@ -468,7 +479,7 @@ export default function Pro() {
               {L('takenT')}
             </Txt>
             <Txt size={12} muted style={{ marginTop: sc(4), lineHeight: sc(18) }}>
-              {L('takenD')}
+              {owner[pack] ? (owner[pack] === 'apple' ? L('ownerApple') : L('ownerEmail').replace('{e}', '\u2066' + owner[pack] + '\u2069')) : L('takenD')}
             </Txt>
             {pack === 'self' ? (
               <View style={{ marginTop: sc(10), gap: sc(6) }}>

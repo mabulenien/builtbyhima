@@ -130,7 +130,7 @@ export default function CoachClients() {
       <DashHeader
         title={k('tabClients')}
         kicker={rows.length ? k('clientsKicker', { n: n(rows.length), a: n(groups.attention.length) }) : undefined}
-        right={wide ? <>{search}<ActionBtn icon="plus" label={k('recordPayment')} onPress={() => router.push('/coach/payment' as never)} /></> : demo ? <Pill onPress={() => set({ coachDemo: false })}>{k('sampleHide')}</Pill> : undefined}
+        right={wide ? <>{search}<ActionBtn icon="plus" label={k('addByEmail')} plain onPress={() => router.push('/coach/activate' as never)} /><ActionBtn icon="plus" label={k('recordPayment')} onPress={() => router.push('/coach/payment' as never)} /></> : demo ? <Pill onPress={() => set({ coachDemo: false })}>{k('sampleHide')}</Pill> : <Pill onPress={() => router.push('/coach/activate' as never)}>{k('addByEmail')}</Pill>}
       />
       <LoadError />
 

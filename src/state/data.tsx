@@ -15,6 +15,7 @@ import { fastingMeals } from '../data/ramadan';
 import { mealPlan as builtInMeals, mealsFor, type Meal } from '../data/sample';
 import { foodDayStart, Goal, Sex, useApp } from './app';
 import { waterFor } from '../data/calories';
+import { rememberLogin } from '../lib/lastLogin';
 
 export type MealPlan = { kcal: number; protein: number; carbs: number; fat: number; water: number; meals: Meal[] };
 
@@ -760,7 +761,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       if (!r.ok) return r.error ?? 'failed';
       if (r.data?.code_sent) return 'code';
       const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (!error) await claimDevice();
+      if (!error) {
+        await claimDevice();
+        rememberLogin('email', email);
+      }
       return error ? 'failed' : null;
     },
     [app.name, app.lang],
@@ -773,7 +777,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       // so logging in with the same password is the right ending. A wrong password still fails.
       if (!r.ok && r.error !== 'email_taken') return r.error ?? 'failed';
       const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (!error) await claimDevice();
+      if (!error) {
+        await claimDevice();
+        rememberLogin('email', email);
+      }
       return error ? (r.ok ? 'failed' : 'email_taken') : null;
     },
     [app.name, app.lang],
@@ -790,7 +797,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const r = await callFunction('reset-password', { email, code, password });
     if (!r.ok) return r.error ?? 'failed';
     const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (!error) await claimDevice();
+    if (!error) {
+      await claimDevice();
+      rememberLogin('email', email);
+    }
     return error ? 'failed' : null;
   }, []);
 
@@ -817,6 +827,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       const known = prof?.full_name?.trim() || name;
       if (known) appSet({ name: known });
       await claimDevice();
+      rememberLogin('apple');
       return null;
     } catch (e) {
       return (e as { code?: string })?.code === 'ERR_REQUEST_CANCELED' ? 'cancel' : 'failed';
@@ -827,6 +838,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
     if (!error) {
       await claimDevice();
+      rememberLogin('email', email);
       return null;
     }
     return /invalid/i.test(error.message) ? 'wrong_login' : /fetch|network/i.test(error.message) ? 'offline' : 'failed';

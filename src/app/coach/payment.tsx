@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { TextInput, View } from 'react-native';
 
@@ -208,6 +208,11 @@ export default function CoachPayment() {
                   {k('noMatch')}
                 </Txt>
               ) : null}
+              <Press onPress={() => router.push('/coach/activate' as never)} style={{ minHeight: 44, justifyContent: 'center', alignItems: 'center' }}>
+                <Txt size={12.5} w={700} lime>
+                  {k('notInList')}
+                </Txt>
+              </Press>
             </View>
           </Card>
         )}

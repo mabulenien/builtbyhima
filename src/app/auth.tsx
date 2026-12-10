@@ -12,6 +12,7 @@ import { useApp, useDir } from '../state/app';
 import { useData } from '../state/data';
 import { sc } from '../theme/scale';
 import { latinDigits } from '../lib/digits';
+import { lastLogin, type LastLogin } from '../lib/lastLogin';
 
 // Sign in with Apple needs build 16; an older build without the native part simply hides the button
 let AppleAuthentication: typeof import('expo-apple-authentication') | null = null;
@@ -39,6 +40,14 @@ export default function Auth() {
   const [codeStep, setCodeStep] = useState(false);
   const [code, setCode] = useState('');
   const [wait, setWait] = useState(0);
+  // how this phone signed in last time: said on the page, and its email filled in on Log in
+  const [last, setLast] = useState<LastLogin | null>(null);
+  useEffect(() => {
+    lastLogin().then((v) => {
+      setLast(v);
+      if (v?.how === 'email' && v.email && mode === 'login') setEmail((e) => e || v.email!);
+    });
+  }, [mode]);
   // the account was made but the onboarding answers could not be saved to it
   const [saveFail, setSaveFail] = useState(false);
   useEffect(() => {
@@ -384,6 +393,31 @@ export default function Auth() {
             <Label style={{ marginTop: sc(4) }}>{t('auth.password2')}</Label>
             {field(password2, setPassword2, t('auth.password2'), true)}
           </>
+        ) : null}
+        {last && !err ? (
+          <Card padV={10} padH={12}>
+            <Txt size={12} muted style={{ lineHeight: sc(18) }}>
+              {signup
+                ? t('auth.haveAccount')
+                : last.how === 'apple'
+                  ? t('auth.lastApple')
+                  : t('auth.lastEmail').replace('{e}', '\u2066' + (last.email ?? '') + '\u2069')}
+            </Txt>
+            {signup ? (
+              <Press
+                onPress={() => {
+                  setSignup(false);
+                  setErr(null);
+                  if (last.how === 'email' && last.email) setEmail((e) => e || last.email!);
+                }}
+                style={{ minHeight: 40, justifyContent: 'center' }}
+              >
+                <Txt size={12.5} w={700} lime>
+                  {t('auth.goLogin')}
+                </Txt>
+              </Press>
+            ) : null}
+          </Card>
         ) : null}
         {err ? (
           <Txt size={12.5} w={700} color={c.orange} accessibilityLiveRegion="polite">

@@ -75,6 +75,23 @@ const exists = async (uid: string) => {
   return !!data;
 };
 
+/**
+ * How the person can find the account that holds the purchase, without showing it whole:
+ * 'apple' when it was made with Sign in with Apple, else the email masked (a•••@gmail.com).
+ * Only ever sent to someone signed in on the same Apple ID that paid for it.
+ */
+async function ownerHint(uid: string): Promise<string | null> {
+  const { data } = await db().auth.admin.getUserById(uid).catch(() => ({ data: null }));
+  const u = data?.user;
+  if (!u) return null;
+  const email = (u.email ?? '').toLowerCase();
+  const providers: string[] = (u.app_metadata?.providers as string[] | undefined) ?? [u.app_metadata?.provider as string];
+  if (email.endsWith('privaterelay.appleid.com') || (!providers.includes('email') && providers.includes('apple'))) return 'apple';
+  const [name, domain] = email.split('@');
+  if (!name || !domain) return null;
+  return `${name.slice(0, Math.min(2, name.length - 1) || 1)}•••@${domain}`;
+}
+
 /** Save the subscription and, for 1-on-1 with Hima, turn on coaching with the package dates. */
 async function apply(tx: Tx, userHint: string | null, autoRenew: boolean | null, move = false) {
   const p = tx.productId ? PRODUCTS[tx.productId] : undefined;
@@ -101,7 +118,7 @@ async function apply(tx: Tx, userHint: string | null, autoRenew: boolean | null,
   if (userHint && user !== userHint) {
     // One Apple ID holds one subscription, so it can't be bought again for a second BBH account.
     // Coach yourself can be MOVED (the old account loses it); a Hima package is a person's coaching, never moved.
-    if (!move || p.kind !== 'self') return { ok: false, error: 'other_account', product: tx.productId };
+    if (!move || p.kind !== 'self') return { ok: false, error: 'other_account', product: tx.productId, owner: await ownerHint(user) };
     user = userHint;
   }
   if (tx.environment === 'Sandbox' && !(await sandboxAllowed(user))) return { ok: false, error: 'sandbox' };

@@ -101,7 +101,7 @@ export async function storePrices(): Promise<Record<string, string>> {
   return Object.fromEntries(Object.values(all).map((p) => [p.id, p.displayPrice]));
 }
 
-export type Verified = { ok: boolean; active?: boolean; kind?: 'self' | 'hima'; product?: string; expires_at?: string | null; error?: string };
+export type Verified = { ok: boolean; active?: boolean; kind?: 'self' | 'hima'; product?: string; expires_at?: string | null; error?: string; /** other_account: 'apple' or a masked email of the account that holds it */ owner?: string | null };
 
 async function verify(jws: string, move = false): Promise<Verified> {
   const { data, error } = await supabase.functions.invoke('iap', { body: move ? { jws, move: true } : { jws } });
@@ -109,8 +109,8 @@ async function verify(jws: string, move = false): Promise<Verified> {
     // a clear answer from our server (e.g. other_account, bad_signature) is passed on; no answer = 'server'
     const res = (error as { context?: { status?: number; json?: () => Promise<unknown> } }).context;
     if (res?.status && res.status < 500 && typeof res.json === 'function') {
-      const body = (await res.json().catch(() => null)) as { error?: string } | null;
-      if (body?.error && body.error !== 'not_signed_in') return { ok: false, error: body.error, product: (body as { product?: string }).product };
+      const body = (await res.json().catch(() => null)) as { error?: string; product?: string; owner?: string | null } | null;
+      if (body?.error && body.error !== 'not_signed_in') return { ok: false, error: body.error, product: body.product, owner: body.owner ?? null };
     }
     return { ok: false, error: 'server' };
   }
