@@ -13,6 +13,7 @@ import { useData } from '../state/data';
 import { sc } from '../theme/scale';
 import { latinDigits } from '../lib/digits';
 import { lastLogin, type LastLogin } from '../lib/lastLogin';
+import { emailTypo } from '../lib/emailTypo';
 
 // Sign in with Apple needs build 16; an older build without the native part simply hides the button
 let AppleAuthentication: typeof import('expo-apple-authentication') | null = null;
@@ -153,10 +154,19 @@ export default function Auth() {
     router.replace('/');
   };
 
+  // "gmail.con": asked once before the code goes out; "Keep mine" sends it as typed
+  const [typo, setTypo] = useState<string | null>(null);
+  const [typoOk, setTypoOk] = useState('');
   const submit = async () => {
     if (busy) return;
     const e = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return setErr('bad_email');
+    const fix = emailTypo(e);
+    if (fix && typoOk !== e) {
+      setErr(null);
+      return setTypo(fix);
+    }
+    setTypo(null);
     if (signup && password.length < 8) return setErr('weak_password');
     if (signup && password !== password2) return setErr('pw_mismatch');
     setErr(null);
@@ -417,6 +427,37 @@ export default function Auth() {
                 </Txt>
               </Press>
             ) : null}
+          </Card>
+        ) : null}
+        {typo ? (
+          <Card padV={10} padH={12} border={c.orange}>
+            <Txt size={13} w={700} accessibilityLiveRegion="polite">
+              {t('auth.typo').replace('{e}', '\u2066' + typo + '\u2069')}
+            </Txt>
+            <Row gap={16} style={{ marginTop: sc(4) }}>
+              <Press
+                onPress={() => {
+                  setEmail(typo);
+                  setTypo(null);
+                }}
+                style={{ minHeight: 40, justifyContent: 'center' }}
+              >
+                <Txt size={13} w={800} lime>
+                  {t('auth.typoUse')}
+                </Txt>
+              </Press>
+              <Press
+                onPress={() => {
+                  setTypoOk(email.trim().toLowerCase());
+                  setTypo(null);
+                }}
+                style={{ minHeight: 40, justifyContent: 'center' }}
+              >
+                <Txt size={13} w={700} muted>
+                  {t('auth.typoKeep')}
+                </Txt>
+              </Press>
+            </Row>
           </Card>
         ) : null}
         {err ? (
