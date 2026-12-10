@@ -103,14 +103,14 @@ export async function storePrices(): Promise<Record<string, string>> {
 
 export type Verified = { ok: boolean; active?: boolean; kind?: 'self' | 'hima'; product?: string; expires_at?: string | null; error?: string };
 
-async function verify(jws: string): Promise<Verified> {
-  const { data, error } = await supabase.functions.invoke('iap', { body: { jws } });
+async function verify(jws: string, move = false): Promise<Verified> {
+  const { data, error } = await supabase.functions.invoke('iap', { body: move ? { jws, move: true } : { jws } });
   if (error) {
     // a clear answer from our server (e.g. other_account, bad_signature) is passed on; no answer = 'server'
     const res = (error as { context?: { status?: number; json?: () => Promise<unknown> } }).context;
     if (res?.status && res.status < 500 && typeof res.json === 'function') {
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
-      if (body?.error && body.error !== 'not_signed_in') return { ok: false, error: body.error };
+      if (body?.error && body.error !== 'not_signed_in') return { ok: false, error: body.error, product: (body as { product?: string }).product };
     }
     return { ok: false, error: 'server' };
   }
@@ -198,8 +198,9 @@ export async function buy(sku: string, userId: string) {
   }
 }
 
-/** Restore: send every purchase this Apple ID still has to our server again. */
-export async function restore(): Promise<Verified[]> {
+/** Restore: send every purchase this Apple ID still has to our server again.
+ *  move = also take over a Coach yourself subscription saved on another BBH account (it leaves that account). */
+export async function restore(move = false): Promise<Verified[]> {
   const m = iap();
   if (!m || !(await connect())) return [];
   try {
@@ -207,7 +208,7 @@ export async function restore(): Promise<Verified[]> {
     const out: Verified[] = [];
     for (const p of list)
       if (p.purchaseToken) {
-        const v = await verify(p.purchaseToken);
+        const v = await verify(p.purchaseToken, move && !!(p.productId ?? p.id)?.includes('.self.'));
         if (retryable(v)) await writePending([...(await readPending()), p.purchaseToken]);
         // which product it was, also when our server refused it (e.g. it belongs to another BBH account)
         out.push({ ...v, product: v.product ?? p.productId ?? p.id });

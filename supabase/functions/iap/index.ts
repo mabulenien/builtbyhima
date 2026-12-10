@@ -76,7 +76,7 @@ const exists = async (uid: string) => {
 };
 
 /** Save the subscription and, for 1-on-1 with Hima, turn on coaching with the package dates. */
-async function apply(tx: Tx, userHint: string | null, autoRenew: boolean | null) {
+async function apply(tx: Tx, userHint: string | null, autoRenew: boolean | null, move = false) {
   const p = tx.productId ? PRODUCTS[tx.productId] : undefined;
   if (!p || !tx.originalTransactionId || tx.bundleId !== BUNDLE) return { ok: false, error: 'product' };
   const admin = db();
@@ -88,13 +88,22 @@ async function apply(tx: Tx, userHint: string | null, autoRenew: boolean | null)
   // The buyer: the account id the app put on the purchase. When that account was deleted (the
   // person deleted it and made a new one), the purchase follows the account that has it now,
   // or the account asking (restore), instead of being refused for ever.
-  let user = tx.appAccountToken?.toLowerCase() || null;
-  if (user && !(await exists(user))) user = null;
-  if (!user && saved?.user_id && (await exists(saved.user_id))) user = saved.user_id;
+  // Once saved, the saved account wins over the token: a Coach yourself subscription the person moved
+  // to another of his accounts ("Move here") keeps following him on every renewal.
+  let user: string | null = saved?.user_id && (await exists(saved.user_id)) ? saved.user_id : null;
+  if (!user) {
+    user = tx.appAccountToken?.toLowerCase() || null;
+    if (user && !(await exists(user))) user = null;
+  }
   if (!user) user = userHint;
   // nobody to give it to (account deleted, Apple's notification): nothing to do, and Apple must not retry
   if (!user) return { ok: true, active: false, ignored: true };
-  if (userHint && user !== userHint) return { ok: false, error: 'other_account' };
+  if (userHint && user !== userHint) {
+    // One Apple ID holds one subscription, so it can't be bought again for a second BBH account.
+    // Coach yourself can be MOVED (the old account loses it); a Hima package is a person's coaching, never moved.
+    if (!move || p.kind !== 'self') return { ok: false, error: 'other_account', product: tx.productId };
+    user = userHint;
+  }
   if (tx.environment === 'Sandbox' && !(await sandboxAllowed(user))) return { ok: false, error: 'sandbox' };
   const iso = (ms?: number) => (ms ? new Date(ms).toISOString() : null);
 
@@ -277,5 +286,5 @@ Deno.serve(async (req) => {
   if (typeof body.jws !== 'string') return json({ error: 'jws' }, 400);
   const tx = await decodeTx(body.jws);
   if (!tx) return json({ error: 'bad_signature' }, 400);
-  return json(await apply(tx, who.user.id, null));
+  return json(await apply(tx, who.user.id, null, body.move === true));
 });

@@ -67,6 +67,9 @@ const TEXT = {
     'One Apple ID can pay for one BBH account. Sign out and sign in with the account you subscribed with, or use another Apple ID in Settings > App Store.',
     'يمكن لمعرّف Apple واحد أن يدفع لحساب واحد فقط في BBH. سجّل الخروج وادخل بالحساب الذي اشتركت به، أو استخدم معرّف Apple آخر من الإعدادات > App Store.',
   ],
+  moveBtn: ['Move my subscription to this account', 'انقل اشتراكي إلى هذا الحساب'],
+  moveNote: ['Your other BBH account will lose it.', 'سيفقده حسابك الآخر في BBH.'],
+  moved: ['Your subscription is now on this account.', 'أصبح اشتراكك على هذا الحساب.'],
   otherAccount: ['This purchase belongs to another BBH account. Sign in to that account to use it.', 'هذا الشراء مرتبط بحساب آخر في BBH. سجّل الدخول إلى ذلك الحساب لاستخدامه.'],
   eula: ['Terms of Use (Apple EULA)', 'شروط الاستخدام (اتفاقية Apple)'],
   joinHima: ['Start with Hima', 'ابدأ مع هيما'],
@@ -179,6 +182,22 @@ export default function Pro() {
       loadMine();
       if (gated) router.replace('/(tabs)' as never);
     }
+  };
+
+  // Coach yourself paid on another BBH account with this Apple ID: bring it here (it leaves the other account)
+  const [moving, setMoving] = useState(false);
+  const moveHere = async () => {
+    if (moving) return;
+    setMoving(true);
+    const r = await restore(true).catch(() => [] as Verified[]);
+    setMoving(false);
+    if (r.some((x) => x.ok && x.active && x.kind === 'self')) {
+      setTaken((t) => t.filter((k) => k !== 'self'));
+      showToast(L('moved'));
+      await refresh();
+      loadMine();
+      if (gated) router.replace('/(tabs)' as never);
+    } else showToast(L('notConfirmed'));
   };
 
   // try the store again (the first load is in the effect below)
@@ -450,6 +469,14 @@ export default function Pro() {
             <Txt size={12} muted style={{ marginTop: sc(4), lineHeight: sc(18) }}>
               {L('takenD')}
             </Txt>
+            {pack === 'self' ? (
+              <View style={{ marginTop: sc(10), gap: sc(6) }}>
+                <Btn title={moving ? L('wait') : L('moveBtn')} onPress={moveHere} />
+                <Txt size={11} muted align="center">
+                  {L('moveNote')}
+                </Txt>
+              </View>
+            ) : null}
             <Press onPress={() => signOut().then(() => router.replace('/welcome' as never))} style={{ minHeight: 44, justifyContent: 'center' }}>
               <Txt size={13} w={700} color={c.orange}>
                 {L('signOut')}
