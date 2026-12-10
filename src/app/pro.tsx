@@ -62,6 +62,11 @@ const TEXT = {
   gateSelf: ['Start with {d} free. Cancel any time before it ends and you pay nothing.', 'ابدأ بـ{d} مجاناً. ألغِ في أي وقت قبل انتهائها ولن تدفع شيئاً.'],
   gateSelfNoTrial: ['Choose a plan to start coaching yourself.', 'اختر باقة لتبدأ تدريب نفسك.'],
   monthlyTrialD: ['{d} free, then {x} every month', '{d} مجاناً، ثم {x} شهرياً'],
+  takenT: ['This Apple ID already pays for BBH on another account', 'معرّف Apple هذا مشترك بالفعل في BBH بحساب آخر'],
+  takenD: [
+    'One Apple ID can pay for one BBH account. Sign out and sign in with the account you subscribed with, or use another Apple ID in Settings > App Store.',
+    'يمكن لمعرّف Apple واحد أن يدفع لحساب واحد فقط في BBH. سجّل الخروج وادخل بالحساب الذي اشتركت به، أو استخدم معرّف Apple آخر من الإعدادات > App Store.',
+  ],
   otherAccount: ['This purchase belongs to another BBH account. Sign in to that account to use it.', 'هذا الشراء مرتبط بحساب آخر في BBH. سجّل الدخول إلى ذلك الحساب لاستخدامه.'],
   eula: ['Terms of Use (Apple EULA)', 'شروط الاستخدام (اتفاقية Apple)'],
   joinHima: ['Start with Hima', 'ابدأ مع هيما'],
@@ -146,6 +151,9 @@ export default function Pro() {
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // packages this Apple ID already pays for on ANOTHER BBH account: buying again only gets Apple's
+  // "You are currently subscribed" message and nothing happens, so the page says what to do instead
+  const [taken, setTaken] = useState<('hima' | 'self')[]>([]);
   const [subs, setSubs] = useState<{ product_id: string; kind: string; expires_at: string | null }[]>([]);
   const day = (iso: string) => new Date(iso).toLocaleDateString(ar ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -158,6 +166,19 @@ export default function Pro() {
       .is('revoked_at', null)
       .order('expires_at', { ascending: false });
     setSubs((data ?? []).filter((s) => !s.expires_at || new Date(s.expires_at) > new Date()));
+  };
+
+  /** Quietly asks Apple what this Apple ID already pays for: lets him in when it is his, says so when it is another account's. */
+  const checkApple = async () => {
+    if (!session || !iapAvailable()) return;
+    const r = await restore();
+    const kindOf = (id?: string) => (id?.includes('.hima.') ? 'hima' : id?.includes('.self.') ? 'self' : null);
+    setTaken([...new Set(r.filter((x) => x.error === 'other_account').map((x) => kindOf(x.product)).filter((k): k is 'hima' | 'self' => !!k))]);
+    if (r.some((x) => x.ok && x.active)) {
+      await refresh();
+      loadMine();
+      if (gated) router.replace('/(tabs)' as never);
+    }
   };
 
   // try the store again (the first load is in the effect below)
@@ -187,6 +208,7 @@ export default function Pro() {
     });
     trialEligible().then(setEligible);
     loadMine();
+    checkApple().catch(() => {});
     return onPurchase(async (v: Verified) => {
       setBusy(false);
       if (v.ok && v.active) {
@@ -196,7 +218,11 @@ export default function Pro() {
         // Hima: straight to the chat, where his welcome and what he needs to start are waiting
         if (v.kind === 'hima') router.replace('/(tabs)/coach' as never);
         else if (gated) router.replace('/(tabs)' as never);
-      } else if (v.error === 'cancelled') return;
+      } else if (v.error === 'cancelled') {
+        // also what Apple answers after "You are currently subscribed to this" + OK: look why
+        checkApple().catch(() => {});
+        return;
+      }
       // charged by Apple but not confirmed by our server yet: never say "nothing was charged"
       else if (retryable(v)) showToast(L('checking'));
       else if (v.error === 'other_account') showToast(L('otherAccount'));
@@ -218,6 +244,7 @@ export default function Pro() {
   const pay = async (id: string) => {
     if (!session) return showToast(L('signIn'));
     if (!iapAvailable() || !prod(id)) return showToast(L('storeOff'));
+    if (taken.includes(id.includes('.hima.') ? 'hima' : 'self')) return showToast(L('takenD'));
     setBusy(true);
     const opened = await buy(id, session.user.id);
     if (!opened) {
@@ -415,6 +442,21 @@ export default function Pro() {
 
       {/* the plans first, so the price is seen before the photos */}
       <View style={{ gap: sc(12), marginTop: sc(6) }}>
+        {!mine && taken.includes(pack) ? (
+          <Card padV={12} padH={14} style={{ borderWidth: 2 }} border={c.orange}>
+            <Txt w={700} size={13}>
+              {L('takenT')}
+            </Txt>
+            <Txt size={12} muted style={{ marginTop: sc(4), lineHeight: sc(18) }}>
+              {L('takenD')}
+            </Txt>
+            <Press onPress={() => signOut().then(() => router.replace('/welcome' as never))} style={{ minHeight: 44, justifyContent: 'center' }}>
+              <Txt size={13} w={700} color={c.orange}>
+                {L('signOut')}
+              </Txt>
+            </Press>
+          </Card>
+        ) : null}
         {mine ? (
           <Card padV={12} padH={14} style={{ borderWidth: 2 }} border={c.limeText}>
             <Txt w={700} size={13}>

@@ -209,7 +209,8 @@ export async function restore(): Promise<Verified[]> {
       if (p.purchaseToken) {
         const v = await verify(p.purchaseToken);
         if (retryable(v)) await writePending([...(await readPending()), p.purchaseToken]);
-        out.push(v);
+        // which product it was, also when our server refused it (e.g. it belongs to another BBH account)
+        out.push({ ...v, product: v.product ?? p.productId ?? p.id });
       }
     return out;
   } catch {
