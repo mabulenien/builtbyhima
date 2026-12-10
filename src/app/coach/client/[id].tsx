@@ -119,6 +119,15 @@ export default function CoachClient() {
     setEditPkg(false);
     showToast(k('saved'));
   };
+  // Stop coaching now: 0 weeks = no running package, so the client's app shows the plans page within a minute
+  // (the start date stays, for the history). Record payment or Edit package starts it again.
+  const stopPkg = async () => {
+    if (!(await ask(k('stopQ'), k('stopYes'), k('cancel')))) return;
+    const ok = await coach.savePackage(id, { name: row.package_name || k('pkgNamePh'), weeks: 0, start: row.package_start ?? ymd(new Date()) });
+    if (!ok) return showToast(k('failed'));
+    success();
+    showToast(k('stopped'));
+  };
   const saveNotes = async () => {
     const ok = await coach.saveNotes(id, notes.trim());
     if (!ok) return showToast(k('failed'));
@@ -310,6 +319,13 @@ export default function CoachClient() {
                   {p.state === 'ended' ? k('ended') : k('daysLeft', { n: n(p.daysLeft) })}
                 </Txt>
               </Row>
+              {p.state !== 'ended' ? (
+                <Press onPress={stopPkg} style={{ minHeight: 40, justifyContent: 'center', marginTop: sc(4) }} accessibilityLabel={k('stopBtn')}>
+                  <Txt size={12} w={700} color={c.red}>
+                    {k('stopBtn')}
+                  </Txt>
+                </Press>
+              ) : null}
             </>
           )}
         </Card>

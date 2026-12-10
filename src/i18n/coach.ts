@@ -346,6 +346,13 @@ const text = {
   amount: ['Amount', 'المبلغ'],
   enterAmount: ['Enter the amount (0 = free)', 'أدخل المبلغ (0 = مجاناً)'],
   addByEmail: ['Activate by email', 'التفعيل بالبريد'],
+  stopBtn: ['Stop coaching now', 'أوقف التدريب الآن'],
+  stopQ: [
+    'Stop this client\'s coaching today? Their app locks within a minute. If they pay through Apple, Apple keeps their access until they cancel it on their iPhone.',
+    'إيقاف تدريب هذا العميل اليوم؟ سيُقفل تطبيقه خلال دقيقة. إن كان يدفع عبر Apple فسيبقى وصوله حتى يلغي اشتراكه من جهازه.',
+  ],
+  stopYes: ['Stop now', 'أوقف الآن'],
+  stopped: ['Coaching stopped. You can start it again with Edit package or Record payment.', 'تم إيقاف التدريب. يمكنك إعادته من تعديل الباقة أو تسجيل دفعة.'],
   activateKind: ['Access', 'نوع الوصول'],
   kindHima: ['Train with Hima', 'التدريب مع هيما'],
   kindSelf: ['Coach yourself', 'درّب نفسك'],
