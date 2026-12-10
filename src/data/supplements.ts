@@ -52,23 +52,30 @@ const sample: Saved = {
   reminders: true,
 };
 
-/** Cancel our old reminders and schedule one daily reminder per supplement time. */
-async function reschedule(s: Saved, words: { title: string; ar: boolean; body: (n: string, d: string, food: boolean) => string }) {
+/** Supplement reminders are now scheduled with all other reminders (src/components/Reminders.tsx, 'rem:supp:'
+ *  ids, sent to the watch too so they ring there at the same second). Here: drop the old daily 'supp:' ones
+ *  and tell the reminders to plan again. */
+const changed = new Set<() => void>();
+export function onSuppsChanged(fn: () => void): () => void {
+  changed.add(fn);
+  return () => {
+    changed.delete(fn);
+  };
+}
+/** What the reminders need: the saved list (null = nothing saved yet). */
+export async function loadSupps(): Promise<{ items: Supp[]; reminders: boolean } | null> {
+  try {
+    const raw = await AsyncStorage.getItem(KEY);
+    return raw ? (JSON.parse(raw) as Saved) : null;
+  } catch {
+    return null;
+  }
+}
+async function reschedule(_s: Saved, _words?: unknown) {
   if (Platform.OS === 'web') return;
   const all = await Notifications.getAllScheduledNotificationsAsync().catch(() => []);
   await Promise.all(all.filter((x) => x.identifier.startsWith('supp:')).map((x) => Notifications.cancelScheduledNotificationAsync(x.identifier)));
-  if (!s.reminders) return;
-  // not allowed yet: nothing is scheduled (and no prompt here)
-  if (!(await notificationsAllowed())) return;
-  for (const it of s.items)
-    for (const t of it.times) {
-      const [h, m] = t.split(':').map(Number);
-      await Notifications.scheduleNotificationAsync({
-        identifier: `supp:${it.id}:${t}`,
-        content: { title: words.title, body: words.ar ? words.body(it.ar ?? it.name, it.doseAr ?? it.dose, it.withFood) : words.body(it.name, it.dose, it.withFood), data: { url: '/supplements' } },
-        trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour: h, minute: m },
-      }).catch(() => {});
-    }
+  changed.forEach((fn) => fn());
 }
 
 // Notification permission (Apple): never asked at launch or right after sign-up. Only at a useful
@@ -121,8 +128,11 @@ export function useSupplements(words: { title: string; ar: boolean; body: (n: st
   const save = useCallback(
     (next: Saved, schedule = false) => {
       setS(next);
-      AsyncStorage.setItem(KEY, JSON.stringify(next)).catch(() => {});
-      if (schedule) reschedule(next, words);
+      AsyncStorage.setItem(KEY, JSON.stringify(next))
+        .catch(() => {})
+        .then(() => {
+          if (schedule) reschedule(next, words);
+        });
     },
     [words],
   );

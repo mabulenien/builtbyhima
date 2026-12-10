@@ -10,7 +10,7 @@ import { ymd } from "../data/coach";
 import { daySlots, messageText, motivKey, planMotivation } from "../data/motivationPick";
 import { ramadanNames } from "../data/sample";
 import { arCount } from "../i18n/arCount";
-import { notificationsAllowed, onNotificationsAllowed } from "../data/supplements";
+import { loadSupps, notificationsAllowed, onNotificationsAllowed, onSuppsChanged } from "../data/supplements";
 import { foodDayStart, useApp } from "../state/app";
 import { useData } from "../state/data";
 
@@ -233,6 +233,9 @@ export function Reminders() {
   // notification permission: never asked here (Apple: only at a useful moment the person chose).
   // When it becomes allowed (a reminder switched on, the soft prompt, or in Settings), schedule again.
   const [allowed, setAllowed] = useState(false);
+  // supplements added, changed or switched off: plan the reminders again
+  const [suppSig, setSuppSig] = useState(0);
+  useEffect(() => onSuppsChanged(() => setSuppSig((n) => n + 1)), []);
   useEffect(() => {
     if (Platform.OS === "web") return;
     let live = true;
@@ -256,7 +259,10 @@ export function Reminders() {
     if (Platform.OS === "web" || !onboarded) return;
     let cancelled = false;
     (async () => {
+      const supps = await loadSupps();
+      const suppsOn = supps?.reminders !== false && (supps?.items ?? []).some((x) => x.times.length > 0);
       const anyOn =
+        suppsOn ||
         reminders.meals ||
         reminders.workout ||
         reminders.water ||
@@ -268,7 +274,8 @@ export function Reminders() {
       );
       await Promise.all(
         all
-          .filter((x) => x.identifier.startsWith(PREFIX))
+          // also the old daily supplement reminders ('supp:'): they are planned here now
+          .filter((x) => x.identifier.startsWith(PREFIX) || x.identifier.startsWith("supp:"))
           .map((x) =>
             Notifications.cancelScheduledNotificationAsync(x.identifier).catch(
               () => {},
@@ -444,6 +451,27 @@ export function Reminders() {
         }
       }
 
+      // supplements: each time of each one, today and tomorrow (planned again every time the app opens)
+      if (suppsOn)
+        for (const it of supps?.items ?? [])
+          for (const t of it.times) {
+            const [h, mi] = t.split(":").map(Number);
+            for (let i = 0; i < 2; i++) {
+              const day = new Date(now);
+              day.setDate(now.getDate() + i);
+              const name = ar ? (it.ar ?? it.name) : it.name;
+              const dose = ar ? (it.doseAr ?? it.dose) : it.dose;
+              jobs.push({
+                id: `${PREFIX}supp:${it.id}:${t}:${i}`,
+                title: ar ? "موعد المكمّل" : "Supplement time",
+                body: `${name}: ${dose}` + (it.withFood ? (ar ? " مع وجبة" : " with a meal") : ""),
+                date: at(day, h, mi),
+                url: "/supplements",
+                cat: "supp",
+              });
+            }
+          }
+
       // iOS keeps at most 64 scheduled reminders: the weekly check-in always, then the soonest first
       const ahead = jobs
         .filter((j) => j.date.getTime() > Date.now() + 60_000)
@@ -502,6 +530,7 @@ export function Reminders() {
     allowed,
     workoutWaiting,
     mealsWaiting,
+    suppSig,
   ]);
 
   return null;
