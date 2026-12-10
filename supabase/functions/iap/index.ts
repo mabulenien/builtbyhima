@@ -163,7 +163,8 @@ async function apply(tx: Tx, userHint: string | null, autoRenew: boolean | null,
     if (prof?.coached && pkgEnd < Date.now()) await admin.from('profiles').update({ coached: false }).eq('id', user);
   }
   if (p.kind === 'hima' && !active) {
-    // expired or refunded: end the package on its last day, unless another Hima package is still running
+    // expired or refunded: end the package on its last day, unless another Hima package is still running.
+    // Whole weeks rounded DOWN, so access never runs on for days after Apple stopped (the app adds 3 grace days).
     const { data: others } = await admin
       .from('subscriptions')
       .select('original_transaction_id, expires_at, revoked_at')
@@ -174,7 +175,7 @@ async function apply(tx: Tx, userHint: string | null, autoRenew: boolean | null,
     const { data: prof } = await admin.from('profiles').select('package_name, package_start').eq('id', user).maybeSingle();
     if (!others?.length && prof?.package_name === p.en && prof.package_start) {
       const end = tx.revocationDate ?? tx.expiresDate ?? Date.now();
-      const weeks = Math.max(0, Math.ceil((end - new Date(prof.package_start).getTime()) / (7 * 86_400_000)));
+      const weeks = Math.max(0, Math.floor((end - new Date(prof.package_start).getTime()) / (7 * 86_400_000)));
       await admin.from('profiles').update({ package_weeks: weeks }).eq('id', user);
     }
   }
