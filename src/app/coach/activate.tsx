@@ -14,7 +14,7 @@ import { useApp, useDir } from '../../state/app';
 import { useCoach } from '../../state/coach';
 import { sc } from '../../theme/scale';
 
-type Invite = { email: string; package_weeks: number; amount: number; currency: string; created_at: string };
+type Invite = { email: string; package_weeks: number; amount: number; currency: string; created_at: string; kind?: 'hima' | 'self' };
 
 // Coach · activate a client by email, with no payment in the app (he paid outside, or it is free).
 // Has an account already: the package starts now. No account yet: it waits for his sign-up with that email.
@@ -24,6 +24,7 @@ export default function CoachActivate() {
   const k = useK();
   const coach = useCoach();
   const [email, setEmail] = useState('');
+  const [kind, setKind] = useState<'hima' | 'self'>('hima');
   const [weeks, setWeeks] = useState(12);
   const [amount, setAmount] = useState('0');
   const [currency, setCurrency] = useState<Currency>(currenciesOf(coach.payments)[0] ?? 'EGP');
@@ -35,7 +36,7 @@ export default function CoachActivate() {
     () =>
       supabase
         .from('client_invites')
-        .select('email, package_weeks, amount, currency, created_at')
+        .select('*')
         .is('used_at', null)
         .order('created_at', { ascending: false })
         .then(({ data }) => setWaiting((data ?? []) as Invite[])),
@@ -63,6 +64,7 @@ export default function CoachActivate() {
       p_amount: value,
       p_currency: currency,
       p_method: method,
+      p_kind: kind,
     });
     setBusy(false);
     const r = (data ?? {}) as { status?: string; name?: string };
@@ -120,6 +122,14 @@ export default function CoachActivate() {
       </Rise>
 
       <Rise i={2} style={{ gap: sc(8) }}>
+        <Label>{k('activateKind')}</Label>
+        <ChipRow>
+          <Chip label={k('kindHima')} on={kind === 'hima'} onPress={() => setKind('hima')} />
+          <Chip label={k('kindSelf')} on={kind === 'self'} onPress={() => setKind('self')} />
+        </ChipRow>
+        <Txt size={11} muted style={{ lineHeight: sc(16) }}>
+          {k(kind === 'hima' ? 'kindHimaD' : 'kindSelfD')}
+        </Txt>
         <Row between>
           <Txt size={12.5}>{k('pkgWeeks')}</Txt>
           <Stepper wide label={k('pkgWeeks')} text={k('nWeeks', { n: n(weeks) })} onMinus={() => setWeeks(Math.max(1, weeks - 1))} onPlus={() => setWeeks(Math.min(104, weeks + 1))} />
@@ -155,7 +165,7 @@ export default function CoachActivate() {
                     {w.email}
                   </Txt>
                   <Txt size={11} muted>
-                    {k('nWeeks', { n: n(w.package_weeks) })}
+                    {k(w.kind === 'self' ? 'kindSelf' : 'kindHima')} · {k('nWeeks', { n: n(w.package_weeks) })}
                   </Txt>
                 </View>
                 <Press onPress={() => remove(w.email)} style={{ minHeight: 40, justifyContent: 'center' }}>

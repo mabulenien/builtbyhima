@@ -346,6 +346,11 @@ const text = {
   amount: ['Amount', 'المبلغ'],
   enterAmount: ['Enter the amount (0 = free)', 'أدخل المبلغ (0 = مجاناً)'],
   addByEmail: ['Activate by email', 'التفعيل بالبريد'],
+  activateKind: ['Access', 'نوع الوصول'],
+  kindHima: ['Train with Hima', 'التدريب مع هيما'],
+  kindSelf: ['Coach yourself', 'درّب نفسك'],
+  kindHimaD: ['1-on-1: you build their plan, chat and check-ins.', 'تدريب خاص: تبني خطته وتتابعه بالمحادثة والمتابعة الأسبوعية.'],
+  kindSelfD: ['Full app on their own, no chat with you.', 'التطبيق كاملاً ليتدرّب بنفسه، دون محادثة معك.'],
   addByEmailD: [
     'Type the email your client uses in BBH. If they already have an account, their package starts now. If not, it waits: when they sign up with this email, the app opens for them straight away.',
     'اكتب البريد الذي يستخدمه عميلك في BBH. إن كان لديه حساب بالفعل تبدأ باقته الآن، وإن لم يكن فستنتظره: عندما ينشئ حسابه بهذا البريد يفتح له التطبيق مباشرة.',
