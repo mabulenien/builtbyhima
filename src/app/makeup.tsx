@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Animated, Easing, View } from 'react-native';
-import Svg, { G, Path, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, G, Line, Path } from 'react-native-svg';
 
+import { Icon } from '../components/Icon';
 import { Screen } from '../components/Screen';
 import { Txt } from '../components/Txt';
-import { Btn, Card, IconBtn, Press, Rise, Row, success, tap } from '../components/ui';
-import { addDays, allowedPicks, MakeUp, MakeUpPick, PICKS, SlipKind, SLIPS, ymdOf } from '../data/makeup';
+import { Btn, IconBtn, Press, Rise, Row, success, tap } from '../components/ui';
+import { addDays, allowedPicks, MakeUp, MakeUpPick, PICKS, SlipKind, SLIPS, validMakeUps, ymdOf } from '../data/makeup';
 import { goBack } from '../data/nav';
 import { supabase } from '../lib/supabase';
 import { useApp, useDir } from '../state/app';
@@ -14,30 +15,27 @@ import { sc } from '../theme/scale';
 
 const T = {
   title: { en: 'Make it up', ar: 'رجّعها' },
-  q: { en: 'Slipped today?', ar: 'قصّرت اليوم؟' },
-  qD: { en: 'No guilt. Pick what happened and win it back tomorrow.', ar: 'بلا لوم. اختر ما حدث، واسترجعه غدًا.' },
-  pickQ: { en: 'Pick your make-up', ar: 'اختر تعويضك' },
-  pickD: { en: 'It is added to tomorrow’s plan by itself.', ar: 'يُضاف إلى خطة الغد تلقائيًا.' },
-  spin: { en: 'Hima’s choice', ar: 'اختيار هيما' },
-  spinD: { en: 'Spin the wheel and take what it gives you.', ar: 'أدِر العجلة وخذ ما تختاره لك.' },
-  spinGo: { en: 'Spin', ar: 'أدِر' },
+  q: { en: 'What happened today?', ar: 'ماذا حدث اليوم؟' },
+  qD: { en: 'No guilt. Pick it, and win it back tomorrow.', ar: 'بلا لوم. اختر ما حدث، واسترجعه غدًا.' },
+  pickQ: { en: 'Your make-up for tomorrow', ar: 'تعويضك للغد' },
+  pickD: { en: 'Spin, or pick one below. It is added to tomorrow’s plan by itself.', ar: 'أدِر العجلة أو اختر بنفسك. يُضاف إلى خطة الغد تلقائيًا.' },
+  spin: { en: 'Spin', ar: 'أدِر' },
+  orPick: { en: 'Or pick it yourself', ar: 'أو اختر بنفسك' },
   set: { en: 'Set for tomorrow', ar: 'جاهز للغد' },
-  setD: { en: 'It shows on Home tomorrow morning. One slip is not a pattern.', ar: 'يظهر في الرئيسية صباح الغد. غلطة واحدة ليست عادة.' },
+  setD: { en: 'It is in tomorrow’s plan. One slip is not a pattern.', ar: 'أصبح في خطة الغد. غلطة واحدة ليست عادة.' },
   himaSees: { en: 'Hima can see it in your chat.', ar: 'سيراه هيما في محادثتك.' },
-  home: { en: 'Back to Home', ar: 'العودة إلى الرئيسية' },
-  change: { en: 'Change my pick', ar: 'غيّر اختياري' },
-  wheelGave: { en: 'The wheel picked', ar: 'العجلة اختارت' },
+  home: { en: 'Done', ar: 'تم' },
+  change: { en: 'Change it', ar: 'غيّره' },
 };
 
 export default function MakeItUp() {
-  const { lang, set, makeups, goal, ramadan, workoutFinished } = useApp();
+  const { c, lang, set, makeups, goal, ramadan, workoutFinished } = useApp();
   const { todayWorkout, makeUp: todayMakeUp, session, access } = useData();
   const L = (k: keyof typeof T) => T[k][lang];
   const today = ymdOf(new Date());
-  const existing = (makeups ?? []).find((m) => m.made === today) ?? null;
+  const existing = validMakeUps(makeups).find((m) => m.made === today) ?? null;
   const [slip, setSlip] = useState<SlipKind | null>(null);
   const [spinning, setSpinning] = useState(false);
-  const [landed, setLanded] = useState<MakeUpPick | null>(null);
 
   const canRedo = !todayWorkout.rest && todayWorkout.exercises.length > 0 && workoutFinished !== today;
   const picks = useMemo(
@@ -56,48 +54,51 @@ export default function MakeItUp() {
       spun,
       ...(pick === 'redo' ? { redo: { id: todayWorkout.id, en: todayWorkout.en, ar: todayWorkout.ar } } : {}),
     };
-    set({ makeups: [...(makeups ?? []).filter((x) => x.made !== today), m].slice(-30) });
+    set({ makeups: [...validMakeUps(makeups).filter((x) => x.made !== today), m].slice(-30) });
     success();
     setSlip(null);
-    setLanded(null);
     // a Hima client: Hima sees it in the chat (and in the daily client report)
     const uid = session?.user.id;
     if (uid && access === 'hima') {
       const body =
         lang === 'ar'
-          ? `رجّعها 💪 قصّرت اليوم (${SLIPS[slip].title.ar}). تعويضي غدًا: ${PICKS[pick].title.ar}${spun ? ' 🎲' : ''}`
-          : `Make it up 💪 I slipped today (${SLIPS[slip].title.en.toLowerCase()}). Tomorrow's make-up: ${PICKS[pick].title.en}${spun ? ' 🎲' : ''}`;
+          ? `رجّعها: قصّرت اليوم (${SLIPS[slip].title.ar}). تعويضي غدًا: ${PICKS[pick].title.ar}${spun ? ' (اختيار العجلة)' : ''}`
+          : `Make it up: I slipped today (${SLIPS[slip].title.en.toLowerCase()}). Tomorrow's make-up: ${PICKS[pick].title.en}${spun ? ' (wheel pick)' : ''}`;
       supabase.from('messages').insert({ client_id: uid, body }).then(() => {});
     }
   };
 
-  // ---- already set today: show it ----
+  // ---- already set today ----
   if (existing && !slip) {
     const p = PICKS[existing.pick];
     return (
       <Shell title={L('title')}>
         <Rise i={0}>
-          <Card highlight>
-            <View style={{ alignItems: 'center', gap: sc(6), paddingVertical: sc(10) }}>
-              <Txt size={44}>{p.emoji}</Txt>
-              <Txt w={800} size={13} muted>
-                {L('set')} ✓
-              </Txt>
-              <Txt v="display" size={22} align="center">
-                {p.title[lang]}
-              </Txt>
-              <Txt size={12} muted align="center" style={{ lineHeight: sc(18) }}>
-                {p.desc[lang]}
-              </Txt>
-              <Txt size={12} muted align="center" style={{ marginTop: sc(6), lineHeight: sc(18) }}>
-                {L('setD')}
-                {access === 'hima' ? `\n${L('himaSees')}` : ''}
-              </Txt>
+          <View style={{ alignItems: 'center', gap: sc(10), paddingTop: sc(28), paddingBottom: sc(12) }}>
+            <View style={{ width: sc(84), height: sc(84), borderRadius: sc(42), backgroundColor: c.lime, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name={p.icon} size={sc(36)} color={c.onLime} />
             </View>
-          </Card>
+            <Row gap={5} style={{ marginTop: sc(6) }}>
+              <Icon name="check" size={sc(13)} color={c.limeText} />
+              <Txt w={800} size={12.5} lime>
+                {L('set')}
+              </Txt>
+            </Row>
+            <Txt v="display" size={26} align="center">
+              {p.title[lang]}
+            </Txt>
+            <Txt size={13} muted align="center" style={{ lineHeight: sc(19), paddingHorizontal: sc(12) }}>
+              {existing.pick === 'redo' && existing.redo ? `${existing.redo[lang]}. ` : ''}
+              {p.desc[lang]}
+            </Txt>
+            <Txt size={12} muted align="center" style={{ lineHeight: sc(18), marginTop: sc(4) }}>
+              {L('setD')}
+              {access === 'hima' ? ` ${L('himaSees')}` : ''}
+            </Txt>
+          </View>
         </Rise>
         <Btn glow title={L('home')} onPress={goBack} />
-        <Btn ghost title={L('change')} onPress={() => set({ makeups: (makeups ?? []).filter((x) => x.made !== today) })} />
+        <Btn ghost title={L('change')} onPress={() => set({ makeups: validMakeUps(makeups).filter((x) => x.made !== today) })} />
       </Shell>
     );
   }
@@ -114,63 +115,61 @@ export default function MakeItUp() {
             {L('qD')}
           </Txt>
         </Rise>
-        {(Object.keys(SLIPS) as SlipKind[]).map((k, i) => (
-          <Rise i={i + 1} key={k}>
-            <Choice
-              emoji={SLIPS[k].emoji}
-              title={SLIPS[k].title[lang]}
-              onPress={() => {
-                tap();
-                setSlip(k);
-              }}
-            />
-          </Rise>
-        ))}
+        <Rise i={1}>
+          <View style={{ gap: sc(8) }}>
+            {(Object.keys(SLIPS) as SlipKind[]).map((k) => (
+              <Choice
+                key={k}
+                icon={SLIPS[k].icon}
+                title={SLIPS[k].title[lang]}
+                onPress={() => {
+                  tap();
+                  setSlip(k);
+                }}
+              />
+            ))}
+          </View>
+        </Rise>
       </Shell>
     );
   }
 
-  // ---- step 2: pick a make-up, or let the wheel pick ----
+  // ---- step 2: spin, or pick one ----
   return (
     <Shell title={L('title')} onBack={() => (spinning ? null : setSlip(null))}>
       <Rise i={0}>
         <Txt v="display" size={22}>
           {L('pickQ')}
         </Txt>
-        <Txt size={12.5} muted style={{ marginTop: sc(3) }}>
+        <Txt size={12.5} muted style={{ marginTop: sc(3), lineHeight: sc(18) }}>
           {L('pickD')}
         </Txt>
       </Rise>
 
       <Rise i={1}>
-        <Card highlight>
-          <Txt w={800} size={15}>
-            🎲 {L('spin')}
-          </Txt>
-          <Txt size={12} muted style={{ marginTop: sc(2) }}>
-            {landed ? `${L('wheelGave')}: ${PICKS[landed].title[lang]}` : L('spinD')}
-          </Txt>
-          <SpinWheel
-            picks={picks}
-            onStart={() => setSpinning(true)}
-            onLand={(p) => {
-              setLanded(p);
-              setTimeout(() => {
-                setSpinning(false);
-                save(p, true);
-              }, 900);
-            }}
-            disabled={spinning || !!landed}
-            label={L('spinGo')}
-          />
-        </Card>
+        <Dial
+          picks={picks}
+          label={L('spin')}
+          onStart={() => setSpinning(true)}
+          onLand={(p) =>
+            setTimeout(() => {
+              setSpinning(false);
+              save(p, true);
+            }, 1100)
+          }
+        />
       </Rise>
 
-      {picks.map((p, i) => (
-        <Rise i={i + 2} key={p}>
-          <Choice emoji={PICKS[p].emoji} title={PICKS[p].title[lang]} desc={PICKS[p].desc[lang]} disabled={spinning} onPress={() => save(p, false)} />
-        </Rise>
-      ))}
+      <Rise i={2}>
+        <Txt size={11} w={800} muted style={{ marginTop: sc(4), marginBottom: sc(2) }}>
+          {L('orPick')}
+        </Txt>
+        <View style={{ gap: sc(8) }}>
+          {picks.map((p) => (
+            <Choice key={p} icon={PICKS[p].icon} title={PICKS[p].title[lang]} desc={PICKS[p].desc[lang]} disabled={spinning} onPress={() => save(p, false)} />
+          ))}
+        </View>
+      </Rise>
     </Shell>
   );
 }
@@ -191,7 +190,7 @@ function Shell({ title, children, onBack }: { title: string; children: React.Rea
   );
 }
 
-function Choice({ emoji, title, desc, onPress, disabled }: { emoji: string; title: string; desc?: string; onPress: () => void; disabled?: boolean }) {
+function Choice({ icon, title, desc, onPress, disabled }: { icon: (typeof PICKS)[MakeUpPick]['icon']; title: string; desc?: string; onPress: () => void; disabled?: boolean }) {
   const { c } = useApp();
   const d = useDir();
   return (
@@ -201,18 +200,20 @@ function Choice({ emoji, title, desc, onPress, disabled }: { emoji: string; titl
           flexDirection: d.row,
           alignItems: 'center',
           gap: sc(12),
-          borderRadius: sc(18),
+          borderRadius: sc(16),
           borderWidth: 1,
           borderColor: c.cardBorder,
           backgroundColor: c.panel,
-          paddingVertical: sc(13),
-          paddingHorizontal: sc(14),
-          opacity: disabled ? 0.5 : 1,
+          paddingVertical: sc(12),
+          paddingHorizontal: sc(12),
+          opacity: disabled ? 0.45 : 1,
         }}
       >
-        <Txt size={26}>{emoji}</Txt>
+        <View style={{ width: sc(38), height: sc(38), borderRadius: sc(19), backgroundColor: c.limeSoft, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name={icon} size={sc(17)} color={c.limeText} />
+        </View>
         <View style={{ flex: 1 }}>
-          <Txt w={800} size={14.5}>
+          <Txt w={800} size={14}>
             {title}
           </Txt>
           {desc ? (
@@ -221,69 +222,130 @@ function Choice({ emoji, title, desc, onPress, disabled }: { emoji: string; titl
             </Txt>
           ) : null}
         </View>
+        <View style={{ transform: d.mirror }}>
+          <Icon name="chev" size={sc(14)} color={c.muted} />
+        </View>
       </View>
     </Press>
   );
 }
 
-/** A wheel with one slice per allowed make-up; Spin turns it and lands on a random one. */
-function SpinWheel({ picks, onStart, onLand, disabled, label }: { picks: MakeUpPick[]; onStart: () => void; onLand: (p: MakeUpPick) => void; disabled: boolean; label: string }) {
-  const { c } = useApp();
+/**
+ * The make-up dial: a ring of segments (one per allowed make-up) under a fixed pointer, with a
+ * tick scale around it. The centre button spins it; a light tick is felt at every segment it
+ * passes, the name under the pointer updates as it turns, and the winner lights up lime.
+ */
+function Dial({ picks, label, onStart, onLand }: { picks: MakeUpPick[]; label: string; onStart: () => void; onLand: (p: MakeUpPick) => void }) {
+  const { c, lang } = useApp();
   const [rot] = useState(() => new Animated.Value(0));
-  const size = sc(210);
+  const [under, setUnder] = useState(0);
+  const [won, setWon] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const size = sc(270);
   const r = size / 2;
   const n = Math.max(1, picks.length);
   const step = 360 / n;
-  const fills = [c.lime, c.orange, c.panel2, c.blue, c.chip];
-  const pt = (deg: number, rad: number) => {
+  const gap = 2.2;
+  const rOut = r * 0.8;
+  const rIn = r * 0.42;
+  const at = (deg: number, rad: number) => {
     const a = ((deg - 90) * Math.PI) / 180;
     return [r + rad * Math.cos(a), r + rad * Math.sin(a)];
   };
-  useEffect(() => () => rot.stopAnimation(), [rot]);
-
-  const go = () => {
-    if (disabled || !picks.length) return;
-    onStart();
-    tap();
-    const i = Math.floor(Math.random() * picks.length);
-    // the slice centre comes to the pointer at the top, after 5 full turns
-    const end = 360 * 5 + (360 - (i + 0.5) * step);
-    rot.setValue(0);
-    Animated.timing(rot, { toValue: end, duration: 2800, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(() => onLand(picks[i]));
+  const seg = (a0: number, a1: number) => {
+    const [x0, y0] = at(a0, rOut);
+    const [x1, y1] = at(a1, rOut);
+    const [x2, y2] = at(a1, rIn);
+    const [x3, y3] = at(a0, rIn);
+    const big = a1 - a0 > 180 ? 1 : 0;
+    return `M ${x0} ${y0} A ${rOut} ${rOut} 0 ${big} 1 ${x1} ${y1} L ${x2} ${y2} A ${rIn} ${rIn} 0 ${big} 0 ${x3} ${y3} Z`;
   };
 
+  // the segment under the pointer while it turns (a light tick each time it changes)
+  useEffect(() => {
+    let last = 0;
+    const id = rot.addListener(({ value }) => {
+      const i = Math.floor((((360 - (value % 360)) % 360) / step) % n);
+      if (i !== last) {
+        last = i;
+        setUnder(i);
+        tap();
+      }
+    });
+    return () => rot.removeListener(id);
+  }, [rot, step, n]);
+
+  const go = () => {
+    if (busy || !picks.length) return;
+    setBusy(true);
+    setWon(null);
+    onStart();
+    const i = Math.floor(Math.random() * picks.length);
+    // a random point inside the winning segment comes to the pointer, after 5 full turns
+    const inside = (i + 0.25 + Math.random() * 0.5) * step;
+    rot.setValue(0);
+    Animated.timing(rot, { toValue: 360 * 5 + (360 - inside), duration: 3400, easing: Easing.bezier(0.12, 0.7, 0.12, 1), useNativeDriver: true }).start(() => {
+      setWon(i);
+      success();
+      onLand(picks[i]);
+    });
+  };
+
+  const cur = picks[won ?? under];
   return (
-    <View style={{ alignItems: 'center', marginTop: sc(12), gap: sc(12) }}>
-      <View style={{ width: size, height: size + sc(10) }}>
-        {/* pointer */}
-        <View style={{ position: 'absolute', top: 0, left: r - sc(10), zIndex: 2, width: 0, height: 0, borderLeftWidth: sc(10), borderRightWidth: sc(10), borderTopWidth: sc(16), borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: c.fg }} />
-        <Animated.View
-          style={{
-            marginTop: sc(10),
-            width: size,
-            height: size,
-            transform: [{ rotate: rot.interpolate({ inputRange: [0, 360], outputRange: ['0deg', '360deg'] }) }],
-          }}
-        >
+    <View style={{ alignItems: 'center', marginTop: sc(8) }}>
+      <View style={{ width: size, height: size }}>
+        {/* the fixed scale: fine ticks all round */}
+        <Svg width={size} height={size} style={{ position: 'absolute' }}>
+          <Circle cx={r} cy={r} r={r - sc(2)} stroke={c.line} strokeWidth={1} fill="none" />
+          {Array.from({ length: 72 }, (_, k) => {
+            const [x0, y0] = at(k * 5, r - sc(6));
+            const [x1, y1] = at(k * 5, r - (k % 6 === 0 ? sc(16) : sc(11)));
+            return <Line key={k} x1={x0} y1={y0} x2={x1} y2={y1} stroke={k % 6 === 0 ? c.muted : c.line} strokeWidth={k % 6 === 0 ? 1.6 : 1} />;
+          })}
+        </Svg>
+        {/* the turning ring */}
+        <Animated.View style={{ position: 'absolute', width: size, height: size, transform: [{ rotate: rot.interpolate({ inputRange: [0, 360], outputRange: ['0deg', '360deg'] }) }] }}>
           <Svg width={size} height={size}>
-            {picks.map((p, i) => {
-              const [x1, y1] = pt(i * step, r);
-              const [x2, y2] = pt((i + 1) * step, r);
-              const [tx, ty] = pt((i + 0.5) * step, r * 0.62);
-              const path = n === 1 ? `M ${r} 0 A ${r} ${r} 0 1 1 ${r - 0.01} 0 Z` : `M ${r} ${r} L ${x1} ${y1} A ${r} ${r} 0 ${step > 180 ? 1 : 0} 1 ${x2} ${y2} Z`;
-              return (
-                <G key={p}>
-                  <Path d={path} fill={fills[i % fills.length]} stroke={c.bg} strokeWidth={2} />
-                  <SvgText x={tx} y={ty + sc(9)} fontSize={sc(26)} textAnchor="middle">
-                    {PICKS[p].emoji}
-                  </SvgText>
-                </G>
-              );
-            })}
+            {picks.map((p, i) => (
+              <G key={p}>
+                <Path d={seg(i * step + gap / 2, (i + 1) * step - gap / 2)} fill={won === i ? c.lime : c.panel2} stroke={won === i ? c.lime : c.cardBorder} strokeWidth={1} />
+              </G>
+            ))}
           </Svg>
+          {picks.map((p, i) => {
+            const [x, y] = at((i + 0.5) * step, (rOut + rIn) / 2);
+            const s = sc(22);
+            return (
+              <View key={p} style={{ position: 'absolute', left: x - s / 2, top: y - s / 2, width: s, height: s, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: `${(i + 0.5) * step}deg` }] }}>
+                <Icon name={PICKS[p].icon} size={sc(19)} color={won === i ? c.onLime : c.limeText} />
+              </View>
+            );
+          })}
         </Animated.View>
+        {/* the pointer */}
+        <View style={{ position: 'absolute', top: r - rOut - sc(14), left: r - sc(9), alignItems: 'center' }}>
+          <View style={{ width: 0, height: 0, borderLeftWidth: sc(9), borderRightWidth: sc(9), borderTopWidth: sc(14), borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: c.lime }} />
+        </View>
+        {/* the centre button */}
+        <View style={{ position: 'absolute', left: r - rIn + sc(8), top: r - rIn + sc(8) }}>
+          <Press onPress={go} accessibilityLabel={label}>
+            <View style={{ width: (rIn - sc(8)) * 2, height: (rIn - sc(8)) * 2, borderRadius: rIn, backgroundColor: busy ? c.panel : c.lime, borderWidth: busy ? 1 : 0, borderColor: c.line, alignItems: 'center', justifyContent: 'center' }}>
+              {won != null ? (
+                <Icon name="check" size={sc(28)} color={c.limeText} />
+              ) : (
+                <Txt v="display" size={20} style={{ color: busy ? c.muted : c.onLime }}>
+                  {label}
+                </Txt>
+              )}
+            </View>
+          </Press>
+        </View>
       </View>
-      <Btn glow small title={`🎲 ${label}`} onPress={go} />
+      {/* the name under the pointer */}
+      <Txt w={800} size={15} align="center" style={{ marginTop: sc(10), minHeight: sc(22), color: won != null ? c.limeText : busy ? c.fg : c.muted }}>
+        {busy || won != null ? (cur ? PICKS[cur].title[lang] : '') : ' '}
+      </Txt>
     </View>
   );
 }

@@ -24,7 +24,7 @@ import {
 import { alternatives, grouped, ramadanNames, type MealDish } from "../../data/sample";
 import { useApp, useDir } from "../../state/app";
 import { useData } from "../../state/data";
-import { PICKS } from "../../data/makeup";
+import { cutDish, PICKS } from "../../data/makeup";
 import { sc } from "../../theme/scale";
 
 type Dish = MealDish;
@@ -50,6 +50,7 @@ export default function Food() {
     myFoods,
   } = useApp();
   const { meals: todayPlan, planMeals, mealsWaiting, makeUp } = useData();
+  const carbCut = (todayPlan as { carbCut?: number }).carbCut ?? 0;
   const ar = lang === "ar";
   const tr = (en: string, a: string) => (ar ? a : en);
   const [swapFor, setSwapFor] = useState<string | null>(null);
@@ -59,7 +60,9 @@ export default function Food() {
   const meals = useMemo(
     () =>
       todayPlan.meals.map((m) => {
-        const alts = alternatives(planMeals.meals.find((r) => r.id === m.id));
+        const alts0 = alternatives(planMeals.meals.find((r) => r.id === m.id));
+        // a carbs make-up today: a swapped dish is cut the same way as the plan's
+        const alts = carbCut ? alts0.map((x) => cutDish(x, carbCut)) : alts0;
         const pick = mealSwap[m.id];
         const ate = mealAte[m.id];
         const other = ate?.length
@@ -82,7 +85,7 @@ export default function Food() {
           swapped: !other && pick != null && !!alts[pick] && alts[pick].en !== m.en,
         };
       }),
-    [todayPlan.meals, planMeals.meals, mealSwap, mealAte, myFoods, lang],
+    [todayPlan.meals, planMeals.meals, mealSwap, mealAte, myFoods, lang, carbCut],
   );
   const target = {
     kcal: todayPlan.kcal,
@@ -175,22 +178,20 @@ export default function Food() {
         </Row>
       </Rise>
 
-      {/* "Make it up" on the food side: today's carbs cut (targets below already lowered) or no sweets */}
-      {makeUp && !makeUp.done && (makeUp.pick === "carbs" || makeUp.pick === "sweets") ? (
+      {/* "Make it up": today's meals and targets below are already cut */}
+      {makeUp && !makeUp.done && makeUp.pick === "carbs" ? (
         <Rise i={1}>
-          <Card pad={12} highlight>
+          <Card pad={12} border={c.limeText}>
             <Row gap={10}>
-              <Txt size={22}>{PICKS[makeUp.pick].emoji}</Txt>
+              <View style={{ width: sc(34), height: sc(34), borderRadius: sc(17), backgroundColor: c.limeSoft, alignItems: "center", justifyContent: "center" }}>
+                <Icon name={PICKS.carbs.icon} size={sc(16)} color={c.limeText} />
+              </View>
               <View style={{ flex: 1 }}>
                 <Txt w={800} size={13}>
-                  {PICKS[makeUp.pick].today[lang]}
+                  {PICKS.carbs.today[lang]}
                 </Txt>
                 <Txt size={11} muted style={{ lineHeight: sc(16) }}>
-                  {makeUp.pick === "carbs"
-                    ? lang === "ar"
-                      ? "تناول ثلاثة أرباع النشويات في كل وجبة. البروتين كما هو. أهداف اليوم أدناه معدّلة."
-                      : "Eat ¾ of the carbs in each meal. Protein stays the same. Today's targets below are adjusted."
-                    : PICKS.sweets.todayD[lang]}
+                  {PICKS.carbs.todayD[lang]}
                 </Txt>
               </View>
             </Row>

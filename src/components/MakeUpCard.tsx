@@ -5,23 +5,21 @@ import { View } from 'react-native';
 import { useActivity } from './Activity';
 import { Icon } from './Icon';
 import { Txt } from './Txt';
-import { Bar, Btn, Card, Press, Row, success } from './ui';
-import { PICKS, stepsTarget, ymdOf } from '../data/makeup';
+import { Bar, Btn, Card, IconBtn, Row, success } from './ui';
+import { PICKS, stepsTarget, validMakeUps, ymdOf } from '../data/makeup';
 import { supabase } from '../lib/supabase';
-import { useApp, useDir } from '../state/app';
+import { useApp } from '../state/app';
 import { useData } from '../state/data';
 import { sc } from '../theme/scale';
 
 const T = {
   label: { en: 'Make it up', ar: 'رجّعها' },
-  done: { en: 'I did it ✓', ar: 'أنجزته ✓' },
-  made: { en: 'Made it up ✓', ar: 'رجّعتها ✓' },
+  done: { en: 'I did it', ar: 'أنجزته' },
+  made: { en: 'Made it up', ar: 'رجّعتها' },
   madeD: { en: 'Yesterday is fixed. Back to the normal plan.', ar: 'أمس انتهى. عودة إلى الخطة المعتادة.' },
   start: { en: 'Start it', ar: 'ابدأه' },
   steps: { en: 'steps', ar: 'خطوة' },
   entry: { en: 'Slipped today? Make it up', ar: 'قصّرت اليوم؟ رجّعها' },
-  entryD: { en: 'Pick a make-up for tomorrow', ar: 'اختر تعويضًا للغد' },
-  tomorrow: { en: 'Tomorrow', ar: 'غدًا' },
 };
 
 /** Today's make-up from yesterday's slip, on Home: what to do, and "I did it". */
@@ -40,7 +38,7 @@ export function MakeUpToday() {
     if (uid && access === 'hima')
       supabase
         .from('messages')
-        .insert({ client_id: uid, body: lang === 'ar' ? `✓ رجّعتها: ${p.title.ar}` : `✓ Made it up: ${p.title.en}` })
+        .insert({ client_id: uid, body: lang === 'ar' ? `رجّعتها: ${p.title.ar}، تم.` : `Made it up: ${p.title.en}, done.` })
         .then(() => {});
   };
 
@@ -48,7 +46,9 @@ export function MakeUpToday() {
     return (
       <Card pad={12}>
         <Row gap={10}>
-          <Txt size={22}>{p.emoji}</Txt>
+          <View style={{ width: sc(30), height: sc(30), borderRadius: sc(15), backgroundColor: c.limeSoft, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="check" size={sc(14)} color={c.limeText} />
+          </View>
           <View style={{ flex: 1 }}>
             <Txt w={800} size={13} lime>
               {L('made')}
@@ -73,11 +73,12 @@ export function MakeUpToday() {
   return (
     <Card highlight>
       <Row gap={10}>
-        <Txt size={30}>{p.emoji}</Txt>
+        <View style={{ width: sc(42), height: sc(42), borderRadius: sc(21), backgroundColor: c.lime, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name={p.icon} size={sc(19)} color={c.onLime} />
+        </View>
         <View style={{ flex: 1 }}>
           <Txt size={11} w={800} lime>
             {L('label')}
-            {makeUp.spun ? ' 🎲' : ''}
           </Txt>
           <Txt w={800} size={15}>
             {p.today[lang]}
@@ -101,36 +102,20 @@ export function MakeUpToday() {
         {redoDay && redoDay.exercises[0] ? (
           <Btn small glow title={L('start')} onPress={() => router.push(`/exercise/${redoDay.exercises[0].id}?day=${redoDay.id}` as never)} />
         ) : null}
-        <Btn small ghost={!!redoDay} glow={!redoDay} title={L('done')} onPress={markDone} />
+        <Btn small icon="check" ghost={!!redoDay} glow={!redoDay} title={L('done')} onPress={markDone} />
       </Row>
     </Card>
   );
 }
 
-/** The slim "Slipped today?" row on Home (or what is already set for tomorrow). */
-export function MakeUpEntry() {
+/** The small "Make it up" button in the Home header; a lime dot when tomorrow's make-up is set. */
+export function MakeUpButton() {
   const { c, lang, makeups } = useApp();
-  const d = useDir();
-  const L = (k: keyof typeof T) => T[k][lang];
-  const set = (makeups ?? []).find((m) => m.made === ymdOf(new Date()));
+  const isSet = validMakeUps(makeups).some((m) => m.made === ymdOf(new Date()));
   return (
-    <Press onPress={() => router.push('/makeup' as never)} accessibilityLabel={L('entry')}>
-      <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10), borderRadius: sc(16), borderWidth: 1, borderColor: c.cardBorder, backgroundColor: c.panel, paddingVertical: sc(10), paddingHorizontal: sc(12) }}>
-        <Txt size={18}>{set ? PICKS[set.pick].emoji : '😅'}</Txt>
-        <View style={{ flex: 1 }}>
-          <Txt w={800} size={13}>
-            {set ? `${L('tomorrow')}: ${PICKS[set.pick].title[lang]}` : L('entry')}
-          </Txt>
-          {set ? null : (
-            <Txt size={11} muted>
-              {L('entryD')}
-            </Txt>
-          )}
-        </View>
-        <View style={{ transform: d.mirror }}>
-          <Icon name="chev" size={sc(14)} color={c.muted} />
-        </View>
-      </View>
-    </Press>
+    <View>
+      <IconBtn name="refresh" onPress={() => router.push('/makeup' as never)} label={T.entry[lang]} />
+      {isSet ? <View pointerEvents="none" style={{ position: 'absolute', top: sc(1), right: sc(1), width: sc(10), height: sc(10), borderRadius: sc(5), backgroundColor: c.lime, borderWidth: 2, borderColor: c.bg }} /> : null}
+    </View>
   );
 }

@@ -5,7 +5,7 @@ import Svg, { Circle, Polyline } from 'react-native-svg';
 
 import { ActivityCard, TodayBodyCard } from '../../components/Activity';
 import { Icon } from '../../components/Icon';
-import { MakeUpEntry, MakeUpToday } from '../../components/MakeUpCard';
+import { MakeUpButton, MakeUpToday } from '../../components/MakeUpCard';
 import { NotifPrompt } from '../../components/NotifPrompt';
 import { live3d } from '../../components/Live3D';
 import { limeShades, Mannequin } from '../../components/Mannequin';
@@ -95,7 +95,10 @@ export default function Home() {
               </Txt>
             </View>
           </Row>
-          <IconBtn name="bell" onPress={() => router.push('/profile')} />
+          <Row gap={8}>
+            {!isCoach ? <MakeUpButton /> : null}
+            <IconBtn name="bell" onPress={() => router.push('/profile')} />
+          </Row>
         </Row>
       </Rise>
 
@@ -285,12 +288,6 @@ export default function Home() {
         </Card>
       </Rise>
       )}
-
-      {!isCoach ? (
-        <Rise i={3}>
-          <MakeUpEntry />
-        </Rise>
-      ) : null}
 
       <Rise i={4}>
         <Card onPress={() => router.navigate('/(tabs)/progress')}>

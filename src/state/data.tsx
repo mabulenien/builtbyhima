@@ -16,7 +16,7 @@ import { mealPlan as builtInMeals, mealsFor, type Meal } from '../data/sample';
 import { foodDayStart, Goal, Sex, useApp } from './app';
 import { waterFor } from '../data/calories';
 import { rememberLogin } from '../lib/lastLogin';
-import { CARDIO_EXTRA, cutCarbs, makeUpOn } from '../data/makeup';
+import { CARDIO_EXTRA, cutPlan, makeUpOn } from '../data/makeup';
 
 export type MealPlan = { kcal: number; protein: number; carbs: number; fat: number; water: number; meals: Meal[] };
 
@@ -1114,21 +1114,24 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const week0 = [...days.slice(shift), ...days.slice(0, shift)];
     // "Make it up": today's make-up from yesterday's slip changes today's plan by itself
     const makeUp = makeUpOn(app.makeups, todayStr);
+    const day0 = week0[0];
     const week =
-      makeUp?.pick === 'cardio' && week0[0]
+      day0 && makeUp?.pick === 'cardio'
         ? [
             {
-              ...week0[0],
+              ...day0,
               cardio: {
-                ...week0[0].cardio,
-                minutes: (week0[0].cardio?.minutes ?? 0) + CARDIO_EXTRA,
-                en: week0[0].cardio?.minutes ? `${week0[0].cardio.en} + ${CARDIO_EXTRA} min make-up` : 'Make-up: fast walk or incline walk',
-                ar: week0[0].cardio?.minutes ? `${week0[0].cardio.ar} + ${CARDIO_EXTRA} دقيقة تعويض` : 'تعويض: مشي سريع أو مشي على ميل',
+                ...day0.cardio,
+                minutes: (day0.cardio?.minutes ?? 0) + CARDIO_EXTRA,
+                en: day0.cardio?.minutes ? `${day0.cardio.en} + ${CARDIO_EXTRA} min make-up` : 'Make-up: fast walk or incline walk',
+                ar: day0.cardio?.minutes ? `${day0.cardio.ar} + ${CARDIO_EXTRA} دقيقة تعويض` : 'تعويض: مشي سريع أو مشي على ميل',
               },
             },
             ...week0.slice(1),
           ]
-        : week0;
+        : day0 && makeUp?.pick === 'sets' && !day0.rest
+          ? [{ ...day0, exercises: day0.exercises.map((e) => ({ ...e, sets: e.sets + 1 })) }, ...week0.slice(1)]
+          : week0;
     const list = (d: PlanDay) => [...d.exercises, ...d.abs];
     const findDay = (exerciseId: string, dayId?: string) =>
       week.find((d) => d.id === dayId && list(d).some((e) => e.id === exerciseId)) ?? week.find((d) => list(d).some((e) => e.id === exerciseId));
@@ -1210,7 +1213,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       makeUp,
       meals: (() => {
         const m0 = mealsFor(data.meals, foodDayStart(!!app.ramadan));
-        const m = makeUp?.pick === 'carbs' && !app.ramadan ? cutCarbs(m0, app.sex) : m0;
+        const m = makeUp?.pick === 'carbs' && !app.ramadan ? cutPlan(m0, app.sex) : m0;
         // fasting / Ramadan: Iftar, the evening meal, and Suhoor (first + last meals together); same totals
         return app.ramadan ? { ...m, meals: fastingMeals(m.meals) } : m;
       })(),

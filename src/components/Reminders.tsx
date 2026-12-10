@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { PICKS } from "../data/makeup";
+import { PICKS, validMakeUps } from "../data/makeup";
 import * as Notifications from "expo-notifications";
 import { sendNotesToWatch } from "../../modules/watch-bridge";
 import { router } from "expo-router";
@@ -454,13 +454,13 @@ export function Reminders() {
       }
 
       // "Make it up": a morning reminder on the day of each make-up still to do
-      for (const mu of makeups ?? []) {
+      for (const mu of validMakeUps(makeups)) {
         if (mu.done) continue;
         const p = PICKS[mu.pick];
         jobs.push({
           id: `${PREFIX}makeup:${mu.id}`,
-          title: ar ? "رجّعها اليوم 💪" : "Make it up today 💪",
-          body: `${p.emoji} ${p.today[lang]}. ${p.todayD[lang]}`,
+          title: ar ? "رجّعها اليوم" : "Make it up today",
+          body: `${p.today[lang]}. ${p.todayD[lang]}`,
           date: at(new Date(`${mu.day}T12:00:00`), ramadan ? 14 : 8, 30),
           url: "/(tabs)",
           cat: "makeup",
