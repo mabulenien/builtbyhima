@@ -5,6 +5,7 @@ import Svg, { Circle, Polyline } from 'react-native-svg';
 
 import { ActivityCard, TodayBodyCard } from '../../components/Activity';
 import { Icon } from '../../components/Icon';
+import { MakeUpEntry, MakeUpToday } from '../../components/MakeUpCard';
 import { NotifPrompt } from '../../components/NotifPrompt';
 import { live3d } from '../../components/Live3D';
 import { limeShades, Mannequin } from '../../components/Mannequin';
@@ -170,6 +171,13 @@ export default function Home() {
         </Rise>
       ) : null}
 
+      {/* "Make it up": today's make-up from yesterday's slip */}
+      {!isCoach ? (
+        <Rise i={0}>
+          <MakeUpToday />
+        </Rise>
+      ) : null}
+
       <Rise i={1}>
         <Card>
           <Row gap={12}>
@@ -277,6 +285,12 @@ export default function Home() {
         </Card>
       </Rise>
       )}
+
+      {!isCoach ? (
+        <Rise i={3}>
+          <MakeUpEntry />
+        </Rise>
+      ) : null}
 
       <Rise i={4}>
         <Card onPress={() => router.navigate('/(tabs)/progress')}>

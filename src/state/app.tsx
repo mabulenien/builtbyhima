@@ -42,6 +42,8 @@ type Persisted = {
   waterManual?: boolean;
   /** Comeback mode after a break: lighter weights (80%) until `until` (yyyy-mm-dd) */
   comeback?: { start: string; until: string; away: number };
+  /** "Make it up": slips the person reported and the make-up picked for the next day (last 30) */
+  makeups?: import('../data/makeup').MakeUp[];
   /** the last trained date a comeback was already offered for (shown once per break) */
   comebackFor?: string;
   /** days the program week was paused for breaks (Coach yourself) */

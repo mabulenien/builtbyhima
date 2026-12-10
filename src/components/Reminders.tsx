@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { PICKS } from "../data/makeup";
 import * as Notifications from "expo-notifications";
 import { sendNotesToWatch } from "../../modules/watch-bridge";
 import { router } from "expo-router";
@@ -120,6 +121,7 @@ export function Reminders() {
     waterMl,
     waterLog,
     goal,
+    makeups,
   } = useApp();
   const { week, meals, streak, workoutsDone, trainedDates, workoutWaiting, mealsWaiting } = useData();
   // trained today = any set logged today (the workout does not have to be finished)
@@ -451,6 +453,20 @@ export function Reminders() {
         }
       }
 
+      // "Make it up": a morning reminder on the day of each make-up still to do
+      for (const mu of makeups ?? []) {
+        if (mu.done) continue;
+        const p = PICKS[mu.pick];
+        jobs.push({
+          id: `${PREFIX}makeup:${mu.id}`,
+          title: ar ? "رجّعها اليوم 💪" : "Make it up today 💪",
+          body: `${p.emoji} ${p.today[lang]}. ${p.todayD[lang]}`,
+          date: at(new Date(`${mu.day}T12:00:00`), ramadan ? 14 : 8, 30),
+          url: "/(tabs)",
+          cat: "makeup",
+        });
+      }
+
       // supplements: each time of each one, today and tomorrow (planned again every time the app opens)
       if (suppsOn)
         for (const it of supps?.items ?? [])
@@ -531,6 +547,7 @@ export function Reminders() {
     workoutWaiting,
     mealsWaiting,
     suppSig,
+    (makeups ?? []).map((m) => `${m.id}:${m.done ? 1 : 0}`).join(","),
   ]);
 
   return null;

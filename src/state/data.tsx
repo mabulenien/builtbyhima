@@ -16,6 +16,7 @@ import { mealPlan as builtInMeals, mealsFor, type Meal } from '../data/sample';
 import { foodDayStart, Goal, Sex, useApp } from './app';
 import { waterFor } from '../data/calories';
 import { rememberLogin } from '../lib/lastLogin';
+import { CARDIO_EXTRA, cutCarbs, makeUpOn } from '../data/makeup';
 
 export type MealPlan = { kcal: number; protein: number; carbs: number; fat: number; water: number; meals: Meal[] };
 
@@ -130,6 +131,8 @@ type Ctx = {
   lastTrained: string | null;
   /** Comeback mode is on today (weights start at 80%) */
   comebackOn: boolean;
+  /** today's "Make it up" (from yesterday's slip), if any */
+  makeUp: import('../data/makeup').MakeUp | null;
   /** sets of this exercise already ticked today, or on the given day (saved or waiting to send) */
   todaySets: (exerciseId: string, date?: string) => SetDone[];
   /** latest day (yyyy-mm-dd) each exercise was trained, last 120 days */
@@ -1108,7 +1111,24 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     };
     const withLast = (e: Exercise): Exercise => ({ ...e, last: lastOf(e.id) });
     const days = data.days.map((d) => ({ ...d, exercises: d.exercises.map(withLast), abs: d.abs.map(withLast) }));
-    const week = [...days.slice(shift), ...days.slice(0, shift)];
+    const week0 = [...days.slice(shift), ...days.slice(0, shift)];
+    // "Make it up": today's make-up from yesterday's slip changes today's plan by itself
+    const makeUp = makeUpOn(app.makeups, todayStr);
+    const week =
+      makeUp?.pick === 'cardio' && week0[0]
+        ? [
+            {
+              ...week0[0],
+              cardio: {
+                ...week0[0].cardio,
+                minutes: (week0[0].cardio?.minutes ?? 0) + CARDIO_EXTRA,
+                en: week0[0].cardio?.minutes ? `${week0[0].cardio.en} + ${CARDIO_EXTRA} min make-up` : 'Make-up: fast walk or incline walk',
+                ar: week0[0].cardio?.minutes ? `${week0[0].cardio.ar} + ${CARDIO_EXTRA} دقيقة تعويض` : 'تعويض: مشي سريع أو مشي على ميل',
+              },
+            },
+            ...week0.slice(1),
+          ]
+        : week0;
     const list = (d: PlanDay) => [...d.exercises, ...d.abs];
     const findDay = (exerciseId: string, dayId?: string) =>
       week.find((d) => d.id === dayId && list(d).some((e) => e.id === exerciseId)) ?? week.find((d) => list(d).some((e) => e.id === exerciseId));
@@ -1187,8 +1207,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       profile: p,
       week,
       todayWorkout: week[0],
+      makeUp,
       meals: (() => {
-        const m = mealsFor(data.meals, foodDayStart(!!app.ramadan));
+        const m0 = mealsFor(data.meals, foodDayStart(!!app.ramadan));
+        const m = makeUp?.pick === 'carbs' && !app.ramadan ? cutCarbs(m0, app.sex) : m0;
         // fasting / Ramadan: Iftar, the evening meal, and Suhoor (first + last meals together); same totals
         return app.ramadan ? { ...m, meals: fastingMeals(m.meals) } : m;
       })(),
@@ -1237,7 +1259,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     };
     // dayKey: today's slot, the streak and todaySets are worked out again when the day changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, pos, dayKey, foodKey, app.ramadan, app.pausedDays, app.comeback, setTodayWorkout, authReady, session, app.weight, app.lastCheckin, signUp, verifyEmail, signInApple, resetSend, resetConfirm, signIn, signOut, deleteAccount, saveProfile, addCheckin, logSets, photoUrl, saveWorkout, saveMeals, refresh]);
+  }, [data, pos, dayKey, foodKey, app.ramadan, app.pausedDays, app.comeback, app.makeups, app.sex, setTodayWorkout, authReady, session, app.weight, app.lastCheckin, signUp, verifyEmail, signInApple, resetSend, resetConfirm, signIn, signOut, deleteAccount, saveProfile, addCheckin, logSets, photoUrl, saveWorkout, saveMeals, refresh]);
 
   // remember the longest streak (shown on Home, and kept when a break resets the current one)
   useEffect(() => {

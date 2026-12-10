@@ -24,6 +24,7 @@ import {
 import { alternatives, grouped, ramadanNames, type MealDish } from "../../data/sample";
 import { useApp, useDir } from "../../state/app";
 import { useData } from "../../state/data";
+import { PICKS } from "../../data/makeup";
 import { sc } from "../../theme/scale";
 
 type Dish = MealDish;
@@ -48,7 +49,7 @@ export default function Food() {
     mealAte = {},
     myFoods,
   } = useApp();
-  const { meals: todayPlan, planMeals, mealsWaiting } = useData();
+  const { meals: todayPlan, planMeals, mealsWaiting, makeUp } = useData();
   const ar = lang === "ar";
   const tr = (en: string, a: string) => (ar ? a : en);
   const [swapFor, setSwapFor] = useState<string | null>(null);
@@ -173,6 +174,29 @@ export default function Food() {
           </Pill>
         </Row>
       </Rise>
+
+      {/* "Make it up" on the food side: today's carbs cut (targets below already lowered) or no sweets */}
+      {makeUp && !makeUp.done && (makeUp.pick === "carbs" || makeUp.pick === "sweets") ? (
+        <Rise i={1}>
+          <Card pad={12} highlight>
+            <Row gap={10}>
+              <Txt size={22}>{PICKS[makeUp.pick].emoji}</Txt>
+              <View style={{ flex: 1 }}>
+                <Txt w={800} size={13}>
+                  {PICKS[makeUp.pick].today[lang]}
+                </Txt>
+                <Txt size={11} muted style={{ lineHeight: sc(16) }}>
+                  {makeUp.pick === "carbs"
+                    ? lang === "ar"
+                      ? "تناول ثلاثة أرباع النشويات في كل وجبة. البروتين كما هو. أهداف اليوم أدناه معدّلة."
+                      : "Eat ¾ of the carbs in each meal. Protein stays the same. Today's targets below are adjusted."
+                    : PICKS.sweets.todayD[lang]}
+                </Txt>
+              </View>
+            </Row>
+          </Card>
+        </Rise>
+      ) : null}
 
       {coached ? null : (
         <Rise i={1}>
