@@ -70,8 +70,11 @@ export default function CoachPayment() {
   // money is typed like "2,500" or "٢٬٥٠٠": , and ٬ group thousands; only . or ٫ is a decimal point
   // (latinDigits alone would read "2,500" as 2.5)
   const value = Number(latinDigits(amount.replace(/[,٬\s]/g, '')).replace(/[^\d.]/g, ''));
-  const ok = !!row && value > 0 && validDate && !future;
-  const okEdit = !!editing && value > 0 && validDate && !future;
+  // 0 = free coaching (a package the coach gives for free): still starts the package, adds nothing to Money
+  const typed = /\d/.test(latinDigits(amount));
+  const amountOk = typed && value >= 0;
+  const ok = !!row && amountOk && validDate && !future;
+  const okEdit = !!editing && amountOk && validDate && !future;
 
   const save = async () => {
     if (isEdit) {
@@ -114,13 +117,13 @@ export default function CoachPayment() {
     : isEdit
       ? okEdit
         ? k('saveChanges')
-        : value > 0
+        : amountOk
           ? k('badDateShort')
           : k('enterAmount')
       : ok
         ? k('savePayment')
         : row
-          ? k(value > 0 ? 'badDateShort' : 'enterAmount')
+          ? k(amountOk ? 'badDateShort' : 'enterAmount')
           : k('pickClient');
 
   const input = (v: string, set: (s: string) => void, ph: string, opts: { numeric?: boolean; multiline?: boolean; label: string }) => (

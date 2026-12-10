@@ -344,7 +344,7 @@ const text = {
   lastPaidWas: ['Last payment {v}', 'آخر دفعة {v}'],
   firstPayment: ['First payment', 'أول دفعة'],
   amount: ['Amount', 'المبلغ'],
-  enterAmount: ['Enter the amount', 'أدخل المبلغ'],
+  enterAmount: ['Enter the amount (0 = free)', 'أدخل المبلغ (0 = مجاناً)'],
   badDateShort: ['Check the date', 'راجع التاريخ'],
   method: ['Paid with', 'طريقة الدفع'],
   paidOn: ['Paid on', 'تاريخ الدفع'],
