@@ -16,7 +16,7 @@ type Part = { h: [string, string]; p: [string, string]; pc?: [string, string] };
  * Where people write to us (privacy questions, problems, reports).
  * OWNER: confirm this mailbox exists and is read before release (App Review may write to it).
  */
-export const SUPPORT_EMAIL = 'support@builtbyhima.app';
+export const SUPPORT_EMAIL = 'support@builtbyhima.com';
 /** A mailto: link to support with a subject line. */
 export const supportMailto = (subject = 'BBH') => `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}`;
 
