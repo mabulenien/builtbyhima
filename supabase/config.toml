@@ -29,3 +29,7 @@ verify_jwt = false
 # (and checks the token again inside).
 [functions.delete-account]
 verify_jwt = true
+
+# Signed in only: saves Apple's refresh token after Sign in with Apple (for the revoke on delete).
+[functions.apple-token]
+verify_jwt = true

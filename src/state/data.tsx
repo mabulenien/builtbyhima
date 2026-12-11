@@ -831,6 +831,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       if (known) appSet({ name: known });
       await claimDevice();
       rememberLogin('apple');
+      // Apple's one-time code -> the server keeps Apple's refresh token, so deleting the account can
+      // remove the Apple link (Apple 5.1.1(v)). Quiet and never blocks the sign-in.
+      if (cred.authorizationCode && res.session?.access_token)
+        callFunction('apple-token', { code: cred.authorizationCode }, res.session.access_token).catch(() => {});
       return null;
     } catch (e) {
       return (e as { code?: string })?.code === 'ERR_REQUEST_CANCELED' ? 'cancel' : 'failed';

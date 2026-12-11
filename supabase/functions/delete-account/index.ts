@@ -2,6 +2,7 @@
 // then the login itself. Every table row (profile, plans, check-ins, sets,
 // health data) is removed with it (on delete cascade). Apple requires this.
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { revoke, siwaReady } from '../_shared/siwa.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -33,12 +34,14 @@ Deno.serve(async (req) => {
     if (err) return json({ error: 'storage', bucket: b.id }, 500);
   }
 
-  // TODO(owner): Sign in with Apple token revocation (Apple guideline 5.1.1(v)).
-  // When the person signed up with Apple, Apple asks apps to revoke the user's token on delete:
-  // POST https://appleid.apple.com/auth/revoke with client_id=com.builtbyhima.app, a client_secret JWT
-  // signed with the Sign in with Apple key (.p8, Key ID, Team ID L5HAR7YT93) and the user's refresh token.
-  // Needs from the owner: the .p8 key + Key ID as function secrets (APPLE_SIWA_KEY, APPLE_SIWA_KEY_ID),
-  // and the Apple refresh token saved at sign-in. Until then this step is skipped.
+  // Sign in with Apple (guideline 5.1.1(v)): tell Apple the account is gone, with the refresh token
+  // saved at sign-in by apple-token. Best effort: a failed revoke never blocks the delete.
+  try {
+    const { data: tok } = await admin.from('apple_tokens').select('refresh_token').eq('user_id', uid).maybeSingle();
+    if (tok?.refresh_token && siwaReady()) await revoke(tok.refresh_token);
+  } catch (e) {
+    console.error('delete-account: apple revoke', String((e as Error)?.message ?? e));
+  }
 
   const { error } = await admin.auth.admin.deleteUser(uid);
   if (error) return json({ error: 'failed' }, 500);
