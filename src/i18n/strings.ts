@@ -33,6 +33,20 @@ const en = {
   'welcome.login': 'Log in',
   'welcome.lang': 'العربية',
 
+  // first-open tour, then looking around with sample data before paying
+  'tour.skip': 'Skip',
+  'tour.next': 'Next',
+  'tour.s1': 'Your whole day on one screen: workout, meals, water and steps.',
+  'tour.s2': 'Every exercise in 3D. Tick a set and the rest timer starts on its own.',
+  'tour.s3': 'Your meals with exact amounts, easy swaps and a weekly grocery list.',
+  'tour.s4': 'With 1-on-1 coaching you talk to Hima directly: photos, voice notes and plan changes.',
+  'tour.s5': 'Weekly check-ins show your weight, body fat and photos over time.',
+  'tour.look': 'Look around the app',
+  'tour.plans': 'See plans and prices',
+  'preview.tag': 'Preview',
+  'preview.bar': 'You are looking around. Pick a plan to start.',
+  'preview.cta': 'See plans',
+
   // account
   'auth.signupTitle': 'Save your\nprogress',
   'auth.signupSub': 'Make your account so your plan, check-ins and photos are kept safe.',
@@ -536,6 +550,19 @@ const ar: Record<StringKey, string> = {
   'welcome.have': 'لديك حساب بالفعل؟',
   'welcome.login': 'تسجيل الدخول',
   'welcome.lang': 'English',
+
+  'tour.skip': 'تخطَّ',
+  'tour.next': 'التالي',
+  'tour.s1': 'يومك كله في شاشة واحدة: التمرين والوجبات والماء والخطوات.',
+  'tour.s2': 'كل تمرين بتقنية ثلاثية الأبعاد. سجّل المجموعة ويبدأ مؤقت الراحة تلقائياً.',
+  'tour.s3': 'وجباتك بكميات دقيقة، مع بدائل سهلة وقائمة مشتريات أسبوعية.',
+  'tour.s4': 'مع التدريب الشخصي تتواصل مع هيما مباشرة: صور ورسائل صوتية وتعديلات على خطتك.',
+  'tour.s5': 'المتابعة الأسبوعية تعرض وزنك ونسبة الدهون وصورك مع مرور الوقت.',
+  'tour.look': 'تصفّح التطبيق',
+  'tour.plans': 'اطّلع على الباقات والأسعار',
+  'preview.tag': 'معاينة',
+  'preview.bar': 'أنت تتصفّح التطبيق الآن. اختر باقتك لتبدأ.',
+  'preview.cta': 'الباقات',
 
   // account
   'auth.signupTitle': 'احفظ تقدّمك',

@@ -102,6 +102,10 @@ type Persisted = {
   motiv: { plan: Record<string, string>; used: string[] };
   /** where the person is in the plan: slot i is today's workout (set on date d, for the plan that started on start) */
   planPos?: { i: number; d: string; start: string };
+  /** the first-open tour was seen (or skipped) on this phone */
+  toured?: boolean;
+  /** looking around the app with sample data, no account and no package yet */
+  preview?: boolean;
 };
 
 export type CardioMachine = 'treadmill' | 'stair' | 'elliptical' | 'bike';
