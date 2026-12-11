@@ -13,7 +13,8 @@ export const siwaReady = () => !!(Deno.env.get('APPLE_SIWA_KEY') && Deno.env.get
 async function clientSecret(): Promise<string> {
   const pem = Deno.env.get('APPLE_SIWA_KEY')!;
   const kid = Deno.env.get('APPLE_SIWA_KEY_ID')!.trim();
-  const der = Uint8Array.from(atob(pem.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '')), (c) => c.charCodeAt(0));
+  // the pasted .p8 text: drop the BEGIN/END lines and anything that is not base64 (spaces, \n typed as text, quotes)
+  const der = Uint8Array.from(atob(pem.replace(/\\n/g, '\n').replace(/-----[^-]+-----/g, '').replace(/[^A-Za-z0-9+/=]/g, '')), (c) => c.charCodeAt(0));
   const key = await crypto.subtle.importKey('pkcs8', der, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
   const now = Math.floor(Date.now() / 1000);
   const head = enc({ alg: 'ES256', kid });
