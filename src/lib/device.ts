@@ -51,7 +51,7 @@ export async function deviceId(): Promise<string> {
 }
 
 /** The App Review demo account; Apple reviewers use several devices, so the one-phone rule is off for it. */
-export const REVIEW_EMAILS = ['appreview@builtbyhima.app'];
+export const REVIEW_EMAILS = ['bbhreview.app@gmail.com', 'appreview@builtbyhima.app'];
 
 /** Accounts the one-phone rule does not apply to: the coach (phone + MacBook together) and the review account. */
 async function exempt(): Promise<boolean> {
