@@ -20,7 +20,11 @@ function apply(tx, userHint, move=false){
   const active=!tx.revoked && tx.expires>NOW;
   W.subs[tx.otid]={user_id:user,kind:p.kind,product:tx.productId,expires:tx.expires,revoked:tx.revoked||null};
   const pr=W.profiles[user];
-  if(p.kind==='hima'&&active){ Object.assign(pr,{coached:true,package_name:p.en,package_weeks:p.weeks,package_start:tx.purchased}); }
+  if(p.kind==='hima'&&active){ // v12: a renewal carries on the running package (start kept, weeks grow)
+    const prev=pr.coached&&pr.package_start&&pr.package_weeks?pr.package_start:0;
+    const carry=!!prev&&prev<=tx.purchased&&prev+(pr.package_weeks*7+3+4)*DAY>=tx.purchased;
+    const start=carry?prev:tx.purchased; const cover=Math.ceil((tx.expires-start)/(7*DAY));
+    Object.assign(pr,{coached:true,package_name:p.en,package_weeks:Math.max(carry?pr.package_weeks:p.weeks,cover,p.weeks),package_start:start}); }
   if(p.kind==='self'&&active){ const end=pr.package_start?pr.package_start+pr.package_weeks*7*DAY:0; if(pr.coached&&end<NOW) pr.coached=false; }
   if(p.kind==='hima'&&!active){ const others=Object.entries(W.subs).filter(([k,s])=>k!==tx.otid&&s.user_id===user&&s.kind==='hima'&&!s.revoked&&s.expires>NOW);
     if(!others.length&&pr.package_name===p.en&&pr.package_start){ const end=tx.revoked??tx.expires; pr.package_weeks=Math.max(0,Math.floor((end-pr.package_start)/(7*DAY))); } }
@@ -58,7 +62,7 @@ function buy(ph,product){ const x=W.phones[ph]; if(x.os!=='ios') return 'Android
   const same=txs.find(t=>PRODUCTS[t.productId].kind===p.kind&&!t.revoked&&t.expires>NOW);
   if(same){ const r=restore(ph,false); return 'Apple: "You are currently subscribed" -> app restores: '+JSON.stringify(r.filter(v=>v.kind===p.kind||v.error)); }
   const t={productId:product,otid:id('ot'),token:x.user,purchased:NOW,expires:NOW+p.days*DAY}; txs.push(t); return apply(t,x.user); }
-function renewAll(){ for(const a of Object.values(W.appleIds)) for(const t of a.txs) if(!t.revoked&&!t.cancelled&&t.expires<=NOW+DAY){ t.expires+=PRODUCTS[t.productId].days*DAY; apply(t,null);} }
+function renewAll(){ for(const a of Object.values(W.appleIds)) for(const t of a.txs) if(!t.revoked&&!t.cancelled&&t.expires<=NOW+DAY){ t.purchased=t.expires; t.expires+=PRODUCTS[t.productId].days*DAY; apply(t,null);} }
 function cancelAndExpire(ph,product){ const t=appleTxs(ph).find(t=>t.productId===product); t.cancelled=true; NOW=t.expires+4*DAY; apply(t,null); }
 function refund(ph,product){ const t=appleTxs(ph).find(t=>t.productId===product); t.revoked=NOW; apply(t,null); }
 function coachActivate(email,weeks,amount=0){ const u=findUser(email); if(u){ Object.assign(W.profiles[u],{coached:true,coach_id:COACH,package_name:'Coaching',package_weeks:weeks,package_start:NOW}); W.payments.push({client:u,amount}); return 'activated now'; }

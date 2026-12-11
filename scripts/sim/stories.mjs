@@ -33,5 +33,9 @@ story('20. Apple renewal arrives after the account was deleted (nobody signed in
 story('21. Client signs in on a 2nd iPhone with a different Apple ID', (e)=>{ S.phone('i1','ios','appleA'); S.phone('i2','ios','appleB'); S.signUp('i1',A); S.buy('i1','hima.3m'); S.signIn('i2',A); e('2nd iPhone',S.who('i2'),/hima/); e('1st iPhone',S.who('i1'),'signed out'); });
 story('22. Client has Hima AND Coach yourself on the same Apple ID', (e)=>{ S.phone('iphone','ios','appleA'); const u=S.signUp('iphone',A); S.buy('iphone','hima.1m'); S.buy('iphone','self.yearly'); e('while Hima runs',S.access(u),/hima/); S.cancelAndExpire('iphone','hima.1m'); e('after Hima ends',S.access(u),/self/); });
 
+story('23. Hima 1-month renews twice: week count keeps going', (e)=>{ S.phone('iphone','ios','appleA'); const u=S.signUp('iphone',A); S.buy('iphone','hima.1m'); const st=S.W.profiles[u].package_start;
+  for(let i=0;i<2;i++){ S.state.now+=30*86400000; S.renewAll(); } S.state.now+=5*86400000; e('start date kept',String(S.W.profiles[u].package_start===st),'true'); e('access on day 65',S.access(u),/hima/); e('weeks cover 3 months',String(S.W.profiles[u].package_weeks>=13),'true'); });
+story('24. Hima lapses 2 months, buys again: fresh start', (e)=>{ S.phone('iphone','ios','appleA'); const u=S.signUp('iphone',A); S.buy('iphone','hima.1m'); S.cancelAndExpire('iphone','hima.1m'); e('ended',S.access(u),/locked/); S.state.now+=60*86400000; S.buy('iphone','hima.3m'); e('new start = today',String(S.W.profiles[u].package_start===S.state.now),'true'); e('access',S.access(u),/hima/); });
+
 for(const s of out){ console.log(`${s.ok?'PASS':'FAIL'}  ${s.name}`); for(const n of s.notes) console.log('      '+n); }
 console.log(`\n${out.length-fails}/${out.length} passed`);

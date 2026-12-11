@@ -150,9 +150,26 @@ async function apply(tx: Tx, userHint: string | null, autoRenew: boolean | null,
   if (error) return { ok: false, error: 'save' };
   const active = !tx.revocationDate && (!tx.expiresDate || tx.expiresDate > Date.now());
   if (p.kind === 'hima' && active) {
+    // A renewal (or a switch to another length) carries on the running package: the start date stays,
+    // so the client keeps his week and day count, and the weeks grow to cover the new end date.
+    // A first purchase, or coming back after the package ended, starts fresh on the purchase day.
+    const WEEK = 7 * 86_400_000;
+    const bought = tx.purchaseDate ?? Date.now();
+    const { data: prof } = await admin.from('profiles').select('coached, package_start, package_weeks').eq('id', user).maybeSingle();
+    const prevStart = prof?.coached && prof.package_start && prof.package_weeks ? new Date(prof.package_start).getTime() : 0;
+    // still running (with the 3 grace days and a few days for Apple's billing retries) when this payment came in
+    const carryOn = !!prevStart && prevStart <= bought && prevStart + (prof!.package_weeks! * 7 + 3 + 4) * 86_400_000 >= bought;
+    const start = carryOn ? prevStart : bought;
+    const cover = tx.expiresDate ? Math.ceil((tx.expiresDate - start) / WEEK) : 0;
+    const weeks = Math.max(carryOn ? prof!.package_weeks! : p.weeks, cover, p.weeks);
     await admin
       .from('profiles')
-      .update({ coached: true, package_name: p.en, package_weeks: p.weeks, package_start: (iso(tx.purchaseDate) ?? new Date().toISOString()).slice(0, 10) })
+      .update({
+        coached: true,
+        package_name: p.en,
+        package_weeks: weeks,
+        ...(carryOn ? {} : { package_start: new Date(start).toISOString().slice(0, 10) }),
+      })
       .eq('id', user);
     await welcomeOnce(user);
   }
