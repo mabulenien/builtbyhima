@@ -38,7 +38,7 @@ Deno.serve(async (req) => {
   // saved at sign-in by apple-token. Best effort: a failed revoke never blocks the delete.
   try {
     const { data: tok } = await admin.from('apple_tokens').select('refresh_token').eq('user_id', uid).maybeSingle();
-    if (tok?.refresh_token && siwaReady()) await revoke(tok.refresh_token);
+    if (tok?.refresh_token && (await siwaReady())) await revoke(tok.refresh_token);
   } catch (e) {
     console.error('delete-account: apple revoke', String((e as Error)?.message ?? e));
   }

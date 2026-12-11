@@ -20,7 +20,7 @@ Deno.serve(async (req) => {
   if (!who?.user) return json({ error: 'not_signed_in' }, 401);
   const body = await req.json().catch(() => ({}));
   if (typeof body.code !== 'string' || body.code.length > 2000) return json({ error: 'code' }, 400);
-  if (!siwaReady()) return json({ ok: false, error: 'not_set_up' });
+  if (!(await siwaReady())) return json({ ok: false, error: 'not_set_up' });
   const refresh = await exchangeCode(body.code).catch(() => null);
   if (!refresh) return json({ ok: false, error: 'exchange' });
   const { error } = await admin.from('apple_tokens').upsert({ user_id: who.user.id, refresh_token: refresh, updated_at: new Date().toISOString() });
