@@ -41,6 +41,7 @@ const text = {
   fEnding1: ['Package ends tomorrow', 'تنتهي الباقة غداً'],
   fEndsToday: ['Package ends today', 'تنتهي الباقة اليوم'],
   fEnded: ['Package ended', 'انتهت الباقة'],
+  fMakePlan: ['New client paid. Make his plan', 'عميل جديد دفع. جهّز خطته'],
   fNoPackage: ['New client. Set the package', 'عميل جديد. حدّد الباقة'],
   fSetup: ['Has not finished setup', 'لم يكمل إعداد حسابه'],
 
@@ -284,6 +285,7 @@ const text = {
   pending: ['Pending', 'قيد الانتظار'],
   paid: ['Paid', 'مدفوع'],
   refunded: ['Refunded', 'مُسترد'],
+  testPay: ['Test, no money', 'تجربة، بلا مال'],
   unpaid: ['Not paid', 'غير مدفوع'],
   notPaidThis: ['Not paid for this package', 'لم يدفع لهذه الباقة'],
   // progress board

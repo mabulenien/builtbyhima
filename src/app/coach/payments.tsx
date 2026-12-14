@@ -91,7 +91,7 @@ export default function CoachPayments() {
                           {money(p.amount, p.currency, n)}
                         </Txt>
                       )}
-                      <Tag text={k(p.status === 'paid' ? 'paid' : p.status === 'pending' ? 'pending' : 'refunded')} tone={p.status === 'paid' ? 'lime' : p.status === 'pending' ? 'orange' : 'soft'} />
+                      <Tag text={k(p.status === 'paid' ? 'paid' : p.status === 'pending' ? 'pending' : p.status === 'test' ? 'testPay' : 'refunded')} tone={p.status === 'paid' ? 'lime' : p.status === 'pending' ? 'orange' : 'soft'} />
                     </View>
                     <View style={{ transform: d.mirror }}>
                       <Icon name="chev" size={sc(14)} color={c.muted} />

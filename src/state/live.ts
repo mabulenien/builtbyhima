@@ -3,7 +3,8 @@
 // the newest change wins for the rest timer and the open exercise; the sets of both sides are merged by
 // set number (a set is only dropped when the side that unticked it says so). When rest ends the phone rings (a local notification with sound,
 // also when it is locked or the app is closed) and the watch taps the wrist.
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import * as Notifications from 'expo-notifications';
 
 import { lastWatchLive, onWatchLive, sendLiveToWatch, type LiveState } from '../../modules/watch-bridge';
@@ -110,11 +111,40 @@ export function subscribeLive(cb: (s: LiveState, fromWatch: boolean, hrOnly: boo
   };
 }
 
+// Rest over while the app is open: a soft two-note chime (assets/sounds/rest-done.m4a) plays, mixed with
+// the person's music and quieter than it, instead of the system's ringtone. When the app is closed or in
+// the background the notification below rings instead.
+let chime: AudioPlayer | null = null;
+let chimeTimer: ReturnType<typeof setTimeout> | null = null;
+function playChime() {
+  if (AppState.currentState !== 'active') return;
+  try {
+    if (!chime) {
+      setAudioModeAsync({ playsInSilentMode: false, interruptionMode: 'mixWithOthers' }).catch(() => {});
+      chime = createAudioPlayer(require('../../assets/sounds/rest-done.m4a'));
+    }
+    chime.seekTo(0);
+    chime.play();
+  } catch {
+    // no sound is better than a crash mid-workout
+  }
+}
+function scheduleChime(end: number) {
+  if (chimeTimer) clearTimeout(chimeTimer);
+  chimeTimer = null;
+  const wait = end - Date.now();
+  if (!end || wait < 1000) return;
+  chimeTimer = setTimeout(playChime, wait);
+}
+/** true for the rest notification while the app is on screen: the chime plays instead (no banner, no ringtone) */
+export const restInApp = (id: string) => id === REST_ID && AppState.currentState === 'active';
+
 let lastRestEnd = 0;
 /** one notification at the end of rest, with sound; moved or cancelled when rest changes */
 async function scheduleRest(end: number) {
   if (Platform.OS === 'web' || end === lastRestEnd) return;
   lastRestEnd = end;
+  scheduleChime(end);
   await Notifications.cancelScheduledNotificationAsync(REST_ID).catch(() => {});
   if (!end || end - Date.now() < 1500) return;
   await Notifications.scheduleNotificationAsync({

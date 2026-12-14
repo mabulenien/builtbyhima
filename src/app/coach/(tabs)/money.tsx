@@ -141,6 +141,8 @@ export default function CoachMoney() {
                       </Press>
                     ) : p.status === 'refunded' ? (
                       <Tag text={k('refunded')} tone="soft" />
+                    ) : p.status === 'test' ? (
+                      <Tag text={k('testPay')} tone="soft" />
                     ) : (
                       <Tag text={k('paid')} tone="lime" />
                     )}

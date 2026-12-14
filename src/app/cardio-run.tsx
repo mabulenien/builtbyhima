@@ -6,12 +6,15 @@ import Svg, { Circle } from 'react-native-svg';
 import { Icon } from '../components/Icon';
 import { Screen } from '../components/Screen';
 import { Txt } from '../components/Txt';
-import { Btn, Card, IconBtn, Row, success } from '../components/ui';
+import { Btn, Card, IconBtn, Press, Row, success } from '../components/ui';
 import { goBack } from '../data/nav';
 import { useApp } from '../state/app';
 import { useData } from '../state/data';
 import { getLive, publishLive, subscribeLive } from '../state/live';
 import { sc } from '../theme/scale';
+
+/** When the cardio was paused (0 = running). Kept outside the screen, so leaving and coming back keeps the pause. */
+let pausedAt = 0;
 
 // The cardio at the end of the workout: same live state as the watch (start time, heart rate),
 // then Finish workout opens the report.
@@ -41,7 +44,21 @@ export default function CardioRun() {
   }, []);
 
   const start = live.cardioStart || getLive().cardioStart || start0;
-  const secs = Math.max(0, Math.floor((Date.now() - start) / 1000));
+  const [paused, setPaused] = useState(pausedAt > 0);
+  // paused: the clock stands still; on Start again the start time moves on by the pause, so the watch's
+  // clock (counted from the same start) carries on from the same second
+  const secs = Math.max(0, Math.floor(((paused && pausedAt ? pausedAt : Date.now()) - start) / 1000));
+  const togglePause = () => {
+    if (paused) {
+      const shift = pausedAt ? Date.now() - pausedAt : 0;
+      pausedAt = 0;
+      publishLive({ active: true, current: 'cardio', cardioStart: start + shift });
+      setPaused(false);
+    } else {
+      pausedAt = Date.now();
+      setPaused(true);
+    }
+  };
   const goal = minutes * 60;
   const p = goal > 0 ? Math.min(1, secs / goal) : 0;
   const mm = Math.floor(secs / 60);
@@ -68,6 +85,7 @@ export default function CardioRun() {
     const ymd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     if (secs >= 60) set({ cardioDone: true, cardioMin: Math.round(secs / 60), workoutFinished: ymd });
     else set({ workoutFinished: ymd });
+    pausedAt = 0;
     publishLive({ active: false, current: '', restEnd: 0, restTotal: 0, cardioStart: 0 });
     success();
     if (router.canDismiss()) router.dismissAll();
@@ -114,6 +132,14 @@ export default function CardioRun() {
             </Txt>
           ) : null}
         </View>
+        <Press onPress={togglePause} accessibilityLabel={t(paused ? 'run.resume' : 'run.pause')} style={{ marginTop: sc(14) }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: sc(8), paddingHorizontal: sc(22), height: sc(46), borderRadius: sc(23), backgroundColor: paused ? c.lime : c.panel, borderWidth: 1, borderColor: paused ? c.lime : c.line }}>
+            <Icon name={paused ? 'play' : 'pause'} size={sc(16)} color={paused ? c.onLime : c.fg} />
+            <Txt w={700} size={14} color={paused ? c.onLime : c.fg}>
+              {t(paused ? 'run.resume' : 'run.pause')}
+            </Txt>
+          </View>
+        </Press>
       </View>
       {live.hr ? (
         <Card>

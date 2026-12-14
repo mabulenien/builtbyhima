@@ -36,6 +36,8 @@ export type ClientRow = {
   last_message: string | null;
   last_message_at: string | null;
   last_from_client: boolean | null;
+  /** the coach has made this client's own plan (not the starter one); undefined on an old server */
+  coach_plan?: boolean;
 };
 
 export type CoachCheckin = {
@@ -146,7 +148,7 @@ export function renewStart(r: Pick<ClientRow, 'package_weeks' | 'package_start'>
 export const adherence = (r: ClientRow) => (r.planned_days ? Math.min(1, r.trained_7d / r.planned_days) : null);
 
 export type Flag = {
-  kind: 'review' | 'unread' | 'late' | 'inactive' | 'ended' | 'ending' | 'new' | 'setup';
+  kind: 'plan' | 'review' | 'unread' | 'late' | 'inactive' | 'ended' | 'ending' | 'new' | 'setup';
   /** red = the client is slipping, lime = something to answer, soft = good to know */
   tone: 'red' | 'lime' | 'soft';
   text: CoachKey;
@@ -169,11 +171,13 @@ export function flags(r: ClientRow): Flag[] {
   if (archived(r)) return out;
   if (r.to_review > 0) out.push({ kind: 'review', tone: 'lime', text: r.to_review > 1 ? 'fReviewN' : 'fReview', n: r.to_review });
   if (r.unread > 0) out.push({ kind: 'unread', tone: 'lime', text: r.unread > 1 ? 'fUnreadN' : 'fUnread', n: r.unread });
+  const p = pkg(r);
+  // paid for 1-on-1 and still waiting for Hima's own plan: the first thing to do for a new client
+  if (r.coach_plan === false && (p.state === 'active' || p.state === 'ending')) out.push({ kind: 'plan', tone: 'lime', text: 'fMakePlan' });
   if (!r.onboarded) {
     out.push({ kind: 'setup', tone: 'soft', text: 'fSetup' });
     return out;
   }
-  const p = pkg(r);
   if (p.state === 'ended') out.push({ kind: 'ended', tone: 'red', text: 'fEnded' });
   // a check-in is expected every 7 days; one day of grace before it counts as late
   const since = r.last_checkin ? daysSince(r.last_checkin) : daysSince(r.created_at);
@@ -200,7 +204,7 @@ export function status(f: Flag[]): Status {
 }
 
 /** Order for the "Needs you" list: things to answer first, then slipping clients, then notes. */
-const weight = (f: Flag) => ({ review: 0, unread: 1, late: 2, inactive: 3, ended: 4, ending: 5, new: 6, setup: 7 })[f.kind];
+const weight = (f: Flag) => ({ plan: 0, review: 0, unread: 1, late: 2, inactive: 3, ended: 4, ending: 5, new: 6, setup: 7 })[f.kind];
 /** The client needs the coach (the same test for Today's "Needs you" and the Clients filter). */
 export const needsYou = (r: ClientRow) => flags(r).length > 0;
 

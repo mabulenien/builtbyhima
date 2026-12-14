@@ -38,12 +38,19 @@ const preview = (kind: string, body: string, ar: boolean) => {
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method' }, 405);
-  const { message_id } = await req.json().catch(() => ({}));
-  if (!message_id) return json({ error: 'message_id' }, 400);
-
+  const body = await req.json().catch(() => ({}));
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  // a new paid 1-on-1 client (sent by the iap function, server key only): tell the coach
+  if (body.coach_alert) {
+    const key = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
+    if (!key || key !== Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')) return json({ error: 'forbidden' }, 403);
+    return json(await coachAlert(db, body.coach_alert));
+  }
+  const { message_id } = body;
+  if (!message_id) return json({ error: 'message_id' }, 400);
+
   const { data: m } = await db.from('messages').select('id, client_id, sender_id, body, kind, created_at').eq('id', message_id).maybeSingle();
   if (!m) return json({ error: 'not_found' }, 404);
   // only brand-new messages (the database calls this the moment one is saved)
@@ -104,3 +111,33 @@ Deno.serve(async (req) => {
   }
   return json({ ok: true, sent });
 });
+
+// deno-lint-ignore no-explicit-any
+async function coachAlert(db: any, a: { client_id?: string; pkg?: string; test?: boolean }) {
+  if (!a.client_id) return { ok: false, error: 'client_id' };
+  const { data: client } = await db.from('profiles').select('id, coach_id, full_name, email').eq('id', a.client_id).maybeSingle();
+  const coach = client?.coach_id ?? (await db.from('profiles').select('id').eq('role', 'coach').order('created_at').limit(1).maybeSingle()).data?.id;
+  if (!client || !coach) return { ok: true, sent: 0 };
+  const { data: tokens } = await db.from('push_tokens').select('token, lang').eq('user_id', coach);
+  if (!tokens?.length) return { ok: true, sent: 0 };
+  const auth = await apnsToken();
+  if (!auth) return { ok: false, error: 'no_apns_key' };
+  const host = Deno.env.get('APNS_HOST') ?? 'api.push.apple.com';
+  const who = (client.full_name ?? '').trim() || (client.email ?? '').split('@')[0] || 'Client';
+  let sent = 0;
+  for (const t of tokens) {
+    const ar = t.lang === 'ar';
+    const title = a.test ? (ar ? 'عميل جديد (تجربة)' : 'New client (test purchase)') : ar ? 'عميل جديد دفع' : 'New client paid';
+    const payload = {
+      aps: { alert: { title, body: `${who} · ${a.pkg ?? ''}`.trim() }, sound: 'default', 'thread-id': `chat-${client.id}` },
+      body: { url: `/coach/client/${client.id}` },
+    };
+    const res = await fetch(`https://${host}/3/device/${t.token}`, {
+      method: 'POST',
+      headers: { authorization: `bearer ${auth}`, 'apns-topic': TOPIC, 'apns-push-type': 'alert', 'apns-priority': '10' },
+      body: JSON.stringify(payload),
+    }).catch(() => null);
+    if (res?.ok) sent++;
+  }
+  return { ok: true, sent };
+}

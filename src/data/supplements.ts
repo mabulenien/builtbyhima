@@ -5,6 +5,8 @@ import * as Notifications from 'expo-notifications';
 import { useCallback, useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
+import { restInApp } from '../state/live';
+
 export type Supp = {
   id: string;
   name: string;
@@ -40,7 +42,11 @@ const today = () => new Date().toDateString();
 
 if (Platform.OS !== 'web') {
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
+    handleNotification: async (n) =>
+      // rest over with the app open: the app's own chime plays (src/state/live.ts), no banner on top of the workout
+      restInApp(n.request.identifier)
+        ? { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false }
+        : { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false },
   });
 }
 

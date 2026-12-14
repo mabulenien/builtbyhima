@@ -43,6 +43,8 @@ async function verifiers() {
 type Tx = {
   productId?: string; originalTransactionId?: string; transactionId?: string; appAccountToken?: string;
   purchaseDate?: number; expiresDate?: number; revocationDate?: number; environment?: string; bundleId?: string;
+  /** what Apple charged, in thousandths (199000 = 199.00), and its currency (ISO 4217) */
+  price?: number; currency?: string;
 };
 
 const db = () =>
@@ -143,6 +145,8 @@ async function apply(tx: Tx, userHint: string | null, autoRenew: boolean | null,
     expires_at: iso(tx.expiresDate),
     revoked_at: iso(tx.revocationDate),
     last_transaction_id: tx.transactionId ?? null,
+    // the real price, for the coach's Money tab (a free trial is 0)
+    ...(typeof tx.price === 'number' && tx.currency ? { price: tx.price / 1000, currency: String(tx.currency).toUpperCase() } : {}),
     updated_at: new Date().toISOString(),
     ...(autoRenew === null ? {} : { auto_renew: autoRenew }),
   };
@@ -172,6 +176,8 @@ async function apply(tx: Tx, userHint: string | null, autoRenew: boolean | null,
       })
       .eq('id', user);
     await welcomeOnce(user);
+    // a new 1-on-1 client (not a renewal): Hima gets a notification at once
+    if (!carryOn && saved?.last_transaction_id !== tx.transactionId) await alertCoach(user, p.en, tx.environment === 'Sandbox');
   }
   if (p.kind === 'self' && active) {
     // chose Coach yourself: train on their own, unless a Hima package is still running
@@ -246,6 +252,20 @@ async function welcomeOnce(user: string) {
     if (error) console.error('iap welcome: insert failed', error.message);
   } catch (e) {
     console.error('iap welcome:', String((e as Error)?.message ?? e));
+  }
+}
+
+/** Push to the coach's phone: "New client: <name> · 1-on-1 with Hima · 3 months". Never fails the purchase. */
+async function alertCoach(user: string, pkg: string, test: boolean) {
+  try {
+    const url = `${Deno.env.get('SUPABASE_URL')}/functions/v1/push`;
+    await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}` },
+      body: JSON.stringify({ coach_alert: { client_id: user, pkg, test } }),
+    });
+  } catch (e) {
+    console.error('iap alertCoach:', String((e as Error)?.message ?? e));
   }
 }
 

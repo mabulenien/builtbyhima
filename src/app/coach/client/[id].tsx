@@ -397,7 +397,7 @@ export default function CoachClient() {
                       </Txt>
                     </View>
                     <Txt size={11} w={700} color={x.status === 'paid' ? c.limeText : x.status === 'pending' ? c.orange : c.muted}>
-                      {k(x.status === 'paid' ? 'paid' : x.status === 'pending' ? 'pending' : 'refunded')}
+                      {k(x.status === 'paid' ? 'paid' : x.status === 'pending' ? 'pending' : x.status === 'test' ? 'testPay' : 'refunded')}
                     </Txt>
                     <View style={{ transform: d.mirror }}>
                       <Icon name="chev" size={sc(13)} color={c.muted} />

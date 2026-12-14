@@ -10,7 +10,8 @@ export const METHODS = ['instapay', 'vodafone', 'paymob', 'bank', 'cash', 'card'
 /** What the coach can pick when recording a payment by hand ('apple' is written by the server from App Store purchases). */
 export const PICK_METHODS = METHODS.filter((m) => m !== 'apple');
 export type Method = (typeof METHODS)[number];
-export type PayStatus = 'paid' | 'pending' | 'refunded';
+/** 'test' = a TestFlight / App Review purchase (Apple Sandbox): shown, never counted */
+export type PayStatus = 'paid' | 'pending' | 'refunded' | 'test';
 
 export type Payment = {
   id: string;
