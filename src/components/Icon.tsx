@@ -38,6 +38,7 @@ export type IconName =
   | 'sun'
   | 'chart'
   | 'refresh'
+  | 'dial'
   | 'eye'
   | 'eyeOff'
   | 'lock'
@@ -449,6 +450,16 @@ export function Icon({ name, size = 22, color, strokeWidth = 1.8 }: Props) {
         <>
           <Circle {...s} cx="12" cy="12" r="9" />
           <Path {...s} d="M5.6 5.6l12.8 12.8" />
+        </>
+      );
+      break;
+    case 'dial':
+      // Make it up: a wheel under a pointer (the slip dial)
+      body = (
+        <>
+          <Circle {...s} cx="12" cy="13.5" r="8" />
+          <Path {...s} d="M12 13.5V5.5M12 13.5l6.9 4M12 13.5l-6.9 4" />
+          <Path d="M9.6 1.6h4.8L12 5z" fill={color} stroke={color} strokeWidth={1} strokeLinejoin="round" />
         </>
       );
       break;

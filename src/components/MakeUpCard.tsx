@@ -5,7 +5,7 @@ import { View } from 'react-native';
 import { useActivity } from './Activity';
 import { Icon } from './Icon';
 import { Txt } from './Txt';
-import { Bar, Btn, Card, IconBtn, Row, success } from './ui';
+import { Bar, Btn, Card, Press, Row, success } from './ui';
 import { PICKS, stepsTarget, validMakeUps, ymdOf } from '../data/makeup';
 import { supabase } from '../lib/supabase';
 import { useApp } from '../state/app';
@@ -20,6 +20,7 @@ const T = {
   start: { en: 'Start it', ar: 'ابدأه' },
   steps: { en: 'steps', ar: 'خطوة' },
   entry: { en: 'Slipped today? Make it up', ar: 'قصّرت اليوم؟ رجّعها' },
+  chip: { en: 'Make it up', ar: 'رجّعها' },
 };
 
 /** Today's make-up from yesterday's slip, on Home: what to do, and "I did it". */
@@ -112,10 +113,16 @@ export function MakeUpToday() {
 export function MakeUpButton() {
   const { c, lang, makeups } = useApp();
   const isSet = validMakeUps(makeups).some((m) => m.made === ymdOf(new Date()));
+  // owner (Dec 14): the bare arrows icon was not clear; a small dial icon with its name says what it is
   return (
-    <View>
-      <IconBtn name="refresh" onPress={() => router.push('/makeup' as never)} label={T.entry[lang]} />
-      {isSet ? <View pointerEvents="none" style={{ position: 'absolute', top: sc(1), right: sc(1), width: sc(10), height: sc(10), borderRadius: sc(5), backgroundColor: c.lime, borderWidth: 2, borderColor: c.bg }} /> : null}
-    </View>
+    <Press onPress={() => router.push('/makeup' as never)} accessibilityLabel={T.entry[lang]} hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: sc(5), height: sc(34), paddingHorizontal: sc(10), borderRadius: sc(17), borderWidth: 1, borderColor: isSet ? c.lime : c.line, backgroundColor: c.panel }}>
+        <Icon name="dial" size={sc(16)} color={c.limeText} />
+        <Txt w={800} size={11.5}>
+          {T.chip[lang]}
+        </Txt>
+        {isSet ? <View style={{ width: sc(7), height: sc(7), borderRadius: sc(4), backgroundColor: c.lime }} /> : null}
+      </View>
+    </Press>
   );
 }

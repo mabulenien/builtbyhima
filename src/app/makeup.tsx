@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, View } from 'react-native';
 import Svg, { Circle, G, Line, Path } from 'react-native-svg';
 
@@ -261,15 +261,23 @@ function Dial({ picks, label, onStart, onLand }: { picks: MakeUpPick[]; label: s
     return `M ${x0} ${y0} A ${rOut} ${rOut} 0 ${big} 1 ${x1} ${y1} L ${x2} ${y2} A ${rIn} ${rIn} 0 ${big} 0 ${x3} ${y3} Z`;
   };
 
-  // the segment under the pointer while it turns (a light tick each time it changes)
+  // the segment under the pointer while it turns: the label follows it, with a light tick
+  // (ticks are spaced out so the fast first turns don't flood the phone with haptics)
+  const pos = useRef(0);
   useEffect(() => {
     let last = 0;
+    let lastTick = 0;
     const id = rot.addListener(({ value }) => {
+      pos.current = value;
       const i = Math.floor((((360 - (value % 360)) % 360) / step) % n);
       if (i !== last) {
         last = i;
         setUnder(i);
-        tap();
+        const now = Date.now();
+        if (now - lastTick > 55) {
+          lastTick = now;
+          tap();
+        }
       }
     });
     return () => rot.removeListener(id);
@@ -281,15 +289,47 @@ function Dial({ picks, label, onStart, onLand }: { picks: MakeUpPick[]; label: s
     setWon(null);
     onStart();
     const i = Math.floor(Math.random() * picks.length);
-    // a random point inside the winning segment comes to the pointer, after 5 full turns
+    // start from where the wheel stands now (no jump), turn 6 full times, then a random point
+    // inside the winning segment comes to rest under the pointer. A long, even slow-down
+    // like a real wheel losing speed.
+    const from = pos.current % 360;
+    rot.setValue(from);
     const inside = (i + 0.25 + Math.random() * 0.5) * step;
-    rot.setValue(0);
-    Animated.timing(rot, { toValue: 360 * 5 + (360 - inside), duration: 3400, easing: Easing.bezier(0.12, 0.7, 0.12, 1), useNativeDriver: true }).start(() => {
+    const target = 360 - inside;
+    const to = from + 360 * 6 + ((target - from + 360) % 360);
+    Animated.timing(rot, { toValue: to, duration: 4800, easing: Easing.bezier(0.15, 0.6, 0.2, 1), useNativeDriver: true }).start(() => {
       setWon(i);
       success();
       onLand(picks[i]);
     });
   };
+
+  // the ring is drawn once per result, not on every tick, so the turn stays smooth
+  const ring = useMemo(
+    () => (
+      <>
+        <Svg width={size} height={size}>
+          {picks.map((p, i) => (
+            <G key={p}>
+              <Path d={seg(i * step + gap / 2, (i + 1) * step - gap / 2)} fill={won === i ? c.lime : c.panel2} stroke={won === i ? c.lime : c.cardBorder} strokeWidth={1} />
+            </G>
+          ))}
+        </Svg>
+        {picks.map((p, i) => {
+          const [x, y] = at((i + 0.5) * step, (rOut + rIn) / 2);
+          const s = sc(22);
+          return (
+            <View key={p} style={{ position: 'absolute', left: x - s / 2, top: y - s / 2, width: s, height: s, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: `${(i + 0.5) * step}deg` }] }}>
+              <Icon name={PICKS[p].icon} size={sc(19)} color={won === i ? c.onLime : c.limeText} />
+            </View>
+          );
+        })}
+      </>
+    ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [picks, won, c, size],
+  );
+  const spin = useMemo(() => rot.interpolate({ inputRange: [0, 360], outputRange: ['0deg', '360deg'] }), [rot]);
 
   const cur = picks[won ?? under];
   return (
@@ -305,23 +345,8 @@ function Dial({ picks, label, onStart, onLand }: { picks: MakeUpPick[]; label: s
           })}
         </Svg>
         {/* the turning ring */}
-        <Animated.View style={{ position: 'absolute', width: size, height: size, transform: [{ rotate: rot.interpolate({ inputRange: [0, 360], outputRange: ['0deg', '360deg'] }) }] }}>
-          <Svg width={size} height={size}>
-            {picks.map((p, i) => (
-              <G key={p}>
-                <Path d={seg(i * step + gap / 2, (i + 1) * step - gap / 2)} fill={won === i ? c.lime : c.panel2} stroke={won === i ? c.lime : c.cardBorder} strokeWidth={1} />
-              </G>
-            ))}
-          </Svg>
-          {picks.map((p, i) => {
-            const [x, y] = at((i + 0.5) * step, (rOut + rIn) / 2);
-            const s = sc(22);
-            return (
-              <View key={p} style={{ position: 'absolute', left: x - s / 2, top: y - s / 2, width: s, height: s, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: `${(i + 0.5) * step}deg` }] }}>
-                <Icon name={PICKS[p].icon} size={sc(19)} color={won === i ? c.onLime : c.limeText} />
-              </View>
-            );
-          })}
+        <Animated.View renderToHardwareTextureAndroid style={{ position: 'absolute', width: size, height: size, transform: [{ rotate: spin }] }}>
+          {ring}
         </Animated.View>
         {/* the pointer */}
         <View style={{ position: 'absolute', top: r - rOut - sc(14), left: r - sc(9), alignItems: 'center' }}>
