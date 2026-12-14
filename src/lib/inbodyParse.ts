@@ -73,7 +73,8 @@ function numbersIn(t: string, from: number, to: number): Num[] {
 
 /** true when the number is part of a printed reference range like "(55.8 ~ 75.4)" */
 function inRange(t: string, n: Num) {
-  const before = t.slice(Math.max(0, n.at - 14), n.at);
+  // only the same line: "54.2 (" on one line and "40.0~49.0" on the next must not make 14.6 below look like a range
+  const before = t.slice(Math.max(0, n.at - 14), n.at).split('\n').pop()!;
   const after = t.slice(n.end, n.end + 4);
   const open = before.lastIndexOf('('), close = before.lastIndexOf(')');
   if (open > close) return true;
@@ -281,6 +282,71 @@ function segmental(t: string, lbs: boolean): ParsedSegmental | null {
   return any >= 2 ? out : null;
 }
 
+
+/** Every InBody sheet balances: Weight = Total Body Water + Protein + Minerals + Body Fat Mass. Text recognition
+ *  often reads the labels and the numbers of that table as separate columns, so instead of trusting which
+ *  number follows which label, find the numbers on the sheet that add up. Works in any reading order. */
+export function balance(t: string, lbs: boolean) {
+  const f = lbs ? LB : 1;
+  const all = numbersIn(t, 0, t.length);
+  const sc = scaleMarks(t, all);
+  const vals = [...new Set(all.filter((n, i) => n.dec && !sc[i] && !inRange(t, n)).map((n) => n.v))];
+  // the closest number within tol
+  const has = (v: number, tol: number) => {
+    let hit: number | undefined;
+    for (const x of vals) if (Math.abs(x - v) <= tol && (hit == null || Math.abs(x - v) < Math.abs(hit - v))) hit = x;
+    return hit;
+  };
+  let best: { w: number; b: number; tbw: number; p: number; m: number; pbf: number; cost: number } | null = null;
+  for (const w of vals) {
+    if (w < 25 * f || w > 300 * f) continue;
+    for (const b of vals) {
+      if (b < 2 * f || b >= w * 0.65 || b === w) continue;
+      const ffm = w - b;
+      for (const tbw of vals) {
+        const rw = tbw / ffm;
+        if (rw < 0.7 || rw > 0.77) continue;
+        for (const p of vals) {
+          const rp = p / tbw;
+          if (rp < 0.24 || rp > 0.31) continue;
+          const want = ffm - tbw - p;
+          if (want < 1 * f || want > 8 * f) continue;
+          const m = has(want, 0.25 * f);
+          if (m == null || m === p || m === tbw || m / p < 0.25 || m / p > 0.42) continue;
+          // the fat % printed on the sheet must agree too, or this is a chance match
+          const pbf = has((b / w) * 100, 0.3);
+          if (pbf == null || pbf < 3) continue;
+          const cost = Math.abs(m - want) + Math.abs(pbf - (b / w) * 100);
+          if (!best || cost < best.cost) best = { w, b, tbw, p, m, pbf, cost };
+        }
+      }
+    }
+  }
+  if (!best) return null;
+  const ffm = best.w - best.b;
+  // skeletal muscle is about half to 62% of the fat-free mass; the value printed most often wins
+  // (it is on the bar chart and in the history), then the one closest to the usual share
+  const count = (v: number) => all.filter((n) => n.v === v).length;
+  const smm = vals
+    .filter((v) => v > ffm * 0.5 && v < ffm * 0.63 && v !== best!.tbw)
+    .sort((a, b) => count(b) - count(a) || Math.abs(a / ffm - 0.57) - Math.abs(b / ffm - 0.57))[0] ?? null;
+  return { weight: best.w / f, bfm: best.b / f, tbw: best.tbw / f, pbf: best.pbf, smm: smm != null ? smm / f : null, ffm: ffm / f, exact: best.cost <= 0.12 };
+}
+
+/** InBody 270 draws the body instead of writing "Right arm": the first five "kg" numbers that look like
+ *  two arms, a trunk and two legs are the lean mass (the fat ones are far smaller). Left side first. */
+function segmentalByShape(t: string, lbs: boolean): ParsedSegmental | null {
+  const f = lbs ? LB : 1;
+  const kg = [...t.matchAll(/(\d+\.\d+)\s*(?:kg|lbs?)\b/gi)].map((m) => parseFloat(m[1]) / f);
+  const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(a, b) * 0.25;
+  for (let i = 0; i + 5 <= kg.length; i++) {
+    const [la, ra, tr, ll, rl] = kg.slice(i, i + 5);
+    if (la >= 1.2 && la <= 9 && near(la, ra) && tr >= 12 && tr <= 50 && ll >= 4 && ll <= 20 && near(ll, rl) && ll > la)
+      return { left_arm: r1(la), right_arm: r1(ra), trunk: r1(tr), left_leg: r1(ll), right_leg: r1(rl) };
+  }
+  return null;
+}
+
 export function parseInbody(raw: string): ParseResult {
   const t = normalize(raw);
   const kgHits = (t.match(/\(\s*kg\s*\)|\bkg\b/gi) ?? []).length;
@@ -319,6 +385,16 @@ export function parseInbody(raw: string): ParseResult {
         pbf = p ?? pbf;
       }
     }
+  // when reading by label did not give a weight, fat mass and fat % that agree, use the sheet's own sum
+  // (a loose sum that disagrees with a sound label reading is ignored; an exact one always wins)
+  const labelsAgree = best < 1.2 && weight != null && fits(weight);
+  const bal0 = balance(t, lbs);
+  const bal = bal0 && (bal0.exact || !labelsAgree) && (bal0.exact || weight == null || !fits(weight) || Math.abs(r1(bal0.weight) - weight) < 0.15) ? bal0 : null;
+  if (bal) {
+    weight = r1(bal.weight);
+    bfm = r1(bal.bfm);
+    pbf = bal.pbf ?? r1((bal.bfm / bal.weight) * 100);
+  }
   if (weight != null && bfm != null && (bfm >= weight - 15 || (bfm / weight) * 100 > 65)) bfm = null;
   if (weight != null && pbf != null && pbf > 65) pbf = null;
   if (weight != null && bfm != null && pbf == null) pbf = r1((bfm / weight) * 100);
@@ -326,8 +402,8 @@ export function parseInbody(raw: string): ParseResult {
   if (weight != null && bfm != null && pbf != null && Math.abs((bfm / weight) * 100 - pbf) > 3) pbf = r1((bfm / weight) * 100);
 
   const below = (list: number[], lo: number, hi: number) => (weight == null ? list[0] : list.find((v) => v > weight! * lo && v < weight! * hi)) ?? null;
-  const smm = below(c.smm, 0.2, 0.7);
-  const tbw = below(c.tbw, 0.3, 0.8);
+  const smm = bal?.smm != null ? r1(bal.smm) : below(c.smm, 0.2, 0.7);
+  const tbw = bal ? r1(bal.tbw) : below(c.tbw, 0.3, 0.8);
 
   let bmi = c.bmi[0] ?? null;
   const h = heightCm(t);
@@ -336,8 +412,17 @@ export function parseInbody(raw: string): ParseResult {
     if (bmi == null || Math.abs(bmi - calc) > 1.5) bmi = calc;
   }
 
-  const bmr = intAfter(t, SPECS.bmr, /^\s*k?cal/i) ?? intAfter(t, SPECS.bmr);
-  const visceral = intAfter(t, SPECS.visceral);
+  let bmr = intAfter(t, SPECS.bmr, /^\s*k?cal/i) ?? intAfter(t, SPECS.bmr);
+  // InBody's BMR is 370 + 21.6 x fat-free mass: take the printed number that matches, else work it out
+  if (bal) {
+    const want = Math.round(370 + 21.6 * bal.ffm);
+    const hit = numbersIn(t, 0, t.length).find((n) => !n.dec && Math.abs(n.v - want) <= 4);
+    if (bmr == null) bmr = hit ? hit.v : want;
+  }
+  const visceral = intAfter(t, SPECS.visceral) ?? (() => {
+    const m = /\blevel\s*(\d{1,2})\b/i.exec(t.replace(/low\s*\d+\s*high/gi, ' '));
+    return m && +m[1] >= 1 && +m[1] <= 20 ? +m[1] : null;
+  })();
 
   const scan: ParsedScan = {
     scan_date: dateOf(t),
@@ -350,7 +435,7 @@ export function parseInbody(raw: string): ParseResult {
     visceral_level: visceral,
     tbw_l: tbw,
     score: score(t),
-    segmental: segmental(t, lbs),
+    segmental: segmental(t, lbs) ?? segmentalByShape(t, lbs),
   };
   const found = (['weight_kg', 'smm_kg', 'body_fat_kg', 'pbf', 'bmi', 'bmr_kcal', 'visceral_level', 'tbw_l', 'score'] as const).filter((k) => scan[k] != null).length;
   const looksLikeInbody = /in\s*body/i.test(t) || found >= 3;

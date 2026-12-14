@@ -315,24 +315,27 @@ export default function InBody() {
                     <View style={{ width: sc(32), height: sc(32), borderRadius: sc(10), backgroundColor: c.panel2, alignItems: 'center', justifyContent: 'center' }}>
                       <Icon name={s.source === 'pdf' ? 'file' : s.source === 'photo' ? 'cam' : 'plus'} size={sc(15)} color={c.muted} />
                     </View>
-                    <View style={{ flex: 1 }}>
-                      <Txt w={700} size={13}>
+                    {/* the date keeps one line (it was squeezed into "28 Ju n 20 26"); the numbers sit in their own column */}
+                    <View style={{ flex: 1, minWidth: sc(100) }}>
+                      <Txt w={700} size={13} numberOfLines={1}>
                         {fmtDate(s.scan_date)}
                       </Txt>
-                      <Txt size={10.5} muted>
+                      <Txt size={10.5} muted numberOfLines={1}>
                         {L(s.source === 'pdf' ? 'pdfWeb' : s.source === 'photo' ? 'photo' : 'typed')}
                       </Txt>
                     </View>
-                    <Txt v="num" size={14}>
-                      {s.smm_kg != null ? `${n(s.smm_kg.toFixed(1))}` : s.weight_kg != null ? `${n(s.weight_kg.toFixed(1))}` : '–'}
-                      <Txt size={10} muted>
-                        {' '}
-                        {s.smm_kg == null && s.weight_kg != null ? unitLabel('kg', lang) : lang === 'ar' ? 'كجم عضل' : 'kg SMM'}
+                    <View style={{ alignItems: 'flex-end', flexShrink: 0 }}>
+                      <Txt v="num" size={14} numberOfLines={1}>
+                        {s.smm_kg != null ? `${n(s.smm_kg.toFixed(1))}` : s.weight_kg != null ? `${n(s.weight_kg.toFixed(1))}` : '–'}
+                        <Txt size={10} muted>
+                          {' '}
+                          {s.smm_kg == null && s.weight_kg != null ? unitLabel('kg', lang) : lang === 'ar' ? 'كجم عضل' : 'kg muscle'}
+                        </Txt>
                       </Txt>
-                    </Txt>
-                    <Txt v="num" size={14} style={{ minWidth: sc(52) }} align="end">
-                      {s.pbf != null ? `${n(s.pbf.toFixed(1))}%` : '–'}
-                    </Txt>
+                      <Txt size={10.5} muted numberOfLines={1}>
+                        {s.pbf != null ? (lang === 'ar' ? `دهون ${n(s.pbf.toFixed(1))}%` : `${n(s.pbf.toFixed(1))}% fat`) : ''}
+                      </Txt>
+                    </View>
                     {sample ? null : (
                       <IconBtn name="trash" onPress={() => remove(s)} label={lang === 'ar' ? 'حذف الفحص' : 'Delete scan'} />
                     )}

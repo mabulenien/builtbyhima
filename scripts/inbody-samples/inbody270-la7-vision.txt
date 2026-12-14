@@ -1,0 +1,146 @@
+InBody
+[InBody270]
+ID
+0116100823
+(mohamed ibrahim)
+Height
+180cm
+Age
+24
+Gender
+Male
+Test Date / Time
+2026.06.28. 07:06
+LA7 GYM
+AEON BRANCH
+Body Composition Analysis
+Total amount of water in body
+For building muscles
+For strengthening bones
+For storing excess energy
+Sum of the above
+Total Body Water
+Protein
+Minerals
+Body Fat Mass
+Weight
+(L)
+(kg)
+(kg)
+(kg)
+(kg)
+54.2 (
+40.0~49.0
+14.6 (
+10.7~13.1
+4.88 (
+3.71~4.53
+19.4 (
+8.6~17.1
+93.1 (
+60.6~82.0
+InBody Score
+87/100 Points
+Muscle-Fat Analysis
+Under
+Normal
+Over
+Weight
+(kg)
+SMM
+Skeletal Muscle Mass
+(kg)
+Body Fat Mass(kg)
+55 70 85 100 115 130 145 160 175 190 205 %
+93.1
+70 80 90 100 110 120 130 140 150 160 170 %
+42.4
+40 60 80 100 160 220 280 340 400 460 520 %
+19.4
+Weight Control
+Target Weight
+Weight Control
+Fat Control
+Muscle Control
+86.7 kg
+- 6.4 kg
+- 6.4 kg
+0.0 kg
+Obesity Evaluation
+BMI
+PBF
+Obesity Analysis
+BMI
+Body Mass Index
+(kg/m2)
+PBF
+Percent Body Fat
+(%)
+10.0 15.0 18.5 22.0 25.0 30.0 35.0 40.0 45.0 50.0 55.0
+28.7
+0.0 5.0 10.0 15.0 20.0 25.0 30.0 35.0 40.0 45.0 50.0
+20.8
+Waist-Hip Ratio
+0.94
+Visceral Fat Level
+Low
+10
+High
+Level 8
+Segmental Lean Analysis
+Segmental Fat Analysis
+4.50kg
+122.5%
+Over
+4.72kg
+128.7%
+Over
+33.6kg
+114.9%
+Over
+10.95kg
+107.3%
+Normal
+11.17kg
+109.5%
+Normal
+1.0kg
+152.5%
+0.9kg
+136.0%
+11.1kg
+246.0%
+2.5kg
+137.4%
+2.6kg
+140.2%
+Research Parameters
+Fat Free Mass
+Basal Metabolic Rate
+Waist Circumference
+Recommended calorie intake
+73.7 kg
+( 54.5~66.6 )
+1962 kcal
+( 1908~2250 )
+99.4 cm
+2656 kcal
+Body Composition History
+Weight
+(kg)
+85.8
+93.1
+SMM
+Skeletal Muscle Mass
+(kg)
+43.7
+42.4
+PBF
+Percent Body Fat
+(%)
+11.5
+20.8
+25.01.31.
+09:34
+26.06.28.
+07:06
