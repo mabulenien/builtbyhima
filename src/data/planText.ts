@@ -113,11 +113,45 @@ const PLAIN: Record<string, string> = {
   'preacher curl': 'preacher',
   'ليج برس': 'lp45',
   'تجديف كابل': 'cable-row',
+  // common names that the word match gets wrong or misses (checked by scripts/test-coverage.mjs)
+  'push up': 'pushup',
+  'push ups': 'pushup',
+  'sit ups': 'declinesitup',
+  'step ups': 'boxstepup',
+  'chin ups': 'pullup',
+  pushup: 'pushup',
+  'chest dip': 'dips',
+  dip: 'dips',
+  'step up': 'boxstepup',
+  'sit up': 'declinesitup',
+  situp: 'declinesitup',
+  hyperextension: 'backext',
+  'back extension': 'backext',
+  'dumbbell curl': 'dbcurl',
+  'db curl': 'dbcurl',
+  'bicep curl': 'dbcurl',
+  'hip abduction machine': 'abductor',
+  'hip abduction': 'abductor',
+  'tricep pushdown': 'pushdown',
+  'triceps pushdown': 'pushdown',
+  plank: 'plank',
+  crunch: 'crunch',
+  'chin up': 'pullup',
+  'ديدليفت': 'deadlift',
+  'بلانك': 'plank',
+  'كرانش': 'crunch',
+  'ترايسبس حبل': 'ropepush',
+  'ضغط كتف': 'shoulder-press',
+  'ضغط اكتاف': 'shoulder-press',
+  'ضغط': 'pushup',
+  'بوش اب': 'pushup',
+  'متوازي': 'dips',
+  'عقلة': 'pullup',
 };
 const singular = (w: string) => (w.length > 4 && w.endsWith('es') && !w.endsWith('ses') ? w.slice(0, -2) : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
 
 export function match(name: { en: string; ar: string }): LibEx | undefined {
-  const plain = PLAIN[words(expand(name.en)).map(singular).join(' ')];
+  const plain = PLAIN[words(expand(name.en)).map(singular).join(' ')] ?? PLAIN[name.ar.trim().replace(/\s+/g, ' ')];
   if (plain) {
     const e = library.find((x) => x.id === plain);
     if (e) return e;

@@ -89,6 +89,8 @@ export const foods: Food[] = [
     ['white-rice', 'White rice (cooked)', 'أرز أبيض (مطهو)', 'g', 150, 130, 2.7, 28, 0.3, 'رز ارز rice بسمتي'],
     ['basmati', 'Basmati rice (cooked)', 'أرز بسمتي (مطهو)', 'g', 150, 121, 3.5, 25, 0.4, 'رز بسمتى'],
     ['brown-rice', 'Brown rice (cooked)', 'أرز بني (مطهو)', 'g', 150, 123, 2.7, 26, 1, 'رز اسمر'],
+    ['rice-vermicelli', 'Rice with vermicelli (cooked)', 'أرز بالشعرية (مطهو)', 'g', 150, 150, 2.8, 27, 3.5, 'رز بالشعرية شعريه رز مصري egyptian rice vermicelli'],
+    ['granola', 'Granola', 'جرانولا', 'g', 40, 471, 10, 64, 20, 'جرانولا granola muesli ميوزلي'],
     ['oats', 'Oats (dry)', 'شوفان (جاف)', 'g', 60, 379, 13, 67, 7, 'شوفان oatmeal porridge كويكر'],
     ['pasta', 'Pasta (cooked)', 'مكرونة (مطهوة)', 'g', 200, 157, 5.8, 31, 0.9, 'مكرونه معكرونة باستا spaghetti macaroni'],
     ['potato', 'Potato (boiled or baked)', 'بطاطس (مسلوقة أو مشوية)', 'g', 200, 87, 1.9, 20, 0.1, 'بطاطا بطاطس potatoes'],
@@ -111,6 +113,9 @@ export const foods: Food[] = [
   ]),
   ...make('fats', [
     ['olive-oil', 'Olive oil', 'زيت زيتون', 'tsp', 1, 40, 0, 0, 4.5, 'زيت oil'],
+    ['coconut-oil', 'Coconut oil', 'زيت جوز الهند', 'tsp', 1, 40, 0, 0, 4.5, 'زيت جوز هند coconut'],
+    ['chia', 'Chia seeds', 'بذور الشيا', 'tbsp', 1, 58, 2, 5, 3.7, 'شيا chia seeds بذور'],
+    ['flax', 'Flax seeds', 'بذور الكتان', 'tbsp', 1, 55, 1.9, 3, 4.3, 'كتان بذر flaxseed linseed بذور'],
     ['butter', 'Butter', 'زبدة', 'tsp', 1, 36, 0, 0, 4, 'زبده سمن ghee سمنة'],
     ['tahini', 'Tahini', 'طحينة', 'tbsp', 1, 89, 2.6, 3, 8, 'طحينه طحينة tahina'],
     ['peanut-butter', 'Peanut butter', 'زبدة الفول السوداني', 'tbsp', 1, 94, 4, 3, 8, 'زبده فول سوداني peanut'],
@@ -135,6 +140,8 @@ export const foods: Food[] = [
     ['cheddar', 'Cheddar cheese', 'جبن شيدر', 'slice', 1, 80, 5, 0.3, 6.5, 'جبنة شيدر رومي cheese'],
     ['mozzarella', 'Mozzarella', 'جبن موزاريلا', 'g', 40, 280, 28, 3, 17, 'جبنة موتزاريلا'],
     ['halloumi', 'Halloumi', 'جبن حلوم', 'g', 60, 321, 22, 2, 25, 'جبنة حلومي'],
+    ['cream-cheese', 'Cream cheese', 'جبن كريمي', 'tbsp', 1, 51, 0.9, 0.8, 5, 'جبنة كريمي كيري فيلادلفيا cream cheese spread'],
+    ['light-cream-cheese', 'Cream cheese, light', 'جبن كريمي لايت', 'tbsp', 1, 30, 1.2, 1, 2.3, 'جبنة كريمي لايت light cream cheese'], 
     ['laban', 'Laban (buttermilk)', 'لبن رائب', 'ml', 250, 40, 3.3, 4.8, 0.9, 'لبن عيران ayran'],
   ]),
   ...make('fruit', [
@@ -150,6 +157,7 @@ export const foods: Food[] = [
     ['pineapple', 'Pineapple', 'أناناس', 'g', 150, 50, 0.5, 13, 0.1, 'اناناس'],
     ['pomegranate', 'Pomegranate', 'رمان', 'g', 150, 83, 1.7, 19, 1.2, 'رمّان'],
     ['guava', 'Guava', 'جوافة', 'g', 150, 68, 2.6, 14, 1, 'جوافه'],
+    ['figs', 'Figs (fresh)', 'تين (طازج)', 'piece', 2, 37, 0.4, 9.6, 0.2, 'تين fig figs'],
     ['raisins', 'Raisins', 'زبيب', 'g', 20, 299, 3, 79, 0.5, ''],
     ['orange-juice', 'Orange juice', 'عصير برتقال', 'ml', 250, 45, 0.7, 10, 0.2, 'عصير juice'],
     ['khoshaf', 'Khoshaf (dried-fruit compote)', 'خشاف', 'g', 150, 120, 1.5, 28, 1.5, 'خشاف خوشاف ياميش مشمشية رمضان ramadan'],
@@ -157,6 +165,8 @@ export const foods: Food[] = [
   ...make('veg', [
     ['salad', 'Green salad (no dressing)', 'سلطة خضراء (بدون صلصة)', 'g', 150, 20, 1, 4, 0.2, 'سلطه سلطة بلدي salad خضار'],
     ['cucumber', 'Cucumber', 'خيار', 'g', 100, 15, 0.7, 3.6, 0.1, ''],
+    ['lettuce', 'Lettuce', 'خس', 'g', 100, 15, 1.4, 2.9, 0.2, 'خس lettuce iceberg رومين'],
+    ['green-peas', 'Green peas (cooked)', 'بسلة (مطهوة)', 'g', 100, 84, 5.4, 15.6, 0.2, 'بسلة بازلاء بزاليا peas'],
     ['tomato', 'Tomato', 'طماطم', 'g', 100, 18, 0.9, 3.9, 0.2, 'بندورة قوطة'],
     ['broccoli', 'Broccoli (cooked)', 'بروكلي (مطهو)', 'g', 150, 35, 2.4, 7, 0.4, 'بروكولي'],
     ['spinach', 'Spinach (cooked)', 'سبانخ (مطهوة)', 'g', 150, 23, 3, 3.8, 0.3, ''],
@@ -172,6 +182,7 @@ export const foods: Food[] = [
   ]),
   ...make('dishes', [
     ['koshari', 'Koshari', 'كشري', 'g', 300, 150, 5, 27, 2.5, 'كشرى'],
+    ['fattah', 'Fattah (rice, bread and meat)', 'فتة باللحم', 'g', 350, 190, 9, 20, 8, 'فته فتة fatta'],
     ['mahshi', 'Mahshi (stuffed vegetables)', 'محشي', 'g', 250, 130, 2.5, 22, 3.5, 'محشى ورق عنب'],
     ['kabsa', 'Chicken kabsa', 'كبسة دجاج', 'g', 350, 160, 9, 19, 5, 'كبسه مندي مجبوس'],
     ['mandi', 'Lamb mandi', 'مندي لحم', 'g', 350, 185, 9, 20, 7.5, 'مندى كبسة'],
