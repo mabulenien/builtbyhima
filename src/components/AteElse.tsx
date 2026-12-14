@@ -7,10 +7,10 @@ import { Modal, TextInput, View } from 'react-native';
 import { Finder, Sheet, Stepper } from './Build';
 import { Icon } from './Icon';
 import { NumField } from './NumField';
-import { Scanner } from './Scanner';
+import { LabelScanner } from './LabelScanner';
+import type { LabelRead } from '../lib/labelParse';
 import { Label, Txt } from './Txt';
 import { Btn, Card, Press, Row, success } from './ui';
-import { foodIdFor, lookup } from '../data/barcode';
 import { useB } from '../i18n/build';
 import { type Food, amountText, foodById, foodFinder, macros, stepFor } from '../data/foods';
 import { useApp, useDir } from '../state/app';
@@ -48,10 +48,9 @@ export function AteElseSheet({ open, title, start, onClose, onSave, onClear }: {
   const [note, setNote] = useState('');
   const showToast = (m: string) => setNote(m);
   const b = useB();
-  // a packaged food that isn't in our list: scan its barcode, or type its numbers once
+  // a packaged food that isn't in our list: scan its Nutrition Facts, or type its numbers once
   const [scanning, setScanning] = useState(false);
-  const [looking, setLooking] = useState(false);
-  const [own, setOwn] = useState<{ name: string; kcal: number; protein: number; carbs: number; fat: number; code?: string } | null>(null);
+  const [own, setOwn] = useState<{ name: string; kcal: number; protein: number; carbs: number; fat: number; code?: string; grams?: number; serving?: number | null } | null>(null);
   const d = useDir();
   const ar = lang === 'ar';
   const tr = (en: string, a: string) => (ar ? a : en);
@@ -84,38 +83,25 @@ export function AteElseSheet({ open, title, start, onClose, onSave, onClear }: {
     setList(list.map((x) => (x.id === id ? { ...x, qty: Math.max(0, x.qty + dir * stepFor(foodById(id, myFoods)!)) } : x)).filter((x) => x.qty > 0));
   const tot = ateTotals(list, myFoods);
 
-  const addNew = (f: Food, fresh: boolean) => {
+  const addNew = (f: Food, fresh: boolean, qty = f.serving) => {
     set({ myFoods: fresh ? [f, ...myFoods.filter((x) => x.id !== f.id)] : myFoods, recentFoods: [f.id, ...recentFoods.filter((x) => x !== f.id)].slice(0, 12) });
-    setList((l) => (l.some((x) => x.id === f.id) ? l : [...l, { id: f.id, qty: f.serving }]));
+    setList((l) => (l.some((x) => x.id === f.id) ? l.map((x) => (x.id === f.id ? { ...x, qty } : x)) : [...l, { id: f.id, qty }]));
   };
-  const onCode = async (code: string) => {
-    const id = foodIdFor(code);
-    const saved = myFoods.find((f) => f.id === id);
-    if (saved) {
-      addNew(saved, false);
-      setScanning(false);
-      return showToast(b('scanAdded', { name: name(saved) }));
-    }
-    setLooking(true);
-    const res = await lookup(code);
-    setLooking(false);
-    if (res.state === 'offline') return showToast(b('scanOffline'));
-    if (res.state === 'found' && res.food.kcal > 0) {
-      const x = res.food;
-      const f: Food = { id, en: x.name, ar: x.nameAr, unit: x.unit, serving: x.serving, kcal: x.kcal, protein: x.protein, carbs: x.carbs, fat: x.fat, cat: 'mine', alt: code };
-      addNew(f, true);
-      setScanning(false);
-      return showToast(b('scanAdded', { name: name(f) }));
-    }
-    // not in the database (or no numbers): typed once, then the barcode is remembered
+  // the label was read: the numbers per 100 g are filled in, he checks them and says how much he ate
+  const onLabel = (r: LabelRead | null) => {
     setScanning(false);
-    setOwn({ name: res.state === 'found' ? (ar ? res.food.nameAr : res.food.name) : '', kcal: 0, protein: 0, carbs: 0, fat: 0, code });
-    showToast(b(res.state === 'found' ? 'scanNoNumbers' : 'scanMissing'));
+    if (!r) {
+      setOwn({ name: '', kcal: 0, protein: 0, carbs: 0, fat: 0, grams: 100 });
+      return showToast(b('lblFail'));
+    }
+    setOwn({ name: '', ...r.per100, grams: r.serving ?? 100, serving: r.serving });
+    showToast(b('lblRead'));
   };
   const saveOwn = () => {
     if (!own || !own.name.trim() || !own.kcal) return showToast(b('mOwnNeed'));
-    const f: Food = { id: own.code ? foodIdFor(own.code) : `my-${Date.now()}`, en: own.name.trim(), ar: own.name.trim(), unit: 'g', serving: 100, kcal: own.kcal, protein: own.protein, carbs: own.carbs, fat: own.fat, cat: 'mine', alt: own.code ?? '' };
-    addNew(f, true);
+    const grams = own.grams && own.grams > 0 ? own.grams : 100;
+    const f: Food = { id: `my-${Date.now()}`, en: own.name.trim(), ar: own.name.trim(), unit: 'g', serving: own.serving ?? 100, kcal: own.kcal, protein: own.protein, carbs: own.carbs, fat: own.fat, cat: 'mine', alt: '' };
+    addNew(f, true, grams);
     setOwn(null);
     success();
   };
@@ -187,9 +173,9 @@ export function AteElseSheet({ open, title, start, onClose, onSave, onClear }: {
                 <Txt w={800} size={14}>
                   {b('mAddOwn')}
                 </Txt>
-                {own.code ? (
+                {own.serving ? (
                   <Txt size={11.5} muted>
-                    {b('scanRemember', { code: own.code })}
+                    {b('lblServing', { g: n(String(own.serving)) })}
                   </Txt>
                 ) : null}
                 <TextInput
@@ -209,6 +195,12 @@ export function AteElseSheet({ open, title, start, onClose, onSave, onClear }: {
                     <NumField noButtons label={b(k)} value={own[k]} onChange={(v) => setOwn({ ...own, [k]: v })} min={0} max={k === 'kcal' ? 900 : 100} step={1} size={16} />
                   </Row>
                 ))}
+                <Row between>
+                  <Txt w={700} size={13}>
+                    {b('lblAte')}
+                  </Txt>
+                  <NumField noButtons label={b('lblAte')} value={own.grams ?? 100} onChange={(v) => setOwn({ ...own, grams: v })} min={1} max={2000} step={5} size={16} />
+                </Row>
                 <Row gap={8}>
                   <Btn small ghost title={b('back')} onPress={() => setOwn(null)} />
                   <Btn small stretch title={b('mOwnSave')} onPress={saveOwn} style={{ flex: 1 }} />
@@ -221,7 +213,7 @@ export function AteElseSheet({ open, title, start, onClose, onSave, onClear }: {
                 <Row gap={8}>
                   <Icon name="scan" size={sc(16)} color={c.limeText} />
                   <Txt w={800} size={13} color={c.limeText}>
-                    {tr('Scan barcode', 'امسح الباركود')}
+                    {tr('Scan label', 'امسح الملصق')}
                   </Txt>
                 </Row>
               </Card>
@@ -265,7 +257,7 @@ export function AteElseSheet({ open, title, start, onClose, onSave, onClear }: {
             }}
           />
         </Sheet>
-        {scanning ? <Scanner busy={looking} onCode={onCode} onClose={() => setScanning(false)} /> : null}
+        {scanning ? <LabelScanner onRead={onLabel} onClose={() => setScanning(false)} /> : null}
       </View>
     </Modal>
   );
