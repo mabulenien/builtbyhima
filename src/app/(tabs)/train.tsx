@@ -40,7 +40,7 @@ const daysAgo = (s: string) => {
 
 // 04 · Train: the week, muscle recovery map and today's workout
 export default function Train() {
-  const { c, t, n, lang, coached, sex, workoutDone, workoutFinished } = useApp();
+  const { c, t, n, lang, coached, sex, workoutDone, workoutFinished, set, absAdd } = useApp();
   const d = useDir();
   const { week, program, workoutWaiting, planDays, todaySlot, setTodayWorkout, lastDone, todaySets } = useData();
   // the plan is a 7-day cycle that starts today (worked out again when the day changes)
@@ -74,6 +74,8 @@ export default function Train() {
   const [picking, setPicking] = useState(false);
   const orangeDim = c.mode === 'dark' ? '#C9672F' : '#F29A6C';
   const day = week[sel % week.length];
+  // the abs of the nearest earlier day that has them (yesterday's missed abs first), for "Add abs today"
+  const absFrom = [...week].reverse().find((d) => d.abs.length && d.id !== week[0].id) ?? null;
   // the day you look at gets its 3D exercises ready, so they open instantly
   const dayIds = dayList(day).map((e) => e.id).join(',');
   useEffect(() => {
@@ -288,6 +290,24 @@ export default function Train() {
               </Row>
               <ExList list={day.abs} dayId={day.id} />
             </>
+          ) : null}
+          {/* missed abs on their own day? do them today (owner, Dec 14) */}
+          {sel % week.length === 0 && !day.abs.length && absFrom ? (
+            <Btn
+              ghost
+              small
+              icon="plus"
+              title={lang === 'ar' ? 'أضف تمارين البطن اليوم' : 'Add abs today'}
+              style={{ marginTop: sc(10) }}
+              onPress={() => set({ absAdd: { date: todayYmd, from: absFrom.id } })}
+            />
+          ) : null}
+          {sel % week.length === 0 && absAdd?.date === todayYmd && absAdd.from !== day.id ? (
+            <Press onPress={() => set({ absAdd: undefined })} style={{ marginTop: sc(6), alignSelf: 'flex-start' }}>
+              <Txt size={11} muted>
+                {lang === 'ar' ? 'أُضيفت تمارين البطن لليوم · إزالة' : 'Abs added for today · Remove'}
+              </Txt>
+            </Press>
           ) : null}
           <View style={{ marginTop: sc(10) }}>
             <Cardio planned={day.cardio.minutes} note={day.cardio[lang]} />

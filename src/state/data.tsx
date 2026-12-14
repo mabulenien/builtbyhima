@@ -1138,7 +1138,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     // "Make it up": today's make-up from yesterday's slip changes today's plan by itself
     const makeUp = makeUpOn(app.makeups, todayStr);
     const day0 = week0[0];
-    const week =
+    let week =
       day0 && makeUp?.pick === 'cardio'
         ? [
             {
@@ -1155,6 +1155,14 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         : day0 && makeUp?.pick === 'sets' && !day0.rest
           ? [{ ...day0, exercises: day0.exercises.map((e) => ({ ...e, sets: e.sets + 1 })) }, ...week0.slice(1)]
           : week0;
+    // abs moved to today (missed on their own day): today's workout gets that day's abs too
+    if (app.absAdd?.date === todayStr && week[0]) {
+      const src = days.find((d) => d.id === app.absAdd!.from && d.abs.length);
+      if (src && src.id !== week[0].id) {
+        const have = new Set(week[0].abs.map((e) => e.id));
+        week = [{ ...week[0], abs: [...week[0].abs, ...src.abs.filter((e) => !have.has(e.id))] }, ...week.slice(1)];
+      }
+    }
     const list = (d: PlanDay) => [...d.exercises, ...d.abs];
     const findDay = (exerciseId: string, dayId?: string) =>
       week.find((d) => d.id === dayId && list(d).some((e) => e.id === exerciseId)) ?? week.find((d) => list(d).some((e) => e.id === exerciseId));
@@ -1295,7 +1303,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     };
     // dayKey: today's slot, the streak and todaySets are worked out again when the day changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, pos, dayKey, foodKey, app.ramadan, app.pausedDays, app.comeback, app.makeups, app.sex, setTodayWorkout, authReady, session, app.weight, app.lastCheckin, signUp, verifyEmail, signInApple, resetSend, resetConfirm, signIn, signOut, deleteAccount, saveProfile, startOver, addCheckin, logSets, photoUrl, saveWorkout, saveMeals, refresh]);
+  }, [data, pos, dayKey, foodKey, app.ramadan, app.pausedDays, app.comeback, app.makeups, app.absAdd, app.sex, setTodayWorkout, authReady, session, app.weight, app.lastCheckin, signUp, verifyEmail, signInApple, resetSend, resetConfirm, signIn, signOut, deleteAccount, saveProfile, startOver, addCheckin, logSets, photoUrl, saveWorkout, saveMeals, refresh]);
 
   // remember the longest streak (shown on Home, and kept when a break resets the current one)
   useEffect(() => {
