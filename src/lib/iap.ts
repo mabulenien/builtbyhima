@@ -101,7 +101,7 @@ export async function storePrices(): Promise<Record<string, string>> {
   return Object.fromEntries(Object.values(all).map((p) => [p.id, p.displayPrice]));
 }
 
-export type Verified = { ok: boolean; active?: boolean; kind?: 'self' | 'hima'; product?: string; expires_at?: string | null; error?: string; /** other_account: 'apple' or a masked email of the account that holds it */ owner?: string | null };
+export type Verified = { ok: boolean; active?: boolean; /** the account that paid was deleted: it now belongs to this account */ reattached?: boolean; kind?: 'self' | 'hima'; product?: string; expires_at?: string | null; error?: string; /** other_account: 'apple' or a masked email of the account that holds it */ owner?: string | null };
 
 async function verify(jws: string, move = false): Promise<Verified> {
   const { data, error } = await supabase.functions.invoke('iap', { body: move ? { jws, move: true } : { jws } });

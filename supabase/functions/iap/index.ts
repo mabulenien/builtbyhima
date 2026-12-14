@@ -117,6 +117,9 @@ async function apply(tx: Tx, userHint: string | null, autoRenew: boolean | null,
   if (!user) user = userHint;
   // nobody to give it to (account deleted, Apple's notification): nothing to do, and Apple must not retry
   if (!user) return { ok: true, active: false, ignored: true };
+  // "Follow the Apple ID" (owner, Dec 14): the account that paid was deleted, so the running subscription
+  // goes to the account asking now. The app tells him so; a Hima package starts again at Day 1 as a new client.
+  const reattached = !!saved && saved.user_id !== user && !move;
   if (userHint && user !== userHint) {
     // One Apple ID holds one subscription, so it can't be bought again for a second BBH account.
     // Coach yourself can be MOVED (the old account loses it); a Hima package is a person's coaching, never moved.
@@ -163,7 +166,7 @@ async function apply(tx: Tx, userHint: string | null, autoRenew: boolean | null,
     const prevStart = prof?.coached && prof.package_start && prof.package_weeks ? new Date(prof.package_start).getTime() : 0;
     // still running (with the 3 grace days and a few days for Apple's billing retries) when this payment came in
     const carryOn = !!prevStart && prevStart <= bought && prevStart + (prof!.package_weeks! * 7 + 3 + 4) * 86_400_000 >= bought;
-    const start = carryOn ? prevStart : bought;
+    const start = carryOn ? prevStart : reattached ? Date.now() : bought;
     const cover = tx.expiresDate ? Math.ceil((tx.expiresDate - start) / WEEK) : 0;
     const weeks = Math.max(carryOn ? prof!.package_weeks! : p.weeks, cover, p.weeks);
     await admin
@@ -177,7 +180,7 @@ async function apply(tx: Tx, userHint: string | null, autoRenew: boolean | null,
       .eq('id', user);
     await welcomeOnce(user);
     // a new 1-on-1 client (not a renewal): Hima gets a notification at once
-    if (!carryOn && saved?.last_transaction_id !== tx.transactionId) await alertCoach(user, p.en, tx.environment === 'Sandbox');
+    if (!carryOn && (reattached || saved?.last_transaction_id !== tx.transactionId)) await alertCoach(user, p.en, tx.environment === 'Sandbox');
   }
   if (p.kind === 'self' && active) {
     // chose Coach yourself: train on their own, unless a Hima package is still running
@@ -202,7 +205,7 @@ async function apply(tx: Tx, userHint: string | null, autoRenew: boolean | null,
       await admin.from('profiles').update({ package_weeks: weeks }).eq('id', user);
     }
   }
-  return { ok: true, active, kind: p.kind, product: tx.productId, expires_at: row.expires_at };
+  return { ok: true, active, kind: p.kind, product: tx.productId, expires_at: row.expires_at, ...(reattached && active ? { reattached: true } : {}) };
 }
 
 // The first Hima package: Hima's welcome in the chat, with what he needs to build the plan.

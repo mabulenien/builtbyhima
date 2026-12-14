@@ -11,6 +11,7 @@ import { AvatarPicker } from '../components/AvatarPicker';
 import { Icon, IconName } from '../components/Icon';
 import { ask } from '../components/Dash';
 import { askFace, canLock } from '../components/Lock';
+import { askStopApple } from '../components/stopApple';
 import { NotifPrompt } from '../components/NotifPrompt';
 import { Screen } from '../components/Screen';
 import { Label, Txt } from '../components/Txt';
@@ -71,6 +72,8 @@ export default function Profile() {
   const deleteAccount = async () => {
     // Apple asks for a clear way to delete the account: two taps, no email needed
     if (!confirmDelete) {
+      // step 1 of 2: still paying Apple? cancel there first (deleting never stops Apple's billing)
+      if (data.appleRenews && (await askStopApple(app.lang)) !== 'delete') return;
       setConfirmDelete(true);
       showToast(t('me.deleteConfirm'));
       return;

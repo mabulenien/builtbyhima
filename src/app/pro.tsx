@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
-import { ActivityIndicator, Image, Linking, Platform, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Linking, Platform, ScrollView, View } from 'react-native';
 
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
@@ -10,6 +10,7 @@ import { Screen } from '../components/Screen';
 import { iso, Txt } from '../components/Txt';
 import { Btn, Card, IconBtn, Press, Rise, Row } from '../components/ui';
 import { goBack } from '../data/nav';
+import { askStopApple } from '../components/stopApple';
 import { buy, iapAvailable, manageSubscription, onPurchase, restore, retryable, SKU, storeProducts, trialEligible, type StoreProduct, type Verified } from '../lib/iap';
 import { supabase } from '../lib/supabase';
 import { useData } from '../state/data';
@@ -102,9 +103,19 @@ const TEXT = {
   ],
   notConfirmed: ['We could not confirm this purchase. Tap Restore purchases to try again.', 'تعذّر تأكيد عملية الشراء. اضغط «استعادة الاشتراك» للمحاولة مرة أخرى.'],
   restored: ['Your subscription is back.', 'تمت استعادة اشتراكك.'],
+  reT: ['Your Apple ID still pays for BBH', 'معرّف Apple الخاص بك ما زال مشتركاً في BBH'],
+  reSelf: [
+    'Your old account was deleted, but Apple still charges this Apple ID for Coach yourself. We added it to this account. To stop paying, tap Manage subscription.',
+    'حُذف حسابك القديم، لكن Apple ما زالت تحصّل اشتراك «درّب نفسك» من معرّف Apple هذا. أضفناه إلى هذا الحساب. لإيقاف الدفع اضغط «إدارة الاشتراك».',
+  ],
+  reHima: [
+    'Your old account was deleted, but Apple still charges this Apple ID for 1-on-1 with Hima. We added it to this account and you start again from Day 1. Hima will send you what he needs in the chat. To stop paying, tap Manage subscription.',
+    'حُذف حسابك القديم، لكن Apple ما زالت تحصّل اشتراك التدريب الخاص مع هيما من معرّف Apple هذا. أضفناه إلى هذا الحساب وستبدأ من اليوم الأول من جديد، وسيرسل لك هيما ما يحتاجه في المحادثة. لإيقاف الدفع اضغط «إدارة الاشتراك».',
+  ],
   nothing: ['No subscription found for this Apple ID.', 'لا يوجد اشتراك لهذا الحساب في Apple.'],
   active: ['Your plan: {x}', 'باقتك: {x}'],
   until: ['Renews or ends on {x}', 'يتجدّد أو ينتهي في {x}'],
+  pkgEnds: ['Your coaching runs until {x}', 'يستمر تدريبك حتى {x}'],
   manage: ['Manage subscription', 'إدارة الاشتراك'],
   wait: ['Opening…', 'جارٍ الفتح…'],
   restore: ['Restore purchases', 'استعادة الاشتراك'],
@@ -175,6 +186,21 @@ export default function Pro() {
     setSubs((data ?? []).filter((s) => !s.expires_at || new Date(s.expires_at) > new Date()));
   };
 
+  // "Follow the Apple ID": the paying account was deleted and the subscription came to this one. Say so
+  // plainly (he may not know he is still paying), with the way to stop it. true when something was said.
+  const tellReattached = (r: Verified[]) => {
+    const x = r.find((v) => v.ok && v.active && v.reattached);
+    if (!x) return false;
+    const body = L(x.kind === 'hima' ? 'reHima' : 'reSelf');
+    if (Platform.OS === 'web') showToast(body);
+    else
+      Alert.alert(L('reT'), body, [
+        { text: L('manage'), onPress: () => manage() },
+        { text: 'OK', style: 'cancel' },
+      ]);
+    return true;
+  };
+
   /** Quietly asks Apple what this Apple ID already pays for: lets him in when it is his, says so when it is another account's. */
   const checkApple = async () => {
     if (!session || !iapAvailable()) return;
@@ -188,6 +214,7 @@ export default function Pro() {
       if (k && x.owner) who[k] = x.owner;
     }
     setOwner(who);
+    tellReattached(r);
     if (r.some((x) => x.ok && x.active)) {
       await refresh();
       loadMine();
@@ -290,7 +317,7 @@ export default function Pro() {
     // he asked for it on this account: a Coach yourself subscription on another of his accounts moves here
     const r = await restore(true);
     if (r.some((x) => x.ok && x.active)) {
-      showToast(L('restored'));
+      if (!tellReattached(r)) showToast(L('restored'));
       await refresh();
       loadMine();
       if (gated) router.replace('/(tabs)' as never);
@@ -309,6 +336,8 @@ export default function Pro() {
   const deleteAccount = async () => {
     if (deleting) return;
     if (!confirmDelete) {
+      // step 1 of 2: still paying Apple? cancel there first (deleting never stops Apple's billing)
+      if (data.appleRenews && (await askStopApple(ar ? 'ar' : 'en')) !== 'delete') return;
       setConfirmDelete(true);
       showToast(L('deleteConfirm'));
       return;
@@ -501,7 +530,12 @@ export default function Pro() {
             <Txt w={700} size={13}>
               {L('active', L(mine.kind === 'hima' ? 'hima' : 'self'))}
             </Txt>
-            {mine.expires_at ? (
+            {/* Hima: the package's own last day (the weeks he paid for), not Apple's next billing moment */}
+            {mine.kind === 'hima' && data.profile?.package_start && data.profile.package_weeks ? (
+              <Txt size={11} muted>
+                {n(L('pkgEnds', day(new Date(new Date(`${data.profile.package_start}T12:00:00`).getTime() + (data.profile.package_weeks * 7 - 1) * 86400000).toISOString())))}
+              </Txt>
+            ) : mine.expires_at ? (
               <Txt size={11} muted>
                 {n(L('until', day(mine.expires_at)))}
               </Txt>

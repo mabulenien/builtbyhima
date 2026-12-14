@@ -87,7 +87,7 @@ type History = Record<string, { kg: number; reps: number }[]>;
 /** sets ticked today, per exercise, so a screen opened again shows them done */
 type TodaySets = { date: string; sets: Record<string, SetDone[]>; dayId?: string };
 
-type Sub = { kind: 'self' | 'hima'; expires_at: string | null; revoked_at: string | null };
+type Sub = { kind: 'self' | 'hima'; expires_at: string | null; revoked_at: string | null; auto_renew?: boolean | null };
 
 /** what this person may use: the coach; an active 1-on-1 package; an active Coach yourself subscription (or its free week);
  *  'pending' = picked Hima but no package yet (or it ended); 'none' = nothing active */
@@ -115,6 +115,8 @@ type Ctx = {
   mealsWaiting: boolean;
   /** oldest first */
   checkins: Checkin[];
+  /** an Apple subscription on this account will renew: deleting the account alone does not stop the payments */
+  appleRenews: boolean;
   /** Coach yourself: the day progress was started over (null = never) */
   restartAt: string | null;
   /** start weight then every check-in, oldest first (at least 2 points) */
@@ -529,7 +531,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       supabase.from('nutrition_plans').select('title, kcal, protein_g, carbs_g, fat_g, water_ml, meals').eq('client_id', uid).eq('is_active', true).maybeSingle(),
       supabase.from('checkins').select('id, checkin_date, weight_kg, waist_cm, neck_cm, hips_cm, body_fat_pct, photo_front, photo_side, photo_back, coach_reply').eq('client_id', uid).order('checkin_date').order('created_at'),
       supabase.from('set_logs').select('exercise_id, performed_on, set_no, kg, reps, day_id').eq('client_id', uid).gte('performed_on', ymd(new Date(Date.now() - 120 * DAY))).order('performed_on', { ascending: false }).order('set_no'),
-      supabase.from('subscriptions').select('kind, expires_at, revoked_at').eq('user_id', uid),
+      supabase.from('subscriptions').select('kind, expires_at, revoked_at, auto_renew').eq('user_id', uid),
     ]);
     // one failed request must never lock anyone out or blank a screen: whatever failed keeps what we had,
     // and the whole load is tried again in a moment
@@ -1250,6 +1252,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       mealsWaiting: !!p && p.role !== 'coach' && !!data.noMeals,
       checkins: cis,
       restartAt,
+      // an Apple subscription that will charge again (not cancelled): deleting the account does not stop it
+      appleRenews: (data.subs ?? []).some((x) => !x.revoked_at && (!x.expires_at || Date.parse(x.expires_at) > Date.now()) && x.auto_renew !== false),
       weights: ws,
       program,
       dayNumber: passed + 1,
