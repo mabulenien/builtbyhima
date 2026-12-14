@@ -1,5 +1,5 @@
-import React from "react";
-import { View } from "react-native";
+import React, { useMemo } from "react";
+import { PanResponder, View } from "react-native";
 
 import { Chat } from "../../components/Chat";
 import { Plans } from "../../components/Plans";
@@ -14,7 +14,24 @@ import { useData } from "../../state/data";
 // The 4th tab: coach chat for Hima's clients, Plans for people training on their own
 export default function CoachTab() {
   const { coached } = useApp();
-  return coached ? <Coach /> : <Plans />;
+  // owner (Dec 14): in Hima's chat a swipe left or right leaves the chat (back to Home), like closing a
+  // conversation in a messaging app. Only a clear sideways swipe counts; scrolling the messages is untouched.
+  const swipe = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 24 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
+        onPanResponderRelease: (_e, g) => {
+          if (Math.abs(g.dx) > 70 && Math.abs(g.dy) < 60) router.navigate("/(tabs)" as never);
+        },
+      }),
+    [],
+  );
+  if (!coached) return <Plans />;
+  return (
+    <View style={{ flex: 1 }} {...swipe.panHandlers}>
+      <Coach />
+    </View>
+  );
 }
 
 // 09 · Coach chat: the client's private conversation with Hima, live.

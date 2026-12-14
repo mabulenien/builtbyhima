@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, TextInput, View } from 'react-native';
+import { Modal, ScrollView, TextInput, View } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { Icon } from '../../components/Icon';
@@ -114,7 +114,18 @@ export default function ExerciseScreen() {
   const { c, t, n, lang, showToast } = useApp();
   // only the screen in front runs its 3D viewer; screens behind it (earlier exercises) drop theirs
   const [focused, setFocused] = useState(true);
-  useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
+  // read inside the watch listener: only the exercise in front may follow the watch to another screen
+  const focusedRef = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      focusedRef.current = true;
+      return () => {
+        setFocused(false);
+        focusedRef.current = false;
+      };
+    }, []),
+  );
   const d = useDir();
   const { findDay, logSets, todaySets, bestOf, comebackOn } = useData();
   const { set: appSet } = useApp();
@@ -182,6 +193,7 @@ export default function ExerciseScreen() {
   const model = live3d[ex.id];
   const stageH = sc(model ? 300 : demo ? 236 : 198);
   const [best, setBest] = useState<{ kg: string; reps: string } | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
@@ -225,6 +237,10 @@ export default function ExerciseScreen() {
           });
           setRows(merged);
         }
+        // Only the screen in front follows the watch. The earlier exercises stay mounted behind it, and each
+        // of them used to "follow" too: every watch message (heart rate comes every few seconds) replaced the
+        // screen in front again, so it reloaded over and over after coming back to the app (owner's video, Dec 14).
+        if (!focusedRef.current) return;
         // the watch moved on to the cardio at the end
         if (lv.current === 'cardio' && planDay) {
           router.replace(`/cardio-run?day=${planDay.id}&ex=${ex.id}` as never);
@@ -423,12 +439,60 @@ export default function ExerciseScreen() {
     >
       <Row between>
         <IconBtn name="back" mirror onPress={goBack} label={t('common.back')} />
-        <Txt size={11} muted>
-          {t('ex.of', { n: index + 1, total: list.length })}
-        </Txt>
+        {/* tap: the whole workout, what is done and what is left; tap one to go to it */}
+        <Press onPress={() => setShowAll(true)} accessibilityLabel={t('ex.all')}>
+          <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(6), paddingHorizontal: sc(12), height: sc(32), borderRadius: sc(16), backgroundColor: c.panel, borderWidth: 1, borderColor: c.line }}>
+            <Icon name="list" size={sc(13)} color={c.fg} />
+            <Txt size={11.5} w={700}>
+              {t('ex.of', { n: index + 1, total: list.length })}
+            </Txt>
+          </View>
+        </Press>
         {/* leave for any page: the workout keeps running and a bar above the tabs brings you back */}
         <IconBtn name="home" onPress={() => router.navigate('/(tabs)' as never)} label={t('ex.leave')} />
       </Row>
+
+      <Modal visible={showAll} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowAll(false)}>
+        <View style={{ flex: 1, backgroundColor: c.bg, padding: sc(18), gap: sc(12) }}>
+          <Row between>
+            <Txt v="display" size={22}>
+              {t('ex.all')}
+            </Txt>
+            <Btn small title={t('common.done')} onPress={() => setShowAll(false)} />
+          </Row>
+          <ScrollView contentContainerStyle={{ gap: sc(8), paddingBottom: sc(30) }} showsVerticalScrollIndicator={false}>
+            {list.map((e, i) => {
+              const done = (e.id === ex.id ? doneSets(rows) : todaySets(e.id, day0)).length;
+              const here = e.id === ex.id;
+              const full = done >= e.sets;
+              return (
+                <Press
+                  key={`${e.id}-${i}`}
+                  onPress={() => {
+                    setShowAll(false);
+                    if (!here) router.replace(`/exercise/${e.id}${dayQuery}` as never);
+                  }}
+                  accessibilityLabel={lang === 'ar' ? e.ar : e.en}
+                >
+                  <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(12), padding: sc(12), borderRadius: sc(16), backgroundColor: c.panel, borderWidth: 1, borderColor: here ? c.limeText : c.line }}>
+                    <View style={{ width: sc(28), height: sc(28), borderRadius: sc(14), alignItems: 'center', justifyContent: 'center', backgroundColor: full ? c.lime : c.panel2 }}>
+                      {full ? <Icon name="check" size={sc(13)} color={c.onLime} /> : <Txt v="num" size={12}>{n(i + 1)}</Txt>}
+                    </View>
+                    <View style={{ flex: 1, gap: sc(2) }}>
+                      <Txt w={700} size={13.5}>
+                        {lang === 'ar' ? e.ar : e.en}
+                      </Txt>
+                      <Txt size={11} muted>
+                        {here ? t('ex.now') : `${n(done)}/${n(e.sets)} · ${keepRanges(t('ex.setsReps', { s: n(e.sets), r: n(e.reps) }))}`}
+                      </Txt>
+                    </View>
+                  </View>
+                </Press>
+              );
+            })}
+          </ScrollView>
+        </View>
+      </Modal>
 
       <Rise key={`stage-${ex.id}`} i={0}>
         <View

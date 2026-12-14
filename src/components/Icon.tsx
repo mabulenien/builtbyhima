@@ -57,7 +57,8 @@ export type IconName =
   | 'wallet'
   | 'grid'
   | 'trend'
-  | 'calendar';
+  | 'calendar'
+  | 'list';
 
 type Props = { name: IconName; size?: number; color: string; strokeWidth?: number };
 
@@ -269,6 +270,14 @@ export function Icon({ name, size = 22, color, strokeWidth = 1.8 }: Props) {
         <>
           <Rect {...s} x="3" y="3" width="18" height="18" rx="4" />
           <Path {...s} d="M8 9a5 5 0 0 1 8 0l-3 3" />
+        </>
+      );
+      break;
+    case 'list':
+      body = (
+        <>
+          <Path {...s} d="M8 6h13M8 12h13M8 18h13" />
+          <Path {...s} d="M3 6h.01M3 12h.01M3 18h.01" />
         </>
       );
       break;
