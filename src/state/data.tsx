@@ -115,6 +115,8 @@ type Ctx = {
   mealsWaiting: boolean;
   /** oldest first */
   checkins: Checkin[];
+  /** Coach yourself: the day progress was started over (null = never) */
+  restartAt: string | null;
   /** start weight then every check-in, oldest first (at least 2 points) */
   weights: number[];
   /** training days in a row (rest days in the plan don't break it) */
@@ -160,6 +162,8 @@ type Ctx = {
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<string | null>;
   saveProfile: (patch: Partial<Profile>) => Promise<string | null>;
+  /** Coach yourself: start progress over from today (old check-ins are kept but no longer count) */
+  startOver: () => Promise<string | null>;
   addCheckin: (c: NewCheckin, photos: Partial<Record<PhotoPos, string>>) => Promise<string | null>;
   /** saves the ticked sets of one exercise (all of them: they replace the earlier list for that day);
    * removed = set numbers that were unticked (deleted). date = the day the workout started (default today) */
@@ -347,16 +351,18 @@ async function currentUid(): Promise<string | null> {
  * plus the photos of the latest 2 check-ins. Older photo sets are deleted to save
  * space; the numbers (weight, measurements, body fat) are always kept.
  */
-async function prunePhotos(uid: string) {
+async function prunePhotos(uid: string, restartAt?: string | null) {
   const { data: rows } = await supabase
     .from('checkins')
-    .select('id, photo_front, photo_side, photo_back')
+    .select('id, checkin_date, photo_front, photo_side, photo_back')
     .eq('client_id', uid)
     .order('checkin_date')
     .order('created_at');
   const withPhotos = (rows ?? []).filter((r) => r.photo_front || r.photo_side || r.photo_back);
   if (withPhotos.length <= 3) return;
-  const drop = withPhotos.slice(1, -2); // not the first, not the latest two
+  // not the first, not the first after a "Start over" (the new Before), not the latest two
+  const firstAgain = restartAt ? withPhotos.find((r) => r.checkin_date >= restartAt)?.id : undefined;
+  const drop = withPhotos.slice(1, -2).filter((r) => r.id !== firstAgain);
   const paths = drop.flatMap((r) => [r.photo_front, r.photo_side, r.photo_back].filter(Boolean) as string[]);
   if (!paths.length) return;
   const { error } = await supabase.storage.from('checkin-photos').remove(paths);
@@ -922,6 +928,15 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     [uid],
   );
 
+  const startOver = useCallback(async () => {
+    const prof = data.profile;
+    if (!prof || prof.coached) return 'failed';
+    const err = await saveProfile({ health_sync: { ...(prof.health_sync ?? {}), restart_at: ymd(new Date()) } });
+    // a fresh start has no comeback break to take off
+    if (!err) appSet({ pausedDays: 0 });
+    return err;
+  }, [data.profile, saveProfile, appSet]);
+
   const addCheckin = useCallback(
     async (c: NewCheckin, photos: Partial<Record<PhotoPos, string>>) => {
       const uid = await currentUid();
@@ -966,7 +981,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         return 'photo_failed';
       }
       if (Object.keys(paths).length) await supabase.from('checkins').update(paths).eq('id', row.id);
-      await prunePhotos(uid).catch(() => {});
+      await prunePhotos(uid, data.profile && !data.profile.coached ? (data.profile.health_sync?.restart_at as string | undefined) : null).catch(() => {});
       await refresh();
       return null;
     },
@@ -1143,8 +1158,14 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       week.find((d) => d.id === dayId && list(d).some((e) => e.id === exerciseId)) ?? week.find((d) => list(d).some((e) => e.id === exerciseId));
 
     const p = data.profile;
-    const start = p?.start_weight_kg ? Number(p.start_weight_kg) : data.checkins[0]?.weight_kg ?? app.weight;
-    const ws = [start, ...data.checkins.map((c) => c.weight_kg)];
+    // Coach yourself "Start over" (owner, Dec 14): check-ins before the restart day stay saved but no longer
+    // count; the first check-in after it is the new Before, and the weeks count from it
+    const restartAt = p && !p.coached && typeof p.health_sync?.restart_at === 'string' ? (p.health_sync.restart_at as string) : null;
+    const cis = restartAt ? data.checkins.filter((c) => c.checkin_date >= restartAt) : data.checkins;
+    const start = restartAt
+      ? (cis[0]?.weight_kg ?? app.weight)
+      : p?.start_weight_kg ? Number(p.start_weight_kg) : data.checkins[0]?.weight_kg ?? app.weight;
+    const ws = [start, ...cis.map((c) => c.weight_kg)];
     if (ws.length < 2) ws.push(app.lastCheckin?.weight ?? start);
 
     // a coached client counts from the package; a self-coached person (or one whose package is
@@ -1152,7 +1173,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const onPackage = !!(p?.coached && p.package_start && p.package_weeks);
     // on their own: from the first check-in, else the day their own plan started, else today
     // (never from account creation: a person who only built a plan today is in week 1)
-    const begin = (onPackage ? p!.package_start : null) ?? data.checkins[0]?.checkin_date ?? (!data.noWorkout ? data.startDate : null) ?? ymd(new Date());
+    const begin = (onPackage ? p!.package_start : null) ?? cis[0]?.checkin_date ?? restartAt ?? (!data.noWorkout ? data.startDate : null) ?? ymd(new Date());
     const passed = Math.max(0, daysSince(begin));
     // a paid package runs on its own dates; a self-coached program pauses for comeback breaks
     const wPassed = onPackage ? passed : Math.max(0, passed - (app.pausedDays ?? 0));
@@ -1227,7 +1248,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       // for Hima's plan, a Coach-yourself user is asked to build their own. Nobody sees the starter plan.
       workoutWaiting: !!p && p.role !== 'coach' && !!data.noWorkout,
       mealsWaiting: !!p && p.role !== 'coach' && !!data.noMeals,
-      checkins: data.checkins,
+      checkins: cis,
+      restartAt,
       weights: ws,
       program,
       dayNumber: passed + 1,
@@ -1257,6 +1279,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       signOut,
       deleteAccount,
       saveProfile,
+      startOver,
       addCheckin,
       logSets,
       photoUrl,
@@ -1268,7 +1291,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     };
     // dayKey: today's slot, the streak and todaySets are worked out again when the day changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, pos, dayKey, foodKey, app.ramadan, app.pausedDays, app.comeback, app.makeups, app.sex, setTodayWorkout, authReady, session, app.weight, app.lastCheckin, signUp, verifyEmail, signInApple, resetSend, resetConfirm, signIn, signOut, deleteAccount, saveProfile, addCheckin, logSets, photoUrl, saveWorkout, saveMeals, refresh]);
+  }, [data, pos, dayKey, foodKey, app.ramadan, app.pausedDays, app.comeback, app.makeups, app.sex, setTodayWorkout, authReady, session, app.weight, app.lastCheckin, signUp, verifyEmail, signInApple, resetSend, resetConfirm, signIn, signOut, deleteAccount, saveProfile, startOver, addCheckin, logSets, photoUrl, saveWorkout, saveMeals, refresh]);
 
   // remember the longest streak (shown on Home, and kept when a break resets the current one)
   useEffect(() => {

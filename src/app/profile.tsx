@@ -9,6 +9,7 @@ import { useActivity } from '../components/Activity';
 
 import { AvatarPicker } from '../components/AvatarPicker';
 import { Icon, IconName } from '../components/Icon';
+import { ask } from '../components/Dash';
 import { askFace, canLock } from '../components/Lock';
 import { NotifPrompt } from '../components/NotifPrompt';
 import { Screen } from '../components/Screen';
@@ -309,6 +310,22 @@ export default function Profile() {
               {chev}
             </ItemRow>
           </Press>
+          {!app.coached && !app.isCoach ? (
+            <>
+              <Divider />
+              <Press
+                onPress={async () => {
+                  if (!(await ask(t('me.startOverQ'), t('me.startOverYes'), app.lang === 'ar' ? 'إلغاء' : 'Cancel'))) return;
+                  const err = await data.startOver();
+                  showToast(err ? t('auth.err.failed') : t('me.startOverDone'));
+                }}
+              >
+                <ItemRow icon="refresh" title={t('me.startOver')} sub={t('me.startOverD')}>
+                  {chev}
+                </ItemRow>
+              </Press>
+            </>
+          ) : null}
           <Divider />
           <Press onPress={() => router.push('/legal' as never)}>
             <ItemRow icon="file" title={t('me.legal')}>
