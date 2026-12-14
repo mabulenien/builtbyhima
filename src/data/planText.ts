@@ -17,6 +17,7 @@
 
 import type { Muscle } from '../components/Mannequin';
 import type { MealPlan } from '../state/data';
+import { foodById, foodFinder, macros as foodMacros, type Food } from './foods';
 import { GROUPS, library, type LibEx } from './library';
 import type { Exercise, PlanDay } from './plan';
 import type { Meal } from './sample';
@@ -36,7 +37,8 @@ const digits = (s: string) => s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥�
 
 /** One clean line: Western digits, no markdown, no bullet. `bullet` says whether it had one. */
 function clean(raw: string): { text: string; bullet: boolean } {
-  let s = digits(raw).replace(/&amp;/gi, '&').replace(/[*_`#>]/g, '').replace(/‏|‎/g, '').trim();
+  // "3*12" keeps its star (sets x reps); markdown stars and marks go
+  let s = digits(raw).replace(/&amp;/gi, '&').replace(/(\d)\s*\*\s*(\d)/g, '$1x$2').replace(/[*_`#>]/g, '').replace(/‏|‎/g, '').trim();
   const m = s.match(/^(?:[-•–—·▪◦]|\d{1,2}[.)])\s+(.*)$/);
   const bullet = !!m;
   if (m) s = m[1].trim();
@@ -59,12 +61,69 @@ const num = (s: string | undefined) => (s ? Number(s.replace(/,/g, '')) : NaN);
 const STOP = new Set(['the', 'a', 'with', 'on', 'or', 'and', 'of', 'ال', 'على', 'مع', 'او']);
 const words = (s: string) => norm(s).split(' ').filter((w) => w && !STOP.has(w));
 const lib = library.map((e) => ({ e, en: words(e.en), ar: words(e.ar), all: new Set([...words(e.en), ...words(e.ar), ...words(e.alt)]) }));
-const same = (a: string, b: string) => a === b || (a.length > 3 && b.length > 3 && (a === b + 's' || b === a + 's'));
+/** one letter added, dropped or changed ("lateral" / "latteral", "pushdown" / "pushdwn") */
+function near(a: string, b: string) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, miss = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) (i++, j++);
+    else {
+      if (++miss > 1) return false;
+      if (a.length > b.length) i++;
+      else if (b.length > a.length) j++;
+      else (i++, j++);
+    }
+  }
+  return miss + (a.length - i) + (b.length - j) <= 1;
+}
+const same = (a: string, b: string) =>
+  a === b ||
+  (a.length >= 3 && b.length >= 3 && (a === b + 's' || b === a + 's' || a === b + 'es' || b === a + 'es')) ||
+  // one letter off: long English words, or Arabic words of 4+ letters ("دمبل" / "دمبلز")
+  (Math.min(a.length, b.length) >= (AR.test(a) ? 4 : 5) && near(a, b));
+
+/** gym shorthand written out, so "Incline DB press" and "Lat pull down" find their exercise */
+function expand(s: string) {
+  return s
+    .replace(/\bdbs?\b/gi, 'dumbbell')
+    .replace(/\bbb\b/gi, 'barbell')
+    .replace(/\bkb\b/gi, 'kettlebell')
+    .replace(/\bohp\b/gi, 'overhead press')
+    .replace(/\brdls?\b/gi, 'romanian deadlift')
+    .replace(/\bsldl\b/gi, 'stiff leg deadlift')
+    .replace(/\bext\b\.?/gi, 'extension')
+    .replace(/\bpull\s*-?\s*downs?\b/gi, 'pulldown')
+    .replace(/\bpush\s*-?\s*downs?\b/gi, 'pushdown')
+    .replace(/\bpull\s*-?\s*ups?\b/gi, 'pull-ups')
+    .replace(/\bchin\s*-?\s*ups?\b/gi, 'chin-ups')
+    .replace(/\bpush\s*-?\s*ups?\b/gi, 'push-ups')
+    .replace(/\btricep\b/gi, 'triceps')
+    .replace(/\bbicep\b/gi, 'biceps')
+    .replace(/\bt\s*-?\s*bar\b/gi, 't-bar')
+    .replace(/\bez\s*-?\s*bar\b/gi, 'ez-bar');
+}
 
 /** The library exercise this name means, or nothing when it is not clearly one of them. */
-function match(name: { en: string; ar: string }): LibEx | undefined {
+// a plain name means the everyday version of the exercise (most coaches write it this way)
+const PLAIN: Record<string, string> = {
+  'leg press': 'lp45',
+  'lateral raise': 'dblateral',
+  'side lateral raise': 'dblateral',
+  'skull crusher': 'skull',
+  'preacher curl': 'preacher',
+  'ليج برس': 'lp45',
+  'تجديف كابل': 'cable-row',
+};
+const singular = (w: string) => (w.length > 4 && w.endsWith('es') && !w.endsWith('ses') ? w.slice(0, -2) : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
+
+export function match(name: { en: string; ar: string }): LibEx | undefined {
+  const plain = PLAIN[words(expand(name.en)).map(singular).join(' ')];
+  if (plain) {
+    const e = library.find((x) => x.id === plain);
+    if (e) return e;
+  }
   let best: { e: LibEx; score: number } | undefined;
-  for (const q of [name.en, name.ar]) {
+  for (const q of [expand(name.en), name.ar]) {
     const qw = words(q);
     if (!qw.length) continue;
     for (const x of lib) {
@@ -73,10 +132,21 @@ function match(name: { en: string; ar: string }): LibEx | undefined {
         const inOwn = qw.filter((w) => own.some((o) => same(o, w))).length;
         const exact = inOwn === qw.length && qw.length === own.length;
         // every typed word is one of this exercise's words, and it names most of the exercise
-        const known = qw.every((w) => [...x.all].some((o) => same(o, w)));
+        const knownN = qw.filter((w) => [...x.all].some((o) => same(o, w))).length;
+        const known = knownN === qw.length;
         const cover = inOwn / own.length;
-        // one clear word ("squats") or another known name ("skull crushers") is enough
-        const score = exact ? 100 : known && (inOwn >= 1 || qw.length >= 2) ? 40 + cover * 40 + Math.min(qw.length, 3) : 0;
+        // one clear word ("squats") or another known name ("skull crushers") is enough; a longer name may
+        // carry one extra word ("Tricep pushdown rope" is the rope pushdown), at a lower score
+        const score = exact
+          ? 100
+          : known && (inOwn >= 1 || qw.length >= 2)
+            ? 40 + cover * 40 + Math.min(qw.length, 3)
+            : qw.length >= 3 && knownN === qw.length - 1 && inOwn >= 2
+              ? 20 + cover * 20 + knownN
+              : known && qw.length === 1
+                ? // one word known only by another name ("سكوات"): the exercise with the fewest other names
+                  30 - Math.min(9, words(x.e.alt).length) / 10
+                : 0;
         if (score && (!best || score > best.score)) best = { e: x.e, score };
       }
     }
@@ -132,7 +202,11 @@ function exercise(line: string, inAbs: boolean, used: Set<string>, out: Parsed):
     if (s && sets == null) {
       sets = Number(s[1]);
       reps = repsText(s);
-      if (i === 0) head = p.slice(0, s.index).replace(/[:,\-–—\s]+$/, '');
+      if (i === 0) {
+        head = p.slice(0, s.index).replace(/[:,\-–—\s]+$/, '');
+        // "4x10 Bench press": the name comes after the sets
+        if (!head.trim()) head = p.slice((s.index ?? 0) + s[0].length).replace(/^[\s:,\-–—]*(?:reps?\b|تكرار(?:ات)?)?[\s:,\-–—]*/i, '');
+      }
     }
     if (i > 0 && !r && !s) muscle = muscle ?? muscleOf(p);
   });
@@ -192,6 +266,10 @@ const ABS = /^(?:abs|core|abs circuit|البطن|بطن|تمارين البطن)
 const RESTDAY = /^(?:rest|rest day|off|راحه|راحة|يوم راحه|يوم راحة)(?![a-z])/i;
 const TARGET = /^(?:target|targets|daily|daily target|total|الهدف|المجموع|الهدف اليومي)\s*[:\-–—]\s*(.*)$/i;
 const MIN = /(\d{1,3})\s*(?:min|mins|minutes|m\b|د\b|دقيقه|دقيقة|دقائق)/i;
+// a meal named by its time of day, without "Meal 1:" ("Breakfast:", "Snack 2", "الغداء")
+const MEAL_WORD = /^((?:breakfast|brunch|lunch|dinner|supper|snack(?:\s*\d)?|pre[\s-]?workout(?:\s*meal)?|post[\s-]?workout(?:\s*meal)?|before bed|suhoor|suhur|iftar|الفطار|فطار|الفطور|فطور|الإفطار|الافطار|افطار|إفطار|الغداء|غداء|العشاء|عشاء|سناك|وجبه خفيفه|وجبة خفيفة|السحور|سحور|قبل التمرين|بعد التمرين|قبل النوم))\s*(?:[:\-–—|(]\s*(.*)|$)/i;
+// words that name a workout day ("Push day", "Chest & triceps", "Upper body", "يوم الصدر")
+const DAY_WORDS = /\b(?:day|push|pull|legs?|upper|lower|full\s*body|chest|back|shoulders?|arms|glutes?|delts|hamstrings?|quads?|biceps|triceps|cardio day|rest)\b|يوم|دفع|سحب|رجل|ارجل|أرجل|صدر|ظهر|اكتاف|أكتاف|كتف|ذراع|باي|تراي/i;
 
 const CARDIO_AR: Record<string, string> = { walk: 'مشي', walking: 'مشي', 'incline walk': 'مشي بميل', treadmill: 'المشاية', bike: 'الدراجة', cycling: 'الدراجة', stairmaster: 'جهاز الدرج', elliptical: 'الإليبتيكال', 'outdoor walk': 'مشي في الخارج', run: 'جري', running: 'جري', swimming: 'سباحة' };
 
@@ -222,11 +300,88 @@ function macros(text: string) {
 
 const restDay = (i: number): PlanDay => ({ id: `d${i + 1}`, en: 'Rest day', ar: 'يوم راحة', minutes: 0, rest: true, exercises: [], abs: [], cardio: { minutes: 0, en: '', ar: '' } });
 
+const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
+// a meal header in either language gets both names ("الغداء" -> Lunch / الغداء)
+const MEAL_NAMES: [RegExp, string, string][] = [
+  [/breakfast|فطار|فطور|افطار|إفطار/i, 'Breakfast', 'الإفطار'],
+  [/brunch/i, 'Brunch', 'وجبة الضحى'],
+  [/lunch|غداء/i, 'Lunch', 'الغداء'],
+  [/dinner|supper|عشاء/i, 'Dinner', 'العشاء'],
+  [/pre[\s-]?workout|قبل التمرين/i, 'Pre-workout', 'قبل التمرين'],
+  [/post[\s-]?workout|بعد التمرين/i, 'Post-workout', 'بعد التمرين'],
+  [/before bed|قبل النوم/i, 'Before bed', 'قبل النوم'],
+  [/suhoor|suhur|سحور/i, 'Suhoor', 'السحور'],
+  [/iftar/i, 'Iftar', 'الإفطار'],
+  [/snack|سناك|خفيف/i, 'Snack', 'وجبة خفيفة'],
+];
+function mealName(word: string) {
+  const hit = MEAL_NAMES.find(([re]) => re.test(word));
+  if (!hit) return names(word);
+  const num = word.match(/\d/)?.[0];
+  return { en: num ? `${hit[1]} ${num}` : hit[1], ar: num ? `${hit[2]} ${num}` : hit[2] };
+}
+
+// day headers written as weekdays ("Monday - Upper", "السبت: صدر"): the gaps between them are rest days
+const WEEKDAYS: [RegExp, number][] = [
+  [/\b(?:monday|mon)\b|الاثنين|الإثنين/i, 0],
+  [/\b(?:tuesday|tue|tues)\b|الثلاثاء/i, 1],
+  [/\b(?:wednesday|wed)\b|الاربعاء|الأربعاء/i, 2],
+  [/\b(?:thursday|thu|thur|thurs)\b|الخميس/i, 3],
+  [/\b(?:friday|fri)\b|الجمعه|الجمعة/i, 4],
+  [/\b(?:saturday|sat)\b|السبت/i, 5],
+  [/\b(?:sunday|sun)\b|الاحد|الأحد/i, 6],
+];
+const weekdayOf = (line: string) => WEEKDAYS.find(([re]) => re.test(line))?.[1];
+
+const finder = { en: foodFinder([], 'en'), ar: foodFinder([], 'ar') };
+// plain words in a plan mean the everyday food, not the first search hit ("rice" is cooked white rice, not rice cakes)
+const FOOD_ALIAS: Record<string, string> = {
+  rice: 'white-rice', 'white rice': 'white-rice', 'brown rice': 'brown-rice', basmati: 'basmati', 'basmati rice': 'basmati',
+  vegetables: 'mixed-veg', veggies: 'mixed-veg', veg: 'mixed-veg', 'mixed vegetables': 'mixed-veg', 'green vegetables': 'mixed-veg',
+  salad: 'salad', 'green salad': 'salad', bread: 'brown-toast', 'brown bread': 'brown-toast', toast: 'brown-toast',
+  رز: 'white-rice', ارز: 'white-rice', 'رز ابيض': 'white-rice', خضار: 'mixed-veg', خضروات: 'mixed-veg', سلطه: 'salad', 'سلطه خضراء': 'salad', توست: 'brown-toast',
+};
+const UNIT_G = /^(?:g|gm|gms|gr|grams?|جم|جرام|غ|غرام|ml|مل)$/i;
+/** "200g chicken breast", "3 eggs", "Greek yogurt 200g", "2 slices brown bread", "salad": calories and macros */
+function estimate(items: string) {
+  const t = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
+  for (const raw of items.split(/[·,،+\n]|\band\b|\sو\s/)) {
+    const piece = digits(raw).trim();
+    if (!piece) continue;
+    const q = piece.match(/(\d+(?:\.\d+)?)\s*(kg|g|gm|gms|gr|grams?|ml|l|جم|جرام|غ|غرام|مل|كجم)?\b/i);
+    const name = piece
+      .replace(/(\d+(?:\.\d+)?)\s*(kg|g|gm|gms|gr|grams?|ml|l|جم|جرام|غ|غرام|مل|كجم)?\b/i, ' ')
+      .replace(/\b(?:slices?|pieces?|pcs?|cups?|tbsp|tsp|scoops?|whole|large|medium|small|of)\b|شرائح|شريحه|شريحة|حبات|حبه|حبة|كوب|ملعقه|ملعقة/gi, ' ')
+      .trim();
+    if (!name) continue;
+    const alias = FOOD_ALIAS[norm(name)];
+    const f: Food | undefined = (alias ? foodById(alias) : undefined) ?? (AR.test(name) ? finder.ar : finder.en)(name, 1)[0];
+    if (!f) continue;
+    let qty = f.serving;
+    if (q) {
+      const v = Number(q[1]);
+      const unit = q[2] ?? '';
+      if (/^(kg|كجم)$/i.test(unit)) qty = f.unit === 'pc' ? f.serving : v * 1000;
+      else if (/^l$/i.test(unit)) qty = f.unit === 'pc' ? f.serving : v * 1000;
+      else if (UNIT_G.test(unit)) qty = f.unit === 'pc' ? f.serving : v;
+      else qty = f.unit === 'pc' ? v : v <= 10 ? v * f.serving : v;
+    }
+    const m = foodMacros(f, qty);
+    t.kcal += m.kcal;
+    t.protein += m.protein;
+    t.carbs += m.carbs;
+    t.fat += m.fat;
+  }
+  return { kcal: Math.round(t.kcal), protein: Math.round(t.protein), carbs: Math.round(t.carbs), fat: Math.round(t.fat) };
+}
+
 export function readPlan(message: string): Parsed {
   const out: Parsed = { days: null, meals: null, warnings: [], custom: [] };
   const days: PlanDay[] = [];
   const meals: Meal[] = [];
-  const given: Record<number, number | undefined> = {}; // minutes written for a day
+  const given = new Map<PlanDay, number>(); // minutes written for a day
+  const wd: (number | undefined)[] = []; // the weekday a day header named
   let target: ReturnType<typeof macros> | null = null;
   let mode: 'none' | 'workout' | 'meals' = 'none';
   let day: PlanDay | null = null;
@@ -250,23 +405,31 @@ export function readPlan(message: string): Parsed {
       continue;
     }
 
-    const dh = bullet ? null : dayHead(text);
-    if (dh != null) {
+    const startDay = (dh: string) => {
       mode = 'workout';
       meal = null;
       inAbs = false;
       used = new Set();
       const parts = dh.split('|').map((p) => p.trim()).filter(Boolean);
-      const head = parts[0] ?? '';
+      // "Push Day (Chest, Shoulders, Triceps)" -> "Push Day"
+      const head = (parts[0] ?? '').replace(/\s*\(.*$/, '').replace(/[:\-–—\s]+$/, '').trim() || (parts[0] ?? '').trim();
       const isRest = RESTDAY.test(head) || !head;
       const n = isRest ? { en: 'Rest day', ar: 'يوم راحة' } : names(head);
-      day = { id: `d${days.length + 1}`, en: n.en, ar: n.ar, minutes: 0, rest: isRest && !!head ? true : undefined, exercises: [], abs: [], cardio: { minutes: 0, en: '', ar: '' } };
+      const d: PlanDay = { id: `d${days.length + 1}`, en: n.en, ar: n.ar, minutes: 0, rest: isRest && !!head ? true : undefined, exercises: [], abs: [], cardio: { minutes: 0, en: '', ar: '' } };
       for (const p of parts.slice(1)) {
         const cm = p.match(CARDIO);
-        if (cm) day.cardio = cardio(cm[1]);
-        else if (MIN.test(p)) given[days.length] = Number(p.match(MIN)![1]);
+        if (cm) d.cardio = cardio(cm[1]);
+        else if (MIN.test(p)) given.set(d, Number(p.match(MIN)![1]));
       }
-      days.push(day);
+      days.push(d);
+      day = d;
+      return d;
+    };
+    const dh = bullet ? null : dayHead(text);
+    if (dh != null) {
+      wd[days.length] = weekdayOf(text);
+      day = startDay(dh);
+      mode = 'workout';
       continue;
     }
 
@@ -285,11 +448,41 @@ export function readPlan(message: string): Parsed {
       continue;
     }
 
+    // "Breakfast:", "Lunch - 650 kcal", "الغداء": a meal header without "Meal 1"
+    const mw = !bullet && !SETS.test(text) ? text.match(MEAL_WORD) : null;
+    if (mw) {
+      mode = 'meals';
+      day = null;
+      const rest = (mw[2] ?? '').replace(/\)\s*$/, '').trim();
+      const n = mealName(mw[1]);
+      const m = macros(rest);
+      const hasNums = m.kcal != null || m.protein != null;
+      meal = { id: `m${meals.length + 1}`, time: String(meals.length + 1), en: cap(n.en), ar: n.ar, kcal: m.kcal ?? 0, protein: m.protein ?? 0, carbs: m.carbs ?? 0, fat: m.fat ?? 0, itemsEn: '', itemsAr: '' };
+      // "Lunch: 200 g chicken, rice": the foods written on the same line
+      if (rest && !hasNums) meal[AR.test(rest) ? 'itemsAr' : 'itemsEn'] = rest;
+      meals.push(meal);
+      continue;
+    }
+
     const tm = text.match(TARGET);
     if (tm && mode !== 'workout') {
       mode = 'meals';
       target = macros(tm[1]);
       continue;
+    }
+
+    // free-written plans: a short line that names a workout day ("Push Day (Chest, Shoulders)", "Leg day",
+    // "Upper body") starts a day even without "Day 1:"; any line naming one of our exercises is an exercise
+    if (mode !== 'meals' && !bullet && !SETS.test(text) && !ABS.test(text) && !CARDIO.test(text) && !NOTE_LINE.test(text) && !REST_LINE.test(text)
+        && text.length <= 60 && DAY_WORDS.test(norm(text) + ' ' + text) && !match(names(text.replace(/\(.*\)/, '')))) {
+      day = startDay(text);
+      mode = 'workout';
+      continue;
+    }
+    if (mode !== 'meals' && !day && (bullet || SETS.test(text) || ABS.test(text) || !!match(names(text.split('|')[0])))) {
+      // exercises before any day header: they are day 1
+      day = startDay('Workout / تمرين');
+      mode = 'workout';
     }
 
     if (mode === 'workout' && day) {
@@ -317,7 +510,7 @@ export function readPlan(message: string): Parsed {
         last.rest = Math.min(600, Math.max(15, Math.round(/^(m|د)/i.test(rm[2] ?? '') ? v * 60 : v)));
         continue;
       }
-      if (bullet || SETS.test(text)) {
+      if (bullet || SETS.test(text) || !!match(names(text.split('|')[0]))) {
         const ex = exercise(text, inAbs, used, out);
         if (ex) {
           (inAbs ? day.abs : day.exercises).push(ex);
@@ -342,6 +535,16 @@ export function readPlan(message: string): Parsed {
   // ---- workout: always a week of 7 ----
   if (days.length) {
     let list = days;
+    // weekdays given for every day (and each once): put them on their weekdays, rest days in between
+    const named = days.map((_, i) => wd[i]);
+    if (days.length > 1 && days.length < 7 && named.every((x) => x != null) && new Set(named).size === named.length) {
+      const start = named[0]!;
+      list = Array.from({ length: 7 }, (_, k) => {
+        const at = named.indexOf((start + k) % 7);
+        return at >= 0 ? days[at] : restDay(k);
+      });
+      list.forEach((d, i) => (d.id = `d${i + 1}`));
+    }
     if (list.length > 7) {
       out.warnings.push({ en: `The message has ${list.length} days. Only the first 7 are used.`, ar: `في الرسالة ${list.length} أيام. استُخدمت أول 7 فقط.` });
       list = list.slice(0, 7);
@@ -359,7 +562,7 @@ export function readPlan(message: string): Parsed {
         d.rest = undefined;
         const sets = [...d.exercises, ...d.abs].reduce((s, e) => s + e.sets, 0);
         const secs = [...d.exercises, ...d.abs].reduce((s, e) => s + e.sets * ((e.rest ?? 90) + 45), 0);
-        d.minutes = given[i] ?? Math.max(20, Math.round((secs / 60 + d.cardio.minutes + 5) / 5) * 5);
+        d.minutes = given.get(d) ?? Math.max(20, Math.round((secs / 60 + d.cardio.minutes + 5) / 5) * 5);
         if (sets > 40) out.warnings.push({ en: `Day ${i + 1} has ${sets} sets. Check that this is what you want.`, ar: `اليوم ${i + 1} فيه ${sets} مجموعة. تأكد أن هذا ما تريده.` });
       }
     });
@@ -369,6 +572,18 @@ export function readPlan(message: string): Parsed {
 
   // ---- meals ----
   if (meals.length) {
+    // no numbers written for a meal: worked out from its foods with the app's food list
+    const guessed: string[] = [];
+    for (const m of meals) {
+      if (m.kcal) continue;
+      const g = estimate(m.itemsEn || m.itemsAr);
+      if (g.kcal > 0) {
+        Object.assign(m, g);
+        guessed.push(m.en);
+      }
+    }
+    if (guessed.length)
+      out.warnings.push({ en: `Calories for ${guessed.join(', ')} were worked out from the foods. Check them.`, ar: `حُسبت سعرات ${guessed.length} وجبات من الأطعمة المكتوبة. راجعها.` });
     const sum = (k: 'kcal' | 'protein' | 'carbs' | 'fat') => meals.reduce((s, m) => s + m[k], 0);
     for (const m of meals) {
       if (!m.itemsEn && !m.itemsAr) out.warnings.push({ en: `${m.en}: no foods listed.`, ar: `${m.ar}: لم تُذكر الأطعمة.` });

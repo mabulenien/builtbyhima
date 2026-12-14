@@ -44,7 +44,7 @@ const rows: Row[] = [
   // chest
   ['bench', 'Barbell bench press', 'ضغط الصدر بالبار', 'chest', 'chest', 4, '6–8', 'bench press flat بنش برس بنش مستوي', { secondary: 'arms' }],
   ['incline-bb', 'Incline barbell press', 'ضغط الصدر العلوي بالبار', 'chest', 'chest', 4, '8', 'incline bench بنش عالي مائل', { secondary: 'delts' }],
-  ['incline-db', 'Incline dumbbell press', 'ضغط الصدر العلوي بالدمبل', 'chest', 'chest', 3, '8–10', 'incline dumbbell دمبلز عالي مائل', { secondary: 'delts' }],
+  ['incline-db', 'Incline dumbbell press', 'ضغط الصدر العلوي بالدمبل', 'chest', 'chest', 3, '8–10', 'incline dumbbell دمبلز عالي مائل بنش عالي دمبل', { secondary: 'delts' }],
   ['machine-press', 'Machine chest press', 'ضغط الصدر على الجهاز', 'chest', 'chest', 3, '12', 'chest press machine جهاز صدر', { secondary: 'arms' }],
   ['dips', 'Dips', 'المتوازي', 'chest', 'chest', 3, '8–10', 'dip parallel bars متوازي ديبس', { secondary: 'arms' }],
   // back
