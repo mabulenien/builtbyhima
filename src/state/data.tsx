@@ -42,6 +42,8 @@ export type Profile = {
   health_sync?: { plan_pos?: { i: number; d: string; start: string } } & Record<string, unknown>;
   /** free access given by the coach, last day included ('YYYY-MM-DD'); null = off, 2099-12-31 = no end */
   free_until?: string | null;
+  /** men on 1-on-1 only: Hima may see the progress photos (off by default; women: always private) */
+  share_photos?: boolean;
   created_at: string;
 };
 

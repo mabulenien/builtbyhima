@@ -361,23 +361,16 @@ export default function Progress() {
 function BeforeAfter() {
   const { c, lang, n } = useApp();
   const { checkins, photoUrl } = useData();
-  // front, side or back; and any two check-ins (by default: before week 4 the previous one vs the latest,
-  // from week 4 the very first vs the latest)
+  // front, side or back; and any two check-ins (by default the very first vs the latest)
   const [pose, setPose] = useState<"front" | "side" | "back">("front");
   const key = `photo_${pose}` as const;
   const withPhoto = checkins.filter((x) => x[key]);
   const [pa, setPa] = useState<number | null>(null);
   const [pb, setPb] = useState<number | null>(null);
   const lastI = withPhoto.length - 1;
-  const first = withPhoto[0];
-  const latest = withPhoto.length > 1 ? withPhoto[lastI] : undefined;
-  const longRun = !!(
-    first &&
-    latest &&
-    Date.parse(latest.checkin_date) - Date.parse(first.checkin_date) >= 21 * 86400000
-  );
   const ib = pb != null && pb <= lastI ? pb : lastI;
-  const ia = pa != null && pa <= lastI && pa !== ib ? pa : longRun ? 0 : Math.max(0, lastI - 1);
+  // owner rule (Dec 14): Before = the very first check-in photo of this pose, forever; After = the newest
+  const ia = pa != null && pa <= lastI && pa !== ib ? pa : 0;
   // the older photo is always "before" (left), the newer one "after" (right), whichever was picked last
   const [oi, ni] = ia < ib ? [ia, ib] : [ib, ia];
   const b = withPhoto.length > 1 ? withPhoto[ni] : undefined;
@@ -600,8 +593,8 @@ function BeforeAfter() {
     {withPhoto.length >= 2 ? (
       <Txt size={11} muted style={{ marginTop: sc(6) }}>
         {lang === "ar"
-          ? "نحتفظ بصور أول متابعة وآخر متابعتين، وتبقى كل الأرقام."
-          : "We keep photos from your first check-in and your last two. All numbers stay."}
+          ? "صور أول متابعة هي «قبل» دائماً، وأحدث صورك هي «بعد». نحتفظ بصور أول متابعة وآخر متابعتين، وتبقى كل الأرقام."
+          : "Your first check-in is always Before; your newest photos are After. We keep the first check-in's photos and your last two. All numbers stay."}
       </Txt>
     ) : null}
     </View>

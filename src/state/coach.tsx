@@ -471,11 +471,11 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
         // read on its own: before the free-access SQL is run the column is missing, and the page still opens
         supabase
           .from("profiles")
-          .select("free_until")
+          .select("*")
           .eq("id", id)
           .maybeSingle()
           .then(
-            (r) => (r.error ? null : ((r.data as { free_until?: string | null } | null)?.free_until ?? null)),
+            (r) => (r.error ? null : (r.data as { free_until?: string | null; share_photos?: boolean } | null)),
             () => null,
           ),
       ]);
@@ -503,7 +503,8 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
             }
           : null,
         notes: n.data?.body ?? "",
-        free_until: free,
+        free_until: free?.free_until ?? null,
+        share_photos: free?.share_photos === true,
       };
     };
 

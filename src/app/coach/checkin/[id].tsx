@@ -7,7 +7,7 @@ import { shortDate } from '../../../components/CoachUI';
 import { Screen } from '../../../components/Screen';
 import { Label, Txt } from '../../../components/Txt';
 import { Btn, Card, Divider, IconBtn, Pill, Rise, Row, success } from '../../../components/ui';
-import { ClientDetail } from '../../../data/coach';
+import { ClientDetail, photosHidden } from '../../../data/coach';
 import { goBack } from '../../../data/nav';
 import { useK } from '../../../i18n/coach';
 import { useApp, useDir } from '../../../state/app';
@@ -181,7 +181,13 @@ export default function CoachCheckin() {
 
           <Rise i={4} style={{ gap: sc(8) }}>
             <Label>{k('photos')}</Label>
-            {x.photo_front || x.photo_side || x.photo_back ? (
+            {photosHidden(row, detail) ? (
+              <Card>
+                <Txt size={12} muted>
+                  {k(photosHidden(row, detail)!)}
+                </Txt>
+              </Card>
+            ) : x.photo_front || x.photo_side || x.photo_back ? (
               <View style={{ flexDirection: d.row, gap: sc(8) }}>
                 <CoachPhoto path={x.photo_front} label={k('front')} />
                 <CoachPhoto path={x.photo_side} label={k('side')} />

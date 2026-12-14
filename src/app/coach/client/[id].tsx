@@ -10,7 +10,7 @@ import { Icon } from '../../../components/Icon';
 import { Screen } from '../../../components/Screen';
 import { Label, Txt } from '../../../components/Txt';
 import { Bar, Btn, Card, Divider, IconBtn, Pill, Press, Rise, Row, Seg, success, Toggle } from '../../../components/ui';
-import { ClientDetail, flags, parseDay, pkg, ymd } from '../../../data/coach';
+import { ClientDetail, flags, parseDay, photosHidden, pkg, ymd } from '../../../data/coach';
 import { goBack } from '../../../data/nav';
 import { METHOD_KEY, useK } from '../../../i18n/coach';
 import { Currency, money, totals } from '../../../data/money';
@@ -514,7 +514,11 @@ export default function CoachClient() {
       <Rise i={5} style={{ gap: sc(8) }}>
         <Label>{k('photos')}</Label>
         <Card pad={12}>
-          {firstPhotos ? (
+          {photosHidden(row, detail) ? (
+            <Txt size={12} muted>
+              {k(photosHidden(row, detail)!)}
+            </Txt>
+          ) : firstPhotos ? (
             <View style={{ gap: sc(10) }}>
               <Seg
                 value={pos}

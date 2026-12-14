@@ -68,6 +68,8 @@ export type ClientDetail = {
   notes: string;
   /** free access given by the coach, last day included (null = off, 2099-12-31 = no end) */
   free_until?: string | null;
+  /** a man allowed Hima to see his progress photos (women's photos are never shown to the coach) */
+  share_photos?: boolean;
 };
 
 export type ChatMsg = { id: string; client_id: string; sender_id: string; body: string; created_at: string; read_at: string | null; state?: 'sending' | 'failed'; kind?: 'text' | 'voice' | 'photo' | 'card'; audio_path?: string | null; image_path?: string | null; duration_ms?: number | null; /** a voice note still on this phone (being sent, or a sample) */ local_uri?: string };
@@ -348,4 +350,12 @@ export function demoThread(r: ClientRow): ChatMsg[] {
   for (let j = Math.max(0, unread - 1); j > 0; j--) out.push(m(2 + j, false, extra[(j - 1) % extra.length], h + j * 0.2, false));
   out.push(m(9, !r.last_from_client, r.last_message, h, unread === 0));
   return out;
+}
+
+/** Owner rule (Dec 14): a woman's progress photos never reach the coach; a man's only when he allowed it.
+ *  Returns the i18n key of the note to show instead, or null when the photos may be shown. */
+export function photosHidden(r?: { sex?: string | null } | null, dt?: { share_photos?: boolean } | null): 'photosHers' | 'photosAsk' | null {
+  if (r?.sex === 'female') return 'photosHers';
+  if (dt && !dt.share_photos) return 'photosAsk';
+  return null;
 }

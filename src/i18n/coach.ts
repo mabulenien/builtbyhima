@@ -130,6 +130,8 @@ const text = {
   reviewed: ['Reviewed', 'تمت المراجعة'],
   photos: ['Photos', 'الصور'],
   photosNone: ['No photos yet.', 'لا صور بعد.'],
+  photosHers: ['Her photos are private. Only she can see them.', 'صورها خاصة، ولا يراها أحد سواها.'],
+  photosAsk: ['He hasn\'t allowed photos. He can switch it on in his check-in.', 'لم يسمح برؤية صوره بعد. يمكنه تفعيل ذلك من صفحة المتابعة.'],
   first: ['First', 'الأول'],
   latest: ['Latest', 'الأحدث'],
   front: ['Front', 'أمام'],

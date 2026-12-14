@@ -8,7 +8,7 @@ import { Figure, FIGURE_BG } from '../components/Figure';
 import { NumField } from '../components/NumField';
 import { Screen } from '../components/Screen';
 import { Label, Txt } from '../components/Txt';
-import { Btn, Card, Divider, IconBtn, Press, Rise, Row, success } from '../components/ui';
+import { Btn, Card, Divider, IconBtn, Press, Rise, Row, Toggle, success } from '../components/ui';
 import { navyBodyFat } from '../data/bodyfat';
 import { useInbody } from '../data/inbody';
 import { goBack } from '../data/nav';
@@ -25,6 +25,7 @@ export default function CheckIn() {
   // the coach's own check-in is just saved for him (nobody to send it to)
   const coached = app.coached && !isCoach;
   const data = useData();
+  const [shareOn, setShareOn] = useState(data.profile?.share_photos === true);
   // a check-in already sent today is corrected, not replaced: its numbers are filled in, and the
   // comparison is with the check-in before it
   const d0 = new Date();
@@ -301,6 +302,29 @@ export default function CheckIn() {
         <Txt size={11} muted>
           {t('ci.photoHint')}
         </Txt>
+        {/* owner rule: women's photos are never seen by the coach; men choose, and only on 1-on-1 */}
+        <Row gap={8} style={{ alignItems: 'center' }}>
+          <Icon name="lock" size={sc(13)} color={c.muted} />
+          <Txt size={11} muted style={{ flex: 1 }}>
+            {t(!coached ? 'ci.privSelf' : sex === 'male' ? 'ci.privM' : 'ci.privF')}
+          </Txt>
+        </Row>
+        {coached && sex === 'male' ? (
+          <Row between style={{ alignItems: 'center' }}>
+            <Txt size={12}>{t('ci.shareM')}</Txt>
+            <Toggle
+              on={shareOn}
+              label={t('ci.shareM')}
+              onChange={async (v) => {
+                setShareOn(v);
+                if (await data.saveProfile({ share_photos: v })) {
+                  setShareOn(!v);
+                  showToast(t('auth.err.failed'));
+                }
+              }}
+            />
+          </Row>
+        ) : null}
         <Row gap={8}>
           {photoTile('front', 'ci.front')}
           {photoTile('side', 'ci.side')}
