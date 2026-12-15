@@ -113,7 +113,7 @@ function ProgressCard({ row, g, rank }: { row: ClientRow; g: GoalProgress; rank:
     <Press onPress={() => router.push(`/coach/client/${row.id}` as never)} accessibilityLabel={row.full_name}>
       <View style={{ borderRadius: sc(20), backgroundColor: c.panel, borderWidth: 1, borderColor: g.wrongWay ? 'rgba(255,90,90,0.35)' : c.cardBorder, padding: sc(14), gap: sc(12) }}>
         <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10) }}>
-          <Initials name={row.full_name} size={38} tone={g.wrongWay ? 'red' : 'ok'} />
+          <Initials uid={row.id} name={row.full_name} size={38} tone={g.wrongWay ? 'red' : 'ok'} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Txt w={800} size={13.5} numberOfLines={1}>
               {row.full_name}

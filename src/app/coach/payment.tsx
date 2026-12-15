@@ -171,7 +171,7 @@ export default function CoachPayment() {
         {row ? (
           <Card pad={12}>
             <Row gap={10}>
-              <Initials name={row.full_name} size={36} />
+              <Initials uid={row.id} name={row.full_name} size={36} />
               <View style={{ flex: 1 }}>
                 <Txt w={700} size={13.5}>
                   {row.full_name}
@@ -196,7 +196,7 @@ export default function CoachPayment() {
               {list.slice(0, 8).map((r) => (
                 <Press key={r.id} onPress={() => pickClient(r.id)} accessibilityLabel={r.full_name}>
                   <Row gap={10} style={{ paddingVertical: sc(8), paddingHorizontal: sc(6) }}>
-                    <Initials name={r.full_name} size={30} />
+                    <Initials uid={r.id} name={r.full_name} size={30} />
                     <Txt w={600} size={13} style={{ flex: 1 }}>
                       {r.full_name}
                     </Txt>

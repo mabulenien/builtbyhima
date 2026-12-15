@@ -50,7 +50,7 @@ export default function CoachChats() {
               {i > 0 ? <Divider /> : null}
               <Press onPress={() => router.push(`/coach/chat/${r.id}` as never)} accessibilityLabel={r.full_name}>
                 <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10), paddingVertical: sc(11) }}>
-                  <Initials name={r.full_name} tone={r.unread ? 'lime' : 'ok'} />
+                  <Initials uid={r.id} name={r.full_name} tone={r.unread ? 'lime' : 'ok'} />
                   <View style={{ flex: 1, gap: sc(1) }}>
                     <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(8) }}>
                       <Txt w={r.unread ? 800 : 700} size={13.5} style={{ flex: 1 }} numberOfLines={1}>

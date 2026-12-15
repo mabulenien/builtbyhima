@@ -10,6 +10,7 @@ import { Avatar, Press, Row } from "../../components/ui";
 import { useK } from "../../i18n/coach";
 import { useApp } from "../../state/app";
 import { useData } from "../../state/data";
+import { useFace } from "../../data/faces";
 
 // The 4th tab: coach chat for Hima's clients, Plans for people training on their own
 export default function CoachTab() {
@@ -41,6 +42,8 @@ function Coach() {
   const { session, profile, access } = useData();
   // messages need a login and a link to the coach
   const linked = !!session && !!profile?.coach_id;
+  // Hima's own picture (photo or character), when he has set one
+  const coachFace = useFace(profile?.coach_id);
   // the 1-on-1 package has ended (known for sure, not still loading): say so, instead of a chat whose
   // messages silently fail to send
   const ended = linked && profile?.role !== "coach" && (access === "pending" || access === "none" || access === "self");
@@ -81,7 +84,7 @@ function Coach() {
           haptic={false}
         >
           <Row>
-            <Avatar name="H" size={38} of="male" />
+            <Avatar name="H" size={38} of="male" id={coachFace?.id ?? null} uri={coachFace?.uri ?? null} />
             <View style={{ flex: 1 }}>
               <Txt w={700} size={13}>
                 {t("coach.name")}

@@ -20,6 +20,7 @@ import { Intro } from '../components/Intro';
 import { Reminders } from '../components/Reminders';
 import { PushToken } from '../components/PushToken';
 import { ErrorBoundary } from '../components/ErrorBoundary';
+import { useSaveMyFace } from '../data/faces';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -102,9 +103,16 @@ function Root() {
       {/* reminders belong to an account: none are scheduled while signed out */}
       {session ? <Reminders /> : null}
       <PushToken />
+      {session ? <SaveMyFace /> : null}
       <Intro />
     </View>
   );
+}
+
+/** Keeps the person's picture on their profile (for the coach and the chat). */
+function SaveMyFace() {
+  useSaveMyFace();
+  return null;
 }
 
 export default function Layout() {

@@ -56,6 +56,8 @@ type Persisted = {
   avatarPhoto?: string;
   /** the avatar already sent to the community (so it is sent once) */
   avatarSent?: string;
+  /** the avatar already saved to the person's profile ('<user id>:<choice>'), so the coach and chat can show it */
+  avatarSaved?: string;
   /** longest run of training days so far */
   bestStreak?: number;
   /** self-coached users: the program they are running */

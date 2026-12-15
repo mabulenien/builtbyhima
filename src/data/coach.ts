@@ -70,6 +70,8 @@ export type ClientDetail = {
   free_until?: string | null;
   /** a man allowed Hima to see his progress photos (women's photos are never shown to the coach) */
   share_photos?: boolean;
+  /** progress was restarted on this day: earlier check-ins stay saved but no longer count (Before = first one after it) */
+  restart_at?: string | null;
 };
 
 export type ChatMsg = { id: string; client_id: string; sender_id: string; body: string; created_at: string; read_at: string | null; state?: 'sending' | 'failed'; kind?: 'text' | 'voice' | 'photo' | 'card'; audio_path?: string | null; image_path?: string | null; duration_ms?: number | null; /** a voice note still on this phone (being sent, or a sample) */ local_uri?: string };
@@ -160,8 +162,12 @@ export type Flag = {
 /** Days after a package ends before the client counts as a past client (no more flags). */
 export const ARCHIVE_DAYS = 30;
 
-/** A past client: their package ended more than 30 days ago and nothing new is waiting. */
+/** Coaching was stopped by the coach (Stop coaching sets 0 weeks and keeps the start date). */
+export const stopped = (r: Pick<ClientRow, 'package_weeks' | 'package_start'>) => !!r.package_start && r.package_weeks === 0;
+
+/** A past client: coaching was stopped, or the package ended more than 30 days ago and nothing new is waiting. */
 export function archived(r: ClientRow) {
+  if (stopped(r)) return true;
   if (!r.package_start || !r.package_weeks) return false;
   const end = addDays(r.package_start, r.package_weeks * 7);
   return daysSince(end) > ARCHIVE_DAYS && r.to_review === 0 && r.unread === 0;

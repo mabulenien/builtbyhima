@@ -30,7 +30,7 @@ import { demoPayments, Payment } from "../data/money";
 import type { PlanDay } from "../data/plan";
 import type { Meal } from "../data/sample";
 import { useK } from "../i18n/coach";
-import { supabase } from "../lib/supabase";
+import { callFunction, supabase } from "../lib/supabase";
 import { useApp } from "./app";
 import { useData, type MealPlan } from "./data";
 
@@ -64,6 +64,10 @@ type Ctx = {
     p: { name: string; weeks: number; start: string },
   ) => Promise<boolean>;
   saveNotes: (clientId: string, body: string) => Promise<boolean>;
+  /** deletes the client from BuiltByHima for good (login, data, photos); null = done, else an error code */
+  removeClient: (clientId: string) => Promise<string | null>;
+  /** start the client's progress over today (weights and Before photos count from the next check-in) */
+  restartProgress: (clientId: string, day: string) => Promise<boolean>;
   /** free access (Coach-yourself level) until this day, included; null switches it off */
   saveFreeAccess: (clientId: string, until: string | null) => Promise<boolean>;
   saveWorkout: (clientId: string, days: PlanDay[]) => Promise<string | null>;
@@ -475,7 +479,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
           .eq("id", id)
           .maybeSingle()
           .then(
-            (r) => (r.error ? null : (r.data as { free_until?: string | null; share_photos?: boolean } | null)),
+            (r) => (r.error ? null : (r.data as { free_until?: string | null; share_photos?: boolean; health_sync?: Record<string, unknown> | null } | null)),
             () => null,
           ),
       ]);
@@ -505,6 +509,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
         notes: n.data?.body ?? "",
         free_until: free?.free_until ?? null,
         share_photos: free?.share_photos === true,
+        restart_at: typeof free?.health_sync?.restart_at === "string" ? (free.health_sync.restart_at as string) : null,
       };
     };
 
@@ -579,6 +584,36 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       }
       patch(clientId, body);
       return true;
+    };
+
+    // Delete a client for good: the same server function as "Delete account" on their phone
+    // (every file in every bucket, Sign in with Apple revoke, then the login and every row).
+    const removeClient = async (clientId: string) => {
+      if (!demo) {
+        const { data: s } = await supabase.auth.getSession();
+        const r = await callFunction("delete-account", { client_id: clientId }, s.session?.access_token);
+        if (!r.ok) return r.error ?? "failed";
+      } else if (demoStore.current) {
+        demoStore.current.rows = demoStore.current.rows.filter((x) => x.id !== clientId);
+        demoStore.current.payments = demoStore.current.payments.filter((x) => x.client_id !== clientId);
+      }
+      setRows((rs) => rs.filter((x) => x.id !== clientId));
+      setPayments((ps) => ps.filter((x) => x.client_id !== clientId));
+      return null;
+    };
+
+    // the same "Start over" a Coach-yourself person has in Profile, done by Hima for a client
+    const restartProgress = async (clientId: string, day: string) => {
+      if (demo) {
+        const d = demoStore.current?.detail[clientId];
+        if (d) d.restart_at = day;
+        return true;
+      }
+      const { data: cur, error: readErr } = await supabase.from("profiles").select("health_sync").eq("id", clientId).maybeSingle();
+      if (readErr || !cur) return false;
+      const health_sync = { ...((cur.health_sync as Record<string, unknown> | null) ?? {}), restart_at: day };
+      const { error } = await supabase.from("profiles").update({ health_sync }).eq("id", clientId);
+      return !error;
     };
 
     const saveNotes = async (clientId: string, body: string) => {
@@ -793,6 +828,8 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       savePackage,
       saveFreeAccess,
       saveNotes,
+      removeClient,
+      restartProgress,
       saveWorkout,
       saveMeals,
       addPayment,

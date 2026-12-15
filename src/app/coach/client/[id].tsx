@@ -10,7 +10,7 @@ import { Icon } from '../../../components/Icon';
 import { Screen } from '../../../components/Screen';
 import { Label, Txt } from '../../../components/Txt';
 import { Bar, Btn, Card, Divider, IconBtn, Pill, Press, Rise, Row, Seg, success, Toggle } from '../../../components/ui';
-import { ClientDetail, flags, parseDay, photosHidden, pkg, ymd } from '../../../data/coach';
+import { ClientDetail, flags, parseDay, photosHidden, pkg, stopped, ymd } from '../../../data/coach';
 import { goBack } from '../../../data/nav';
 import { METHOD_KEY, useK } from '../../../i18n/coach';
 import { Currency, money, totals } from '../../../data/money';
@@ -42,6 +42,7 @@ export default function CoachClient() {
   const [pStart, setPStart] = useState(ymd(new Date()));
   const [askMeals, setAskMeals] = useState(false);
   const [allCheckins, setAllCheckins] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const font = lang === 'ar' ? 'Cairo_600SemiBold' : 'Inter_500Medium';
   const [freeBusy, setFreeBusy] = useState(false);
 
@@ -86,11 +87,14 @@ export default function CoachClient() {
 
   const f = flags(row);
   const p = pkg(row);
-  const checkins = detail?.checkins ?? [];
+  // after a "Restart progress" only the check-ins from that day count (older ones stay saved)
+  const restartAt = detail?.restart_at ?? null;
+  const checkins = (detail?.checkins ?? []).filter((x) => !restartAt || x.checkin_date >= restartAt);
   const newestFirst = [...checkins].reverse();
-  const weights = [...(row.start_weight_kg != null ? [row.start_weight_kg] : []), ...checkins.map((x) => x.weight_kg)];
-  const now = row.last_weight ?? row.start_weight_kg;
-  const delta = row.last_weight != null && row.start_weight_kg != null ? Math.round((row.last_weight - row.start_weight_kg) * 10) / 10 : null;
+  const startKg = restartAt ? (checkins[0]?.weight_kg ?? null) : row.start_weight_kg;
+  const weights = [...(!restartAt && row.start_weight_kg != null ? [row.start_weight_kg] : []), ...checkins.map((x) => x.weight_kg)];
+  const now = row.last_weight ?? startKg;
+  const delta = row.last_weight != null && startKg != null ? Math.round((row.last_weight - startKg) * 10) / 10 : null;
   const toGoal = now != null && row.goal_weight_kg != null ? Math.round(Math.abs(now - row.goal_weight_kg) * 10) / 10 : null;
   const withPhotos = checkins.filter((x) => x.photo_front || x.photo_side || x.photo_back);
   const firstPhotos = withPhotos[0];
@@ -127,6 +131,31 @@ export default function CoachClient() {
     if (!ok) return showToast(k('failed'));
     success();
     showToast(k('stopped'));
+  };
+  // Restart progress: weights and the Before photo count again from the next check-in (nothing is deleted)
+  const restart = async () => {
+    if (!detail) return showToast(k('planLoading'));
+    if (!(await ask(k('restartQ', { name: row.full_name || k('noName') }), k('restartYes'), k('cancel')))) return;
+    const day = ymd(new Date());
+    const ok = await coach.restartProgress(id, day);
+    if (!ok) return showToast(k('failed'));
+    success();
+    setDetail((x) => (x ? { ...x, restart_at: day } : x));
+    showToast(k('restarted'));
+  };
+  // Delete the client from BuiltByHima for good: two clear questions first (it can't be undone)
+  const removeClient = async () => {
+    if (removing) return;
+    const who = row.full_name || k('noName');
+    if (!(await ask(k('removeQ1', { name: who }), k('removeYes'), k('cancel')))) return;
+    if (!(await ask(k('removeQ2', { name: who }), k('removeYes2'), k('cancel')))) return;
+    setRemoving(true);
+    const err = await coach.removeClient(id);
+    setRemoving(false);
+    if (err) return showToast(k('failed'));
+    success();
+    showToast(k('removed', { name: who }));
+    router.replace('/coach/clients' as never);
   };
   const saveNotes = async () => {
     const ok = await coach.saveNotes(id, notes.trim());
@@ -220,7 +249,7 @@ export default function CoachClient() {
       <Rise i={0}>
         <Row gap={10}>
           <IconBtn name="back" mirror onPress={goBack} label="back" />
-          <Initials name={row.full_name} size={46} />
+          <Initials uid={id} name={row.full_name} size={46} />
           <View style={{ flex: 1 }}>
             <Txt w={800} size={17} numberOfLines={1}>
               {row.full_name || k('noName')}
@@ -303,7 +332,7 @@ export default function CoachClient() {
             </View>
           ) : p.state === 'none' ? (
             <Txt size={12.5} muted style={{ marginTop: sc(6) }}>
-              {k('packageNone')}
+              {k(stopped(row) ? 'stoppedNote' : 'packageNone')}
             </Txt>
           ) : (
             <>
@@ -319,13 +348,12 @@ export default function CoachClient() {
                   {p.state === 'ended' ? k('ended') : k('daysLeft', { n: n(p.daysLeft) })}
                 </Txt>
               </Row>
-              {p.state !== 'ended' ? (
-                <Press onPress={stopPkg} style={{ minHeight: 40, justifyContent: 'center', marginTop: sc(4) }} accessibilityLabel={k('stopBtn')}>
-                  <Txt size={12} w={700} color={c.red}>
-                    {k('stopBtn')}
-                  </Txt>
-                </Press>
-              ) : null}
+              {/* also after the end: moves them to Past clients now instead of in 30 days */}
+              <Press onPress={stopPkg} style={{ minHeight: 40, justifyContent: 'center', marginTop: sc(4) }} accessibilityLabel={k('stopBtn')}>
+                <Txt size={12} w={700} color={c.red}>
+                  {k('stopBtn')}
+                </Txt>
+              </Press>
             </>
           )}
         </Card>
@@ -606,6 +634,44 @@ export default function CoachClient() {
           {info(k('joined'), n(shortDate(row.created_at, lang)))}
           <Divider />
           {info(k('appLang'), row.lang === 'ar' ? 'العربية' : 'English')}
+        </Card>
+      </Rise>
+
+      {/* start counting again (owner, Dec 15) */}
+      <Rise i={9}>
+        <Card>
+          <Row between>
+            <View style={{ flex: 1 }}>
+              <Txt w={800} size={13.5}>
+                {k('restartTitle')}
+              </Txt>
+              <Txt size={11.5} muted style={{ marginTop: sc(3), lineHeight: sc(17) }}>
+                {restartAt ? k('restartSince', { d: n(shortDate(restartAt, lang)) }) : k('restartD')}
+              </Txt>
+            </View>
+            <View style={{ opacity: detail ? 1 : 0.4 }}>
+              <Pill big onPress={restart}>
+                {k('restartBtn')}
+              </Pill>
+            </View>
+          </Row>
+        </Card>
+      </Rise>
+
+      {/* delete for good (owner, Dec 15): two questions before anything happens */}
+      <Rise i={9}>
+        <Card>
+          <Txt w={800} size={13.5} color={c.red}>
+            {k('removeTitle')}
+          </Txt>
+          <Txt size={11.5} muted style={{ marginTop: sc(3), lineHeight: sc(17) }}>
+            {k('removeD')}
+          </Txt>
+          <Press onPress={removeClient} accessibilityLabel={k('removeBtn')} style={{ minHeight: 44, justifyContent: 'center', marginTop: sc(6), opacity: removing ? 0.5 : 1 }}>
+            <Txt size={13} w={800} color={c.red}>
+              {removing ? '…' : k('removeBtn')}
+            </Txt>
+          </Press>
         </Card>
       </Rise>
     </Screen>

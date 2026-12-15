@@ -6,6 +6,7 @@ import { Chip, HScroll } from '../../../components/Build';
 import { ClientCard, FlagLine, Initials, shortDate, useWhen } from '../../../components/CoachUI';
 import { ActionBtn, DashHeader, DashPage, Panel, Tag, useWide, LoadError } from '../../../components/Dash';
 import { Icon } from '../../../components/Icon';
+import { SelfUsers } from '../../../components/SelfUsers';
 import { Txt } from '../../../components/Txt';
 import { Bar, Card, Pill, Press, Row } from '../../../components/ui';
 import { adherence, archived, ClientRow, daysSince, flags, matchesClient, needsYou, pkg, status } from '../../../data/coach';
@@ -194,6 +195,7 @@ export default function CoachClients() {
           </Row>
         </Card>
       ) : null}
+      <SelfUsers wide={wide} />
     </DashPage>
   );
 }
@@ -246,7 +248,7 @@ function ClientTable({ rows, pays, sort, onSort }: { rows: ClientRow[]; pays: Re
           <Press key={r.id} haptic={false} onPress={() => router.push(`/coach/client/${r.id}` as never)} accessibilityLabel={r.full_name}>
             <View style={{ flexDirection: d.row, alignItems: 'center', paddingHorizontal: 18, paddingVertical: 12, gap: 12, borderTopWidth: i ? 1 : 0, borderColor: c.line }}>
               <View style={{ flex: 2.3, flexDirection: d.row, alignItems: 'center', gap: 10, minWidth: 0 }}>
-                <Initials name={r.full_name} size={34} tone={st === 'attention' ? 'red' : st === 'todo' ? 'lime' : 'ok'} />
+                <Initials uid={r.id} name={r.full_name} size={34} tone={st === 'attention' ? 'red' : st === 'todo' ? 'lime' : 'ok'} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Txt w={700} size={13} numberOfLines={1}>
                     {r.full_name || k('noName')}

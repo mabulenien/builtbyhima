@@ -12,7 +12,8 @@ import { useCoach } from '../state/coach';
 import { sc } from '../theme/scale';
 import { Icon, IconName } from './Icon';
 import { Txt } from './Txt';
-import { Press } from './ui';
+import { Avatar, Press } from './ui';
+import { useFace } from '../data/faces';
 
 // Shared pieces of the coach's side: the client avatar, reason chips, the client row,
 // the weight chart and the coach's own tab bar.
@@ -57,10 +58,19 @@ export function useWhen() {
 }
 
 /** The client's initials in a circle. The ring shows how they are doing. */
-export function Initials({ name, size = 40, tone }: { name: string; size?: number; tone?: 'red' | 'lime' | 'ok' }) {
+/** A client's picture (their photo or character) when they have one, otherwise their initials. */
+export function Initials({ name, size = 40, tone, uid }: { name: string; size?: number; tone?: 'red' | 'lime' | 'ok'; /** the person's id: shows their picture */ uid?: string | null }) {
   const { c } = useApp();
+  const face = useFace(uid);
   const s = sc(size);
   const ring = tone === 'red' ? c.red : tone === 'lime' ? c.limeText : 'transparent';
+  if (face && (face.id || face.uri)) {
+    return (
+      <View style={{ width: s, height: s, borderRadius: s / 2, borderWidth: tone && tone !== 'ok' ? 1.5 : 0, borderColor: ring, alignItems: 'center', justifyContent: 'center' }}>
+        <Avatar size={tone && tone !== 'ok' ? size - 4 : size} of="male" id={face.id ?? null} uri={face.uri ?? null} />
+      </View>
+    );
+  }
   return (
     <View style={{ width: s, height: s, borderRadius: s / 2, backgroundColor: c.panel2, borderWidth: tone && tone !== 'ok' ? 1.5 : 1, borderColor: tone && tone !== 'ok' ? ring : c.line, alignItems: 'center', justifyContent: 'center' }}>
       <Txt w={800} size={size * 0.34} latin align="center">
@@ -157,7 +167,7 @@ export function ClientCard({ row, onPress }: { row: ClientRow; onPress: () => vo
     <Press onPress={onPress} accessibilityLabel={row.full_name}>
       <View style={{ borderRadius: sc(20), backgroundColor: c.panel, borderWidth: 1, borderColor: c.cardBorder, padding: sc(12), gap: sc(10) }}>
         <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10) }}>
-          <Initials name={row.full_name} tone={st === 'attention' ? 'red' : st === 'todo' ? 'lime' : 'ok'} />
+          <Initials uid={row.id} name={row.full_name} tone={st === 'attention' ? 'red' : st === 'todo' ? 'lime' : 'ok'} />
           <View style={{ flex: 1 }}>
             <Txt w={800} size={14}>
               {row.full_name || k('noName')}

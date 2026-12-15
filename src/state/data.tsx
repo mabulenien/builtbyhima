@@ -983,7 +983,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         return 'photo_failed';
       }
       if (Object.keys(paths).length) await supabase.from('checkins').update(paths).eq('id', row.id);
-      await prunePhotos(uid, data.profile && !data.profile.coached ? (data.profile.health_sync?.restart_at as string | undefined) : null).catch(() => {});
+      await prunePhotos(uid, (data.profile?.health_sync?.restart_at as string | undefined) ?? null).catch(() => {});
       await refresh();
       return null;
     },
@@ -1170,7 +1170,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const p = data.profile;
     // Coach yourself "Start over" (owner, Dec 14): check-ins before the restart day stay saved but no longer
     // count; the first check-in after it is the new Before, and the weeks count from it
-    const restartAt = p && !p.coached && typeof p.health_sync?.restart_at === 'string' ? (p.health_sync.restart_at as string) : null;
+    // (Dec 15: Hima can restart a client's progress from the dashboard too; the package weeks keep their own dates)
+    const restartAt = p && typeof p.health_sync?.restart_at === 'string' ? (p.health_sync.restart_at as string) : null;
     const cis = restartAt ? data.checkins.filter((c) => c.checkin_date >= restartAt) : data.checkins;
     const start = restartAt
       ? (cis[0]?.weight_kg ?? app.weight)
