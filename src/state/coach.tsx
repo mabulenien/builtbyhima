@@ -61,7 +61,7 @@ type Ctx = {
   ) => Promise<boolean>;
   savePackage: (
     clientId: string,
-    p: { name: string; weeks: number; start: string },
+    p: { name: string; weeks: number; start: string; /** exact last day, null clears it */ end?: string | null },
   ) => Promise<boolean>;
   saveNotes: (clientId: string, body: string) => Promise<boolean>;
   /** deletes the client from BuiltByHima for good (login, data, photos); null = done, else an error code */
@@ -347,7 +347,15 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     setLoadError(false);
-    setRows(o.data.map(cleanRow));
+    // exact end days (Dec 15) are read beside the overview; before the SQL is run the column is missing and none show
+    const ends = new Map<string, string | null>();
+    const ids = o.data.map((r) => String(r.id));
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data: e, error: eErr } = await supabase.from("profiles").select("id, package_end").in("id", ids.slice(i, i + 200));
+      if (eErr) break;
+      for (const x of (e ?? []) as { id: string; package_end: string | null }[]) ends.set(x.id, x.package_end);
+    }
+    setRows(o.data.map((r) => ({ ...cleanRow(r), package_end: ends.get(String(r.id)) ?? null })));
     if (!p.error)
       setPayments(
         p.data.map((x) => ({
@@ -568,13 +576,15 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
 
     const savePackage = async (
       clientId: string,
-      p: { name: string; weeks: number; start: string },
+      p: { name: string; weeks: number; start: string; end?: string | null },
     ) => {
-      const body = {
+      const body: Record<string, unknown> = {
         package_name: p.name,
         package_weeks: p.weeks,
         package_start: p.start,
       };
+      // an exact last day only when the coach set one (an older server without the column still saves the rest)
+      if (p.end !== undefined) body.package_end = p.end;
       if (!demo) {
         const { error } = await supabase
           .from("profiles")
@@ -595,10 +605,11 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
         if (!r.ok) return r.error ?? "failed";
       } else if (demoStore.current) {
         demoStore.current.rows = demoStore.current.rows.filter((x) => x.id !== clientId);
-        demoStore.current.payments = demoStore.current.payments.filter((x) => x.client_id !== clientId);
+        demoStore.current.payments = demoStore.current.payments.map((x) => (x.client_id === clientId ? { ...x, client_id: "" } : x));
       }
       setRows((rs) => rs.filter((x) => x.id !== clientId));
-      setPayments((ps) => ps.filter((x) => x.client_id !== clientId));
+      // their payments stay in Money (the server keeps them, without a client)
+      setPayments((ps) => ps.map((x) => (x.client_id === clientId ? { ...x, client_id: "" } : x)));
       return null;
     };
 

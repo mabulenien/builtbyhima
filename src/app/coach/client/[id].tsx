@@ -10,7 +10,7 @@ import { Icon } from '../../../components/Icon';
 import { Screen } from '../../../components/Screen';
 import { Label, Txt } from '../../../components/Txt';
 import { Bar, Btn, Card, Divider, IconBtn, Pill, Press, Rise, Row, Seg, success, Toggle } from '../../../components/ui';
-import { ClientDetail, flags, parseDay, photosHidden, pkg, stopped, ymd } from '../../../data/coach';
+import { addDays, ClientDetail, daysSince, flags, parseDay, photosHidden, pkg, stopped, ymd } from '../../../data/coach';
 import { goBack } from '../../../data/nav';
 import { METHOD_KEY, useK } from '../../../i18n/coach';
 import { Currency, money, totals } from '../../../data/money';
@@ -40,6 +40,10 @@ export default function CoachClient() {
   const [pWeeks, setPWeeks] = useState(12);
   const [pRenew, setPRenew] = useState<'keep' | 'today' | 'other'>('today');
   const [pStart, setPStart] = useState(ymd(new Date()));
+  // how the package ends: after N weeks, on an exact day, or in N days (owner, Dec 15)
+  const [pEndMode, setPEndMode] = useState<'weeks' | 'date' | 'days'>('weeks');
+  const [pEnd, setPEnd] = useState('');
+  const [pDays, setPDays] = useState(30);
   const [askMeals, setAskMeals] = useState(false);
   const [allCheckins, setAllCheckins] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -109,15 +113,23 @@ export default function CoachClient() {
     setPWeeks(row.package_weeks ?? 12);
     setPRenew(row.package_start ? 'keep' : 'today');
     setPStart(row.package_start ?? ymd(new Date()));
+    setPEndMode(row.package_end ? 'date' : 'weeks');
+    setPEnd(row.package_end ?? '');
+    setPDays(row.package_end ? Math.max(1, daysSince(ymd(new Date())) - daysSince(row.package_end)) : 30);
     setEditPkg(true);
   };
   // a package can start on another day (often earlier: the client started before it was set here)
   const customStart = parseDay(pStart);
+  const endDay = pEndMode === 'date' ? parseDay(pEnd) : pEndMode === 'days' ? addDays(ymd(new Date()), pDays) : null;
   const savePkg = async () => {
     const name = pName.trim() || k('pkgNamePh');
     if (pRenew === 'other' && !customStart) return showToast(k('dateFormat'));
     const start = pRenew === 'other' ? customStart! : pRenew === 'keep' && row.package_start ? row.package_start : ymd(new Date());
-    const ok = await coach.savePackage(id, { name, weeks: pWeeks, start });
+    if (pEndMode !== 'weeks' && (!endDay || endDay < start)) return showToast(k(endDay ? 'endBeforeStart' : 'dateFormat'));
+    // an exact end: the weeks still hold the length (rounded up) for everything that counts in weeks
+    const weeks = endDay ? Math.max(1, Math.min(104, Math.ceil((daysSince(start) - daysSince(endDay) + 1) / 7))) : pWeeks;
+    const end = endDay ?? (row.package_end ? null : undefined);
+    const ok = await coach.savePackage(id, { name, weeks, start, end });
     if (!ok) return showToast(k('failed'));
     success();
     setEditPkg(false);
@@ -127,7 +139,7 @@ export default function CoachClient() {
   // (the start date stays, for the history). Record payment or Edit package starts it again.
   const stopPkg = async () => {
     if (!(await ask(k('stopQ'), k('stopYes'), k('cancel')))) return;
-    const ok = await coach.savePackage(id, { name: row.package_name || k('pkgNamePh'), weeks: 0, start: row.package_start ?? ymd(new Date()) });
+    const ok = await coach.savePackage(id, { name: row.package_name || k('pkgNamePh'), weeks: 0, start: row.package_start ?? ymd(new Date()), end: row.package_end ? null : undefined });
     if (!ok) return showToast(k('failed'));
     success();
     showToast(k('stopped'));
@@ -295,10 +307,43 @@ export default function CoachClient() {
                 accessibilityLabel={k('pkgName')}
                 style={{ color: c.fg, fontFamily: font, fontSize: sc(14), paddingVertical: sc(10), paddingHorizontal: sc(12), borderRadius: sc(14), borderWidth: 1, borderColor: c.line, backgroundColor: c.panel2, textAlign: d.start }}
               />
-              <Row between>
-                <Txt size={12.5}>{k('pkgWeeks')}</Txt>
-                <Stepper wide label={k('pkgWeeks')} text={k('weeks', { n: n(pWeeks) })} onMinus={() => setPWeeks(Math.max(1, pWeeks - 1))} onPlus={() => setPWeeks(Math.min(104, pWeeks + 1))} />
-              </Row>
+              <Txt size={12.5}>{k('pkgEnds')}</Txt>
+              <Seg
+                value={pEndMode}
+                onChange={setPEndMode}
+                options={[
+                  { value: 'weeks' as const, label: k('endWeeks') },
+                  { value: 'date' as const, label: k('endDate') },
+                  { value: 'days' as const, label: k('endDays') },
+                ]}
+              />
+              {pEndMode === 'weeks' ? (
+                <Row between>
+                  <Txt size={12.5}>{k('pkgWeeks')}</Txt>
+                  <Stepper wide label={k('pkgWeeks')} text={k('weeks', { n: n(pWeeks) })} onMinus={() => setPWeeks(Math.max(1, pWeeks - 1))} onPlus={() => setPWeeks(Math.min(104, pWeeks + 1))} />
+                </Row>
+              ) : pEndMode === 'days' ? (
+                <Row between>
+                  <Txt size={12.5}>{k('endDaysFromToday')}</Txt>
+                  <Stepper wide label={k('endDays')} text={k('daysN', { n: n(pDays) })} onMinus={() => setPDays(Math.max(1, pDays - 1))} onPlus={() => setPDays(Math.min(728, pDays + 1))} />
+                </Row>
+              ) : (
+                <TextInput
+                  value={pEnd}
+                  onChangeText={setPEnd}
+                  placeholder="1-3-2027"
+                  placeholderTextColor={c.muted}
+                  autoCorrect={false}
+                  autoCapitalize="none"
+                  accessibilityLabel={k('endDate')}
+                  style={{ color: c.fg, fontFamily: 'Inter_600SemiBold', fontSize: sc(14), paddingVertical: sc(10), paddingHorizontal: sc(12), borderRadius: sc(14), borderWidth: 1, borderColor: endDay ? c.line : c.orange, backgroundColor: c.panel2, textAlign: 'left' }}
+                />
+              )}
+              {pEndMode !== 'weeks' ? (
+                <Txt size={11} color={endDay ? c.muted : c.orange}>
+                  {endDay ? k('endLast', { d: `${n(shortDate(endDay, lang))} ${n(endDay.slice(0, 4))}` }) : k('dateFormat')}
+                </Txt>
+              ) : null}
               <Seg
                 value={pRenew}
                 onChange={setPRenew}
@@ -348,6 +393,11 @@ export default function CoachClient() {
                   {p.state === 'ended' ? k('ended') : k('daysLeft', { n: n(p.daysLeft) })}
                 </Txt>
               </Row>
+              {row.package_end ? (
+                <Txt size={11} muted style={{ marginTop: sc(3) }}>
+                  {k('endsOn', { d: `${n(shortDate(row.package_end, lang))} ${n(row.package_end.slice(0, 4))}` })}
+                </Txt>
+              ) : null}
               {/* also after the end: moves them to Past clients now instead of in 30 days */}
               <Press onPress={stopPkg} style={{ minHeight: 40, justifyContent: 'center', marginTop: sc(4) }} accessibilityLabel={k('stopBtn')}>
                 <Txt size={12} w={700} color={c.red}>

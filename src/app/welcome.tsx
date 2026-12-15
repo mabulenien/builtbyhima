@@ -71,6 +71,12 @@ export default function Welcome() {
         </Rise>
         <Rise i={2} style={{ gap: sc(14), marginTop: sc(14) }}>
           <Btn title={t('welcome.start')} onPress={() => go('/onboarding')} />
+          {/* Hima activated this email from his dashboard: no "With Hima / On my own" question */}
+          <Press onPress={() => go('/onboarding?invited=1')} accessibilityLabel={t('welcome.invited')} style={{ minHeight: 40, justifyContent: 'center' }}>
+            <Txt size={12} w={700} color={LIME} align="center">
+              {t('welcome.invited')}
+            </Txt>
+          </Press>
           <Press onPress={() => go('/auth?mode=login')} accessibilityLabel={t('welcome.login')} style={{ minHeight: 44, justifyContent: 'center' }}>
             <Txt size={12} color={SOFT} align="center">
               {t('welcome.have')}{' '}

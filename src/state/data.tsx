@@ -1189,7 +1189,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     // a paid package runs on its own dates; a self-coached program pauses for comeback breaks
     const wPassed = onPackage ? passed : Math.max(0, passed - (app.pausedDays ?? 0));
     const total = onPackage ? p!.package_weeks! : Math.max(12, Math.floor(wPassed / 7) + 1);
-    const program = { week: Math.min(total, Math.floor(wPassed / 7) + 1), total, daysLeft: onPackage ? Math.max(0, total * 7 - passed) : 0, begin };
+    // an exact last day from Hima counts down to that day (the weeks hold the length rounded up)
+    const exactEnd = onPackage ? ((p as { package_end?: string | null }).package_end ?? null) : null;
+    const daysLeft = !onPackage ? 0 : exactEnd ? Math.max(0, -daysSince(exactEnd)) : Math.max(0, total * 7 - passed);
+    const program = { week: Math.min(total, Math.floor(wPassed / 7) + 1), total, daysLeft, begin };
 
     // streak: training days in a row, walking back from today over calendar days, in plan order.
     // A trained day counts. An untrained day whose plan slot was a rest day doesn't break it.
@@ -1229,7 +1232,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       if (p.role === 'coach') return 'coach';
       const now = Date.now();
       const live = (x: Sub) => !x.revoked_at && (!x.expires_at || Date.parse(x.expires_at) > now);
-      const pkgEnd = p.package_start && p.package_weeks ? localDate(p.package_start).getTime() + (p.package_weeks * 7 + GRACE_DAYS) * DAY : 0;
+      // an exact last day set by Hima (Dec 15): access ends when that day is over, no grace days
+      const exactEnd = (p as { package_end?: string | null }).package_end;
+      const pkgEnd = p.package_start && p.package_weeks ? (exactEnd ? localDate(exactEnd).getTime() + DAY : localDate(p.package_start).getTime() + (p.package_weeks * 7 + GRACE_DAYS) * DAY) : 0;
       // a running 1-on-1 package always counts, whatever "coached" says (it must never lock a Hima client out)
       if (pkgEnd > now || (data.subs ?? []).some((x) => x.kind === 'hima' && live(x))) return 'hima';
       if ((data.subs ?? []).some((x) => x.kind === 'self' && live(x))) return 'self';

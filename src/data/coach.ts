@@ -22,6 +22,8 @@ export type ClientRow = {
   package_name: string | null;
   package_weeks: number | null;
   package_start: string | null;
+  /** exact last day of Hima coaching, when the coach set one (wins over the weeks) */
+  package_end?: string | null;
   onboarded: boolean;
   created_at: string;
   last_checkin: string | null;
@@ -117,34 +119,53 @@ export const matchesClient = (r: Pick<ClientRow, 'full_name' | 'email'>, q: stri
 
 /** "2026-11-30" typed with any digits -> a real day, or null. */
 export function parseDay(s: string): string | null {
-  const v = latinDigits(s.trim()).replace(/[/.]/g, '-');
-  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(v);
+  const v = latinDigits(s.trim()).replace(/[/.\s]+/g, '-');
+  // year first (2027-03-01) or, as written in Egypt and the Gulf, day first (1-3-2027 = 1 March 2027)
+  const dm = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(v);
+  const m = dm ? [v, dm[3], dm[2], dm[1]] : /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(v);
   if (!m) return null;
   const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   if (dt.getFullYear() !== Number(m[1]) || dt.getMonth() !== Number(m[2]) - 1 || dt.getDate() !== Number(m[3])) return null;
   return ymd(dt);
 }
 
+type PkgDates = Pick<ClientRow, 'package_weeks' | 'package_start' | 'package_end'>;
+/**
+ * The package's last day (YYYY-MM-DD; "ends today" on it), or null with no package. An exact end day
+ * set by the coach wins over the weeks (weeks: start + weeks x 7, as it always was).
+ */
+export function pkgLastDay(r: PkgDates) {
+  if (!r.package_start || !r.package_weeks) return null;
+  return r.package_end ?? addDays(r.package_start, r.package_weeks * 7);
+}
+/** Days from one calendar day to another. */
+const between = (a: string, b: string) => Math.round((dateOf(b).getTime() - dateOf(a).getTime()) / DAY);
+
 export type Pkg = { state: 'none' | 'active' | 'ending' | 'ended'; daysLeft: number; week: number; weeks: number; pct: number; /** days until a renewed package starts (0 = already running) */ startsIn: number };
 
 /** Where the client's package stands today. "ending" = 7 days or fewer left. */
-export function pkg(r: Pick<ClientRow, 'package_weeks' | 'package_start'>): Pkg {
-  if (!r.package_weeks || !r.package_start) return { state: 'none', daysLeft: 0, week: 0, weeks: 0, pct: 0, startsIn: 0 };
-  const total = r.package_weeks * 7;
+export function pkg(r: PkgDates): Pkg {
+  const last = pkgLastDay(r);
+  if (!last || !r.package_start) return { state: 'none', daysLeft: 0, week: 0, weeks: 0, pct: 0, startsIn: 0 };
+  const total = Math.max(1, between(r.package_start, last));
+  const weeks = Math.max(1, Math.ceil(total / 7));
   const since = daysSince(r.package_start);
   const gone = Math.max(0, since);
+  // 0 on the last day ("ends today"); the day after, it has ended
   const daysLeft = total - gone;
-  const week = Math.min(r.package_weeks, Math.floor(gone / 7) + 1);
-  return { state: daysLeft < 0 ? 'ended' : daysLeft <= 7 ? 'ending' : 'active', daysLeft: Math.max(0, daysLeft), week, weeks: r.package_weeks, pct: Math.min(1, gone / total), startsIn: Math.max(0, -since) };
+  const week = Math.min(weeks, Math.floor(gone / 7) + 1);
+  return { state: daysLeft < 0 ? 'ended' : daysLeft <= 7 ? 'ending' : 'active', daysLeft: Math.max(0, daysLeft), week, weeks, pct: Math.min(1, gone / total), startsIn: Math.max(0, -since) };
 }
 
 /**
  * The day a renewed package starts: when the current package is still running, the new one
  * follows on after it ends (the client keeps the days they paid for); otherwise the payment day.
  */
-export function renewStart(r: Pick<ClientRow, 'package_weeks' | 'package_start'>, paidOn: string) {
-  if (!r.package_weeks || !r.package_start) return paidOn;
-  const end = addDays(r.package_start, r.package_weeks * 7);
+export function renewStart(r: PkgDates, paidOn: string) {
+  const last = pkgLastDay(r);
+  if (!last) return paidOn;
+  // weeks: the old last day is where the next package starts (as before); an exact end: the day after it
+  const end = r.package_end ? addDays(last, 1) : last;
   return end > paidOn ? end : paidOn;
 }
 
@@ -168,8 +189,8 @@ export const stopped = (r: Pick<ClientRow, 'package_weeks' | 'package_start'>) =
 /** A past client: coaching was stopped, or the package ended more than 30 days ago and nothing new is waiting. */
 export function archived(r: ClientRow) {
   if (stopped(r)) return true;
-  if (!r.package_start || !r.package_weeks) return false;
-  const end = addDays(r.package_start, r.package_weeks * 7);
+  const end = pkgLastDay(r);
+  if (!end) return false;
   return daysSince(end) > ARCHIVE_DAYS && r.to_review === 0 && r.unread === 0;
 }
 
