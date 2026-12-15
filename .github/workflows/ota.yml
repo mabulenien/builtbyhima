@@ -1,0 +1,24 @@
+# Publishes the app update (EAS Update, channel production) from GitHub, so it doesn't need the MacBook.
+# Runs on a push to a claude/* branch whose last commit message contains [ota], or by hand.
+# Needs the repository secret EXPO_TOKEN (expo.dev > Account settings > Access tokens).
+name: OTA update
+on:
+  push:
+    branches: ['claude/**']
+  workflow_dispatch:
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ota]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc --noEmit
+      - name: Publish update
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: npx -y eas-cli@latest update --channel production --environment production --non-interactive --message "$(git log -1 --pretty=%s | sed 's/\[ota\]//' | cut -c1-120)"
