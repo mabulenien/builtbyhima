@@ -83,7 +83,7 @@ export function Initials({ name, size = 40, tone, uid }: { name: string; size?: 
 export function useFlagText() {
   const k = useK();
   const { n } = useApp();
-  return (f: Flag) => k(f.text, f.n != null ? { n: n(f.n) } : undefined);
+  return (f: Flag) => k(f.text, f.n != null || f.p ? { ...(f.n != null ? { n: n(f.n) } : {}), ...(f.p ? { p: k(f.p).toLowerCase() } : {}) } : undefined);
 }
 
 /** A small coloured line that says why a client needs the coach. */

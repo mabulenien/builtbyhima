@@ -24,6 +24,10 @@ export type ClientRow = {
   package_start: string | null;
   /** exact last day of Hima coaching, when the coach set one (wins over the weeks) */
   package_end?: string | null;
+  /** the newest "Make it up" slip (last 2 weeks) */
+  last_slip?: Slip | null;
+  /** when the 30-day rule deleted their photos and files (server) */
+  files_cleared_at?: string | null;
   onboarded: boolean;
   created_at: string;
   last_checkin: string | null;
@@ -173,11 +177,13 @@ export function renewStart(r: PkgDates, paidOn: string) {
 export const adherence = (r: ClientRow) => (r.planned_days ? Math.min(1, r.trained_7d / r.planned_days) : null);
 
 export type Flag = {
-  kind: 'plan' | 'review' | 'unread' | 'late' | 'inactive' | 'ended' | 'ending' | 'new' | 'setup';
+  kind: 'plan' | 'review' | 'unread' | 'slip' | 'late' | 'inactive' | 'ended' | 'ending' | 'new' | 'setup';
   /** red = the client is slipping, lime = something to answer, soft = good to know */
   tone: 'red' | 'lime' | 'soft';
   text: CoachKey;
   n?: number;
+  /** a word put into the text as {p} (the make-up picked) */
+  p?: CoachKey;
 };
 
 /** Days after a package ends before the client counts as a past client (no more flags). */
@@ -194,6 +200,42 @@ export function archived(r: ClientRow) {
   return daysSince(end) > ARCHIVE_DAYS && r.to_review === 0 && r.unread === 0;
 }
 
+/** A slip the client owned up to with "Make it up", and the make-up they took on for the next day. */
+export type Slip = { client_id: string; made: string; day: string; slip: 'workout' | 'food' | 'both'; pick: 'cardio' | 'carbs' | 'steps' | 'sets' | 'redo'; spun?: boolean | null; done: boolean };
+/** Sample slips for the demo clients: one made up, one still open, one missed. */
+export function demoSlips(rows: ClientRow[]): Slip[] {
+  const live = rows.filter((r) => !stopped(r)).slice(0, 3);
+  const t = ymd(new Date());
+  const day = (n: number) => addDays(t, n);
+  const out: Slip[] = [];
+  if (live[0]) out.push({ client_id: live[0].id, made: day(-1), day: t, slip: 'food', pick: 'carbs', spun: true, done: false });
+  if (live[1]) out.push({ client_id: live[1].id, made: day(-3), day: day(-2), slip: 'workout', pick: 'cardio', spun: false, done: true });
+  if (live[2]) out.push({ client_id: live[2].id, made: day(-4), day: day(-3), slip: 'both', pick: 'steps', spun: false, done: false });
+  return out;
+}
+/** A make-up whose day has passed without "I did it". */
+export const slipMissed = (s: Slip) => !s.done && daysSince(s.day) > 0;
+
+/** The last day the client was coached: the package's last day, or the day the coach stopped it. */
+export function endedOn(r: PkgDates) {
+  if (stopped(r)) return r.package_end ?? null;
+  return pkgLastDay(r);
+}
+/** Membership over (stopped, or its last day has passed): the Expired list. */
+export function expired(r: ClientRow) {
+  if (stopped(r)) return true;
+  const end = pkgLastDay(r);
+  return !!end && daysSince(end) > 0;
+}
+/** Photos and files of an expired client are deleted this many days after the last day, unless they renew. */
+export const WIPE_DAYS = 30;
+/** The day their photos and files go (null: not known, or already gone). */
+export function wipeOn(r: ClientRow) {
+  if (r.files_cleared_at) return null;
+  const end = endedOn(r);
+  return end ? addDays(end, WIPE_DAYS + 1) : null;
+}
+
 /** Everything about one client that needs the coach, most urgent first. */
 export function flags(r: ClientRow): Flag[] {
   const out: Flag[] = [];
@@ -208,6 +250,14 @@ export function flags(r: ClientRow): Flag[] {
     return out;
   }
   if (p.state === 'ended') out.push({ kind: 'ended', tone: 'red', text: 'fEnded' });
+  // "Make it up" (the last 3 days): a slip and its make-up for the next day; red when the make-up day passed undone
+  const sl = r.last_slip;
+  if (sl && daysSince(sl.made) <= 3) {
+    const pick = `mu_${sl.pick}` as CoachKey;
+    if (slipMissed(sl)) out.push({ kind: 'slip', tone: 'red', text: 'fSlipMissed', p: pick });
+    else if (!sl.done) out.push({ kind: 'slip', tone: 'lime', text: daysSince(sl.made) === 0 ? 'fSlipToday' : 'fSlip', p: pick });
+    // made up: nothing to do (it shows on the client's page)
+  }
   // a check-in is expected every 7 days; one day of grace before it counts as late
   const since = r.last_checkin ? daysSince(r.last_checkin) : daysSince(r.created_at);
   const late = since - 8;
@@ -233,7 +283,7 @@ export function status(f: Flag[]): Status {
 }
 
 /** Order for the "Needs you" list: things to answer first, then slipping clients, then notes. */
-const weight = (f: Flag) => ({ plan: 0, review: 0, unread: 1, late: 2, inactive: 3, ended: 4, ending: 5, new: 6, setup: 7 })[f.kind];
+const weight = (f: Flag) => ({ plan: 0, review: 0, unread: 1, slip: 2, late: 2, inactive: 3, ended: 4, ending: 5, new: 6, setup: 7 })[f.kind];
 /** The client needs the coach (the same test for Today's "Needs you" and the Clients filter). */
 export const needsYou = (r: ClientRow) => flags(r).length > 0;
 

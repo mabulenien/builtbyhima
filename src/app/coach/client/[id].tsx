@@ -3,6 +3,7 @@ import React, { useCallback, useState } from 'react';
 import { TextInput, View } from 'react-native';
 
 import { Stepper } from '../../../components/Build';
+import { ClientTracking } from '../../../components/ClientTracking';
 import { CoachPhoto } from '../../../components/CoachPhoto';
 import { FlagLine, Initials, shortDate, useWhen, WeightChart } from '../../../components/CoachUI';
 import { ask } from '../../../components/Dash';
@@ -139,7 +140,7 @@ export default function CoachClient() {
   // (the start date stays, for the history). Record payment or Edit package starts it again.
   const stopPkg = async () => {
     if (!(await ask(k('stopQ'), k('stopYes'), k('cancel')))) return;
-    const ok = await coach.savePackage(id, { name: row.package_name || k('pkgNamePh'), weeks: 0, start: row.package_start ?? ymd(new Date()), end: row.package_end ? null : undefined });
+    const ok = await coach.savePackage(id, { name: row.package_name || k('pkgNamePh'), weeks: 0, start: row.package_start ?? ymd(new Date()), end: addDays(ymd(new Date()), -1) });
     if (!ok) return showToast(k('failed'));
     success();
     showToast(k('stopped'));
@@ -511,6 +512,11 @@ export default function CoachClient() {
           {tile(k('training'), row.planned_days ? `⁦${n(row.trained_7d)}/${n(row.planned_days)}⁩` : '–', k('thisWeek'))}
           {tile(k('lastCheckin'), when.ago(row.last_checkin))}
         </View>
+      </Rise>
+
+      {/* recovery from the watch + Make it up slips (owner, Dec 15) */}
+      <Rise i={3}>
+        <ClientTracking clientId={id} />
       </Rise>
 
       <Rise i={3} style={{ gap: sc(8) }}>

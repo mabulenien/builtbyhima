@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { AppState, Platform, View } from 'react-native';
 
 import { useL } from '../i18n/local';
-import { connectHealth, DayActivity, readActivity, readiness, readTodayBody, syncActivity, TodayBody } from '../lib/health';
+import { connectHealth, DayActivity, readActivity, readiness, readTodayBody, syncActivity, syncBody, TodayBody } from '../lib/health';
 import { useApp, useDir } from '../state/app';
 import { useData } from '../state/data';
 import { sc } from '../theme/scale';
@@ -43,6 +43,7 @@ const W = {
 
 const KEY = 'bbh:health-on';
 const KEY_BODY = 'bbh:health-body-asked';
+let lastBodySync = 0;
 const EMPTY: TodayBody = { sleepMin: 0, restingHr: 0, restingHrAvg: 0, hrv: 0, hrvAvg: 0, exerciseMin: 0 };
 
 /** Steps + active calories: real numbers once connected; nothing (no sample numbers) before that. */
@@ -56,7 +57,15 @@ export function useActivity() {
     const r = await readActivity(7);
     if (r) {
       setDays(r);
-      if (uid) syncActivity(uid, r);
+      if (uid) {
+        syncActivity(uid, r);
+        // sleep and heart too, once the person allowed them (for Hima's recovery view); at most every 3 hours
+        AsyncStorage.getItem(KEY_BODY).then((asked) => {
+          if (asked !== '1' || Date.now() - lastBodySync < 3 * 3600000) return;
+          lastBodySync = Date.now();
+          syncBody(uid);
+        });
+      }
     }
   }, [uid]);
 

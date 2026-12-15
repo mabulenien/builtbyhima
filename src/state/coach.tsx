@@ -25,6 +25,8 @@ import {
   demoThread,
   renewStart,
   ymd,
+  demoSlips,
+  type Slip,
 } from "../data/coach";
 import { demoPayments, Payment } from "../data/money";
 import type { PlanDay } from "../data/plan";
@@ -44,6 +46,8 @@ type Ctx = {
   payments: Payment[];
   /** every client's weigh-ins, oldest first (progress board) */
   weights: Record<string, WeighIn[]>;
+  /** slips and make-ups of the last 2 weeks, newest first */
+  slips: Slip[];
   /** the first load has finished */
   loaded: boolean;
   /** the last load failed and nothing was loaded before (show an error with retry, not "0 clients") */
@@ -233,6 +237,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
   const loadedRef = useRef(false);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [weights, setWeights] = useState<Record<string, WeighIn[]>>({});
+  const [slips, setSlips] = useState<Slip[]>([]);
   const [reports, setReports] = useState(0);
   const [renewIds, setRenewIds] = useState<Record<string, true>>({});
   const demoReportOpen = useRef(true);
@@ -305,6 +310,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
           waist: x.waist_cm,
         }));
       setWeights(w);
+      setSlips(demoSlips(store.rows));
       setLoadError(false);
       loadedRef.current = true;
       setLoaded(true);
@@ -314,6 +320,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       setRows([]);
       setPayments([]);
       setWeights({});
+      setSlips([]);
       return;
     }
     let o: { data: Record<string, unknown>[]; error: unknown };
@@ -348,14 +355,26 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
     }
     setLoadError(false);
     // exact end days (Dec 15) are read beside the overview; before the SQL is run the column is missing and none show
-    const ends = new Map<string, string | null>();
+    const ends = new Map<string, { package_end: string | null; files_cleared_at?: string | null }>();
     const ids = o.data.map((r) => String(r.id));
+    let cols = "id, package_end, files_cleared_at";
     for (let i = 0; i < ids.length; i += 200) {
-      const { data: e, error: eErr } = await supabase.from("profiles").select("id, package_end").in("id", ids.slice(i, i + 200));
+      let { data: e, error: eErr } = await supabase.from("profiles").select(cols).in("id", ids.slice(i, i + 200));
+      // the files_cleared_at column comes with the Dec 15 tracking SQL; without it read the end day alone
+      if (eErr && cols.includes("files_cleared_at")) {
+        cols = "id, package_end";
+        ({ data: e, error: eErr } = await supabase.from("profiles").select(cols).in("id", ids.slice(i, i + 200)));
+      }
       if (eErr) break;
-      for (const x of (e ?? []) as { id: string; package_end: string | null }[]) ends.set(x.id, x.package_end);
+      for (const x of (e ?? []) as unknown as { id: string; package_end: string | null; files_cleared_at?: string | null }[]) ends.set(x.id, x);
     }
-    setRows(o.data.map((r) => ({ ...cleanRow(r), package_end: ends.get(String(r.id)) ?? null })));
+    setRows(o.data.map((r) => ({ ...cleanRow(r), package_end: ends.get(String(r.id))?.package_end ?? null, files_cleared_at: ends.get(String(r.id))?.files_cleared_at ?? null })));
+    // slips and make-ups of the last 2 weeks (table from the Dec 15 tracking SQL; missing = none)
+    {
+      const since = ymd(new Date(Date.now() - 14 * 86400000));
+      const { data: mu, error: muErr } = await supabase.from("makeups").select("client_id, made, day, slip, pick, spun, done").gte("made", since).order("made", { ascending: false }).limit(500);
+      if (!muErr) setSlips((mu ?? []) as Slip[]);
+    }
     if (!p.error)
       setPayments(
         p.data.map((x) => ({
@@ -824,12 +843,20 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
         last_from_client: m.sender_id === clientId,
       });
 
+    // the newest slip of each client rides on their row, so flags (Today, Clients) can show it
+    const newest = new Map<string, Slip>();
+    for (const x of slips) {
+      const cur = newest.get(x.client_id);
+      if (!cur || x.made > cur.made) newest.set(x.client_id, x);
+    }
+    const withSlips = newest.size ? rows.map((r) => (newest.has(r.id) ? { ...r, last_slip: newest.get(r.id)! } : r)) : rows;
     return {
       isCoach,
       demo,
-      rows,
+      rows: withSlips,
       payments,
       weights,
+      slips,
       loaded,
       loadError,
       refresh,
@@ -861,7 +888,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       touched,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, payments, weights, loaded, loadError, demo, isCoach, refresh, patch, renewIds, setRenewId, reports, refreshReports, app.lang]);
+  }, [rows, payments, weights, slips, loaded, loadError, demo, isCoach, refresh, patch, renewIds, setRenewId, reports, refreshReports, app.lang]);
 
   return (
     <CoachContext.Provider value={value}>{children}</CoachContext.Provider>
