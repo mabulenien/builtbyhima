@@ -2,6 +2,7 @@ import React, { useMemo } from "react";
 import { PanResponder, View } from "react-native";
 
 import { Chat } from "../../components/Chat";
+import { CoachChatList } from "../../components/CoachChatList";
 import { Plans } from "../../components/Plans";
 import { Txt } from "../../components/Txt";
 import { router } from "expo-router";
@@ -15,6 +16,7 @@ import { useFace } from "../../data/faces";
 // The 4th tab: coach chat for Hima's clients, Plans for people training on their own
 export default function CoachTab() {
   const { coached } = useApp();
+  const { profile } = useData();
   // owner (Dec 14): in Hima's chat a swipe left or right leaves the chat (back to Home), like closing a
   // conversation in a messaging app. Only a clear sideways swipe counts; scrolling the messages is untouched.
   const swipe = useMemo(
@@ -27,6 +29,8 @@ export default function CoachTab() {
       }),
     [],
   );
+  // Hima on his own account (owner, Dec 15): the list of his client chats, each opens the real conversation
+  if (profile?.role === "coach") return <CoachChatList />;
   if (!coached) return <Plans />;
   return (
     <View style={{ flex: 1 }} {...swipe.panHandlers}>
