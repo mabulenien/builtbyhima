@@ -34,7 +34,7 @@ const TEXT = {
   h3: ['Chat with Hima for questions and form checks', 'محادثة مع هيما للأسئلة وتصحيح الأداء'],
   h4: ['Everything in Coach yourself', 'كل ما في باقة درّب نفسك'],
   s1: ['Build your own workout, abs and cardio', 'ابنِ تمرينك وتمارين البطن والكارديو'],
-  s2: ['Your calories and meals, with barcode scan', 'سعراتك ووجباتك مع مسح الباركود'],
+  s2: ['Your calories and meals, with food label scan', 'سعراتك ووجباتك مع مسح ملصق القيمة الغذائية'],
   s3: ['Live 3D exercise demos', 'عرض ثلاثي الأبعاد للتمارين'],
   s4: ['Progress tracking and photos', 'متابعة التقدّم والصور'],
   months1: ['1 month', 'شهر واحد'],
@@ -144,7 +144,7 @@ const RESULTS = [
 
 export default function Pro() {
   const app = useApp();
-  const { c, n, showToast, lang, coached } = app;
+  const { c, n, showToast, lang, coached, set } = app;
   const d = useDir();
   const ar = lang === 'ar';
   // "7 days" / "7 أيام" (Arabic counts take different forms)
@@ -152,9 +152,12 @@ export default function Pro() {
     ar ? (x === 1 ? 'يوم واحد' : x === 2 ? 'يومان' : x <= 10 ? `${x} أيام` : `${x} يوماً`) : x === 7 ? '7 days' : `${x} day${x === 1 ? '' : 's'}`;
   const L = (k: keyof typeof TEXT, x?: string, days?: number) =>
     TEXT[k][ar ? 1 : 0].replace('{x}', x ?? '').replace('{d}', days ? daysText(days) : '');
-  const { tab: tabParam, gate } = useLocalSearchParams<{ tab?: string; gate?: string }>();
+  const { tab: tabParam, gate, preview: fromPreview } = useLocalSearchParams<{ tab?: string; gate?: string; preview?: string }>();
   // opened because nothing is active: no way back into the app, only buy, restore, sign out or delete the account
   const gated = gate === '1';
+  // opened while looking around before paying (it closes back to the preview); once active, into the app
+  const looking = fromPreview === '1';
+  const toApp = gated || looking;
   const [pack, setPack] = useState<'hima' | 'self'>(tabParam === 'hima' || tabParam === 'self' ? tabParam : coached ? 'hima' : 'self');
   const [eligible, setEligible] = useState(false);
   const [plan, setPlan] = useState<'yearly' | 'monthly'>('yearly');
@@ -218,7 +221,7 @@ export default function Pro() {
     if (r.some((x) => x.ok && x.active)) {
       await refresh();
       loadMine();
-      if (gated) router.replace('/(tabs)' as never);
+      if (toApp) router.replace('/(tabs)' as never);
     }
   };
 
@@ -234,7 +237,7 @@ export default function Pro() {
       showToast(L('moved'));
       await refresh();
       loadMine();
-      if (gated) router.replace('/(tabs)' as never);
+      if (toApp) router.replace('/(tabs)' as never);
     } else showToast(L('notConfirmed'));
   };
 
@@ -255,8 +258,8 @@ export default function Pro() {
   }, [gated, refresh]);
 
   useEffect(() => {
-    if (gated && (access === 'hima' || access === 'self' || access === 'coach')) router.replace('/(tabs)' as never);
-  }, [gated, access]);
+    if (toApp && (access === 'hima' || access === 'self' || access === 'coach')) router.replace('/(tabs)' as never);
+  }, [toApp, access]);
 
   useEffect(() => {
     storeProducts().then((p) => {
@@ -274,7 +277,7 @@ export default function Pro() {
         loadMine();
         // Hima: straight to the chat, where his welcome and what he needs to start are waiting
         if (v.kind === 'hima') router.replace('/(tabs)/coach' as never);
-        else if (gated) router.replace('/(tabs)' as never);
+        else if (toApp) router.replace('/(tabs)' as never);
       } else if (v.error === 'cancelled') {
         // also what Apple answers after "You are currently subscribed to this" + OK: look why
         checkApple().catch(() => {});
@@ -298,8 +301,17 @@ export default function Pro() {
   const trial = trialOf(sku);
   const priceOf = (id: string) => (prod(id) ? iso(prod(id)!.displayPrice) : store === 'loading' ? L('loading') : L('unavailable'));
 
+  // signed out (looking around): make the account first; this page opens again once signed in
+  const needAccount = (login: boolean) => {
+    showToast(L('signIn'));
+    set({ plansNext: true });
+    // close this page first, so the sign-up pages are not stacked inside it
+    goBack();
+    setTimeout(() => router.push((login ? '/auth?mode=login' : '/onboarding') as never), 350);
+  };
+
   const pay = async (id: string) => {
-    if (!session) return showToast(L('signIn'));
+    if (!session) return needAccount(false);
     if (!iapAvailable() || !prod(id)) return showToast(L('storeOff'));
     if (taken.includes(id.includes('.hima.') ? 'hima' : 'self')) return showToast(L('takenD'));
     setBusy(true);
@@ -312,7 +324,7 @@ export default function Pro() {
   };
 
   const doRestore = async () => {
-    if (!session) return showToast(L('signIn'));
+    if (!session) return needAccount(true);
     if (!iapAvailable()) return showToast(L('storeOff'));
     // he asked for it on this account: a Coach yourself subscription on another of his accounts moves here
     const r = await restore(true);
@@ -320,7 +332,7 @@ export default function Pro() {
       if (!tellReattached(r)) showToast(L('restored'));
       await refresh();
       loadMine();
-      if (gated) router.replace('/(tabs)' as never);
+      if (toApp) router.replace('/(tabs)' as never);
     } else if (r.some((x) => x.error === 'other_account')) showToast(L('otherAccount'));
     else if (r.some(retryable)) showToast(L('checking'));
     else showToast(L('nothing'));
@@ -488,7 +500,7 @@ export default function Pro() {
       <Rise key={pack} i={1} style={{ gap: sc(10) }}>
         <Txt size={12.5} muted style={{ lineHeight: sc(19) }}>
           {hima ? L('himaSub') : L('selfSub')}
-          {gated ? `\n\n${hima ? L('gateHima') : trialOf(SKU.selfYearly) ? L('gateSelf', undefined, trialOf(SKU.selfYearly)) : L('gateSelfNoTrial')}` : ''}
+          {toApp ? `\n\n${hima ? L('gateHima') : trialOf(SKU.selfYearly) ? L('gateSelf', undefined, trialOf(SKU.selfYearly)) : L('gateSelfNoTrial')}` : ''}
         </Txt>
         {features.map((k) => (
           <Row key={k}>

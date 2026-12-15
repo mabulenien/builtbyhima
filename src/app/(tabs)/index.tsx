@@ -10,6 +10,7 @@ import { NotifPrompt } from '../../components/NotifPrompt';
 import { live3d } from '../../components/Live3D';
 import { limeShades, Mannequin } from '../../components/Mannequin';
 import { PlanWaiting } from '../../components/PlanWaiting';
+import { StartHere } from '../../components/StartHere';
 import { Screen } from '../../components/Screen';
 import { Label, Txt } from '../../components/Txt';
 import { Avatar, Bar, Btn, Card, IconBtn, Press, Rise, Ring, Row } from '../../components/ui';
@@ -173,6 +174,11 @@ export default function Home() {
           </Card>
         </Rise>
       ) : null}
+
+      {/* the three first steps from the tour, until they are done (Coach yourself) */}
+      <Rise i={0}>
+        <StartHere />
+      </Rise>
 
       {/* "Make it up": today's make-up from yesterday's slip */}
       {!isCoach ? (

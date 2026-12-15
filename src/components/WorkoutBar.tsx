@@ -22,7 +22,7 @@ const TEXT = {
 export function WorkoutBar({ bottom }: { bottom: number }) {
   const { c, lang, n } = useApp();
   const d = useDir();
-  const { planDays } = useData();
+  const { planDays, preview } = useData();
   const L = (k: keyof typeof TEXT, x = '') => TEXT[k][lang === 'ar' ? 1 : 0].replace('{x}', x);
   const [lv, setLv] = useState(getLive());
   const [, tick] = useState(0);
@@ -35,7 +35,8 @@ export function WorkoutBar({ bottom }: { bottom: number }) {
   }, [left > 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const live = getLive();
-  if (!live.active || !live.current) return null;
+  // looking around before paying: nothing is running (the preview bar sits here)
+  if (preview || !live.active || !live.current) return null;
   const day = planDays.find((x) => x.id === live.dayId);
   const ex = day ? [...day.exercises, ...day.abs].find((e) => e.id === live.current) : undefined;
   const title = ex ? ex[lang] : live.current === 'cardio' ? (lang === 'ar' ? 'الكارديو' : 'Cardio') : day ? day[lang] : L('running');

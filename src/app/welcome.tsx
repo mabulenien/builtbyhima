@@ -71,6 +71,12 @@ export default function Welcome() {
         </Rise>
         <Rise i={2} style={{ gap: sc(14), marginTop: sc(14) }}>
           <Btn title={t('welcome.start')} onPress={() => go('/onboarding')} />
+          {/* look-first: the guided tour, then the whole app to look at, no account needed (Apple 5.1.1) */}
+          <Press onPress={() => go('/tour')} accessibilityLabel={t('welcome.look')} style={{ minHeight: 44, justifyContent: 'center', marginTop: -sc(6) }}>
+            <Txt size={13} w={700} color={OFFWHITE} align="center">
+              {t('welcome.look')}
+            </Txt>
+          </Press>
           <Press onPress={() => go('/auth?mode=login')} accessibilityLabel={t('welcome.login')} style={{ minHeight: 44, justifyContent: 'center' }}>
             <Txt size={12} color={SOFT} align="center">
               {t('welcome.have')}{' '}

@@ -21,6 +21,7 @@ import { sc } from '../../theme/scale';
 import { getLive, isTimed, publishLive, setOpenExercise, setRestText, subscribeLive, workoutDate } from '../../state/live';
 import { latinDigits } from '../../lib/digits';
 import { supabase } from '../../lib/supabase';
+import { previewBlocked } from '../../state/preview';
 
 const DEFAULT_REST = 90;
 
@@ -288,6 +289,8 @@ export default function ExerciseScreen() {
       .map(({ done: _d, ...r }) => r);
   const toggle = (i: number) => {
     if (!ready) return;
+    // looking around before paying: ticking a set is using the app, so the plans page opens
+    if (previewBlocked()) return;
     const row = rows[i];
     const done = !row.done;
     const kg = ex.bodyweight ? 0 : parseFloat(row.kg);

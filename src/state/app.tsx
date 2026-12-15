@@ -7,6 +7,7 @@ import { ramadanKey } from '../data/ramadan';
 import { Lang, StringKey, translate } from '../i18n/strings';
 import type { Food } from '../data/foods';
 import { dark, light, Palette } from '../theme/tokens';
+import { isPreview, openPlans, USE_KEYS } from './preview';
 
 export type ThemePref = 'dark' | 'light' | 'auto';
 export type Goal = 'fat' | 'muscle' | 'fit';
@@ -108,6 +109,8 @@ type Persisted = {
   toured?: boolean;
   /** looking around the app with sample data, no account and no package yet */
   preview?: boolean;
+  /** sent from the plans page to make an account: show the plans page again once signed in */
+  plansNext?: boolean;
 };
 
 export type CardioMachine = 'treadmill' | 'stair' | 'elliptical' | 'bike';
@@ -284,9 +287,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const set = useCallback((patch: Partial<Persisted>) => setState((s) => ({ ...s, ...patch })), []);
+  const set = useCallback((patch: Partial<Persisted>) => {
+    // looking around before paying: using a feature opens the plans page, nothing is saved
+    if (isPreview() && Object.keys(patch).some((k) => USE_KEYS.has(k))) return openPlans();
+    setState((s) => ({ ...s, ...patch }));
+  }, []);
   const reset = useCallback(
-    () => setState((s) => ({ ...defaults, themePref: s.themePref, lang: s.lang })),
+    // the tour is once per phone: it is not shown again after a sign-out
+    () => setState((s) => ({ ...defaults, themePref: s.themePref, lang: s.lang, toured: s.toured })),
     [],
   );
 

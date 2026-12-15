@@ -17,6 +17,7 @@ import { foodDayStart, Goal, Sex, useApp } from './app';
 import { waterFor } from '../data/calories';
 import { rememberLogin } from '../lib/lastLogin';
 import { CARDIO_EXTRA, cutPlan, makeUpOn } from '../data/makeup';
+import { openPlans } from './preview';
 
 export type MealPlan = { kcal: number; protein: number; carbs: number; fat: number; water: number; meals: Meal[] };
 
@@ -102,6 +103,12 @@ type Cached = { best?: Best; subs?: Sub[]; startDate: string; days: PlanDay[]; m
 
 type Ctx = {
   access: Access;
+  /** looking around before paying (after the tour): sample data, and using anything opens the plans page */
+  preview: boolean;
+  /** which package the plans page opens on from the preview */
+  previewTab: 'self' | 'hima';
+  /** this account ever had a package, a subscription or free access (an ended one is locked, not a preview) */
+  everPaid: boolean;
   /** the saved login has been checked */
   authReady: boolean;
   session: Session | null;
@@ -1239,8 +1246,27 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       return p.coached ? 'pending' : 'none';
     })();
 
+    // Look-first preview (owner, Dec 15): someone who never had a package may look at everything after the
+    // tour; signed out, only after choosing "Look around" (app.preview). An ended package stays locked.
+    const everPaid = !!p && (!!p.package_start || !!p.free_until || (data.subs ?? []).length > 0);
+    const preview =
+      p?.role !== 'coach' && (session ? !!p && (access === 'none' || access === 'pending') && !everPaid : !!app.preview);
+    // using a feature while looking around: the plans page, nothing saved
+    const guard = <A extends unknown[], R>(f: (...a: A) => R, none: R) =>
+      preview
+        ? (..._a: A): R => {
+            openPlans();
+            return none;
+          }
+        : f;
+    // (a backstop: those pages are not opened while looking around)
+    const PREVIEW_ERR = 'failed' as const;
+
     return {
       access,
+      preview,
+      previewTab: p?.coached ? 'hima' : 'self',
+      everPaid,
       authReady,
       streak,
       session,
@@ -1256,8 +1282,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       })(),
       // no own plan yet (none, or only the starter copy every new account gets): a coached client waits
       // for Hima's plan, a Coach-yourself user is asked to build their own. Nobody sees the starter plan.
-      workoutWaiting: !!p && p.role !== 'coach' && !!data.noWorkout,
-      mealsWaiting: !!p && p.role !== 'coach' && !!data.noMeals,
+      // while looking around the sample plan is shown, so there is something to look at
+      workoutWaiting: !preview && !!p && p.role !== 'coach' && !!data.noWorkout,
+      mealsWaiting: !preview && !!p && p.role !== 'coach' && !!data.noMeals,
       checkins: cis,
       restartAt,
       // an Apple subscription that will charge again (not cancelled): deleting the account does not stop it
@@ -1281,7 +1308,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       todaySets: (exerciseId: string, date?: string) => (data.today?.date === (date ?? todayStr) ? (data.today.sets[exerciseId] ?? []) : []),
       lastDone,
       bestOf,
-      setTodayWorkout,
+      setTodayWorkout: guard(setTodayWorkout, undefined),
       signUp,
       verifyEmail,
       signInApple,
@@ -1291,19 +1318,19 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       signOut,
       deleteAccount,
       saveProfile,
-      startOver,
-      addCheckin,
-      logSets,
+      startOver: guard(startOver, Promise.resolve(PREVIEW_ERR)),
+      addCheckin: guard(addCheckin, Promise.resolve(PREVIEW_ERR)),
+      logSets: guard(logSets, Promise.resolve()),
       photoUrl,
-      saveWorkout,
-      saveMeals,
+      saveWorkout: guard(saveWorkout, Promise.resolve(PREVIEW_ERR)),
+      saveMeals: guard(saveMeals, Promise.resolve(PREVIEW_ERR)),
       planDays: data.days,
       planMeals: data.meals,
       refresh,
     };
     // dayKey: today's slot, the streak and todaySets are worked out again when the day changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, pos, dayKey, foodKey, app.ramadan, app.pausedDays, app.comeback, app.makeups, app.absAdd, app.sex, setTodayWorkout, authReady, session, app.weight, app.lastCheckin, signUp, verifyEmail, signInApple, resetSend, resetConfirm, signIn, signOut, deleteAccount, saveProfile, startOver, addCheckin, logSets, photoUrl, saveWorkout, saveMeals, refresh]);
+  }, [data, pos, dayKey, foodKey, app.preview, app.ramadan, app.pausedDays, app.comeback, app.makeups, app.absAdd, app.sex, setTodayWorkout, authReady, session, app.weight, app.lastCheckin, signUp, verifyEmail, signInApple, resetSend, resetConfirm, signIn, signOut, deleteAccount, saveProfile, startOver, addCheckin, logSets, photoUrl, saveWorkout, saveMeals, refresh]);
 
   // remember the longest streak (shown on Home, and kept when a break resets the current one)
   useEffect(() => {

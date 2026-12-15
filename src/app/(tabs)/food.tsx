@@ -26,6 +26,7 @@ import { useApp, useDir } from "../../state/app";
 import { useData } from "../../state/data";
 import { cutDish, PICKS } from "../../data/makeup";
 import { sc } from "../../theme/scale";
+import { previewBlocked } from '../../state/preview';
 
 type Dish = MealDish;
 
@@ -110,6 +111,8 @@ export default function Food() {
   };
 
   const snap = async () => {
+    // looking around before paying: no camera, the plans page
+    if (previewBlocked()) return;
     const opts: ImagePicker.ImagePickerOptions = {
       mediaTypes: ["images"],
       quality: 0.6,

@@ -20,24 +20,35 @@ import { Intro } from '../components/Intro';
 import { Reminders } from '../components/Reminders';
 import { PushToken } from '../components/PushToken';
 import { ErrorBoundary } from '../components/ErrorBoundary';
+import { setPreview } from '../state/preview';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-// Pages anyone may open without an account (the start, sign in / up, password reset, legal, the
+// Pages anyone may open without an account (the start, the tour, sign in / up, password reset, legal, the
 // questions before sign-up and the plans page, which asks to make an account before buying).
-const PUBLIC = new Set(['', 'index', 'welcome', 'auth', 'forgot', 'legal', 'onboarding', 'pro']);
+const PUBLIC = new Set(['', 'index', 'welcome', 'tour', 'auth', 'forgot', 'legal', 'onboarding', 'pro']);
 // Pages a signed-in client may open while no package is active: the plans page itself, the
 // profile (sign out, delete account) and the tabs (they send to the plans page on their own).
 const NO_ACCESS_OK = new Set([...PUBLIC, '(tabs)', 'profile', 'coach']);
+// Looking around before paying (after the tour): pages that only SHOW things. Every other page is for
+// using a feature (check-in, building a plan, water, scans, community...) and opens the plans page instead.
+const LOOK_OK = new Set([...PUBLIC, '(tabs)', 'exercise', 'grocery', 'body', 'coach-profile']);
 
 /** Root guard: every page outside PUBLIC needs a login, and a client page needs an active package. */
 function useRootGuard(ready: boolean) {
   const segments = useSegments() as string[];
-  const { coachDemo } = useApp();
-  const { session, authReady, access } = useData();
+  const { coachDemo, toured } = useApp();
+  const { session, authReady, access, preview, previewTab } = useData();
   const top = segments[0] ?? '';
   useEffect(() => {
     if (!ready || !authReady) return;
+    if (preview) {
+      // first the tour (once per phone), then everything may be looked at
+      if (!toured && top === '(tabs)') return router.replace('/tour' as never);
+      if (LOOK_OK.has(top) || (session && top === 'profile')) return;
+      router.replace(`/pro?tab=${previewTab}&preview=1` as never);
+      return;
+    }
     if (!session) {
       if (PUBLIC.has(top) || (top === 'coach' && coachDemo)) return;
       router.replace('/welcome' as never);
@@ -46,7 +57,22 @@ function useRootGuard(ready: boolean) {
     // 'loading' (profile not in yet, or a request failed) is allowed: never lock someone out on a hiccup
     if ((access === 'pending' || access === 'none') && !NO_ACCESS_OK.has(top))
       router.replace(`/pro?gate=1&tab=${access === 'pending' ? 'hima' : 'self'}` as never);
-  }, [ready, authReady, session, access, top, coachDemo]);
+  }, [ready, authReady, session, access, top, coachDemo, preview, previewTab, toured]);
+}
+
+/** Keeps the preview switch (src/state/preview.ts) in step with the data store, for the stores and buttons. */
+function PreviewSync() {
+  const { preview, previewTab, session } = useData();
+  const { plansNext, set } = useApp();
+  setPreview(preview, previewTab);
+  // made an account from the plans page: open it again now that buying is possible
+  useEffect(() => {
+    if (session && plansNext) {
+      set({ plansNext: false });
+      setTimeout(() => router.push(`/pro?tab=${previewTab}${preview ? '&preview=1' : ''}` as never), 400);
+    }
+  }, [session, plansNext, set, preview, previewTab]);
+  return null;
 }
 
 function Root() {
@@ -90,6 +116,7 @@ function Root() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, animation: 'default' }}>
         <Stack.Screen name="index" options={{ animation: 'none' }} />
         <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
+        <Stack.Screen name="tour" options={{ animation: 'fade', gestureEnabled: false }} />
         <Stack.Screen name="(tabs)" options={{ animation: 'fade', gestureEnabled: false }} />
         <Stack.Screen name="coach" options={{ animation: 'fade', gestureEnabled: false }} />
         <Stack.Screen name="auth" />
@@ -102,6 +129,7 @@ function Root() {
       {/* reminders belong to an account: none are scheduled while signed out */}
       {session ? <Reminders /> : null}
       <PushToken />
+      <PreviewSync />
       <Intro />
     </View>
   );
