@@ -98,7 +98,7 @@ const GRACE_DAYS = 3;
 type Best = Record<string, { kg: number; reps: number }>;
 /** the better of two top sets: heavier, or as heavy with more reps */
 const better = (a: { kg: number; reps: number } | undefined, b: { kg: number; reps: number }) => (!a || b.kg > a.kg || (b.kg === a.kg && b.reps > a.reps) ? b : a);
-type Cached = { best?: Best; subs?: Sub[]; startDate: string; days: PlanDay[]; meals: MealPlan; checkins: Checkin[]; history: History; profile: Profile | null; trained: string[]; noWorkout?: boolean; noMeals?: boolean; today?: TodaySets; lastDay?: Record<string, string> };
+type Cached = { best?: Best; subs?: Sub[]; startDate: string; days: PlanDay[]; meals: MealPlan; checkins: Checkin[]; history: History; profile: Profile | null; trained: string[]; noWorkout?: boolean; noMeals?: boolean; today?: TodaySets; lastDay?: Record<string, string>; lastWorkout?: { date: string; dayId: string } };
 
 type Ctx = {
   access: Access;
@@ -584,6 +584,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         today: s.error && old.today ? old.today : today,
         trained: s.error && old.trained ? old.trained : [...new Set(rows.map((r) => r.performed_on))].sort().reverse(),
         lastDay: s.error ? (old.lastDay ?? latestDay) : latestDay,
+        // the newest day with sets on a plan workout (rows are newest first): where the plan carries on after a sign-in
+        lastWorkout: s.error
+          ? old.lastWorkout
+          : (() => {
+              const r = rows.find((x) => x.day_id);
+              return r ? { date: r.performed_on, dayId: String(r.day_id) } : undefined;
+            })(),
         // bests are kept on the phone too, so a record older than the 120 days read here still counts
         best: (() => {
           const out: Best = { ...(old.best ?? {}) };
@@ -655,6 +662,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     if (!pos || pos.start !== data.startDate || pos.i >= n) {
+      // signed in again with no saved place (owner, Dec 15): carry on after the last workout logged on this plan
+      const lw = data.lastWorkout;
+      const li = lw && lw.date >= data.startDate ? data.days.findIndex((x) => x.id === lw.dayId) : -1;
+      if (li >= 0) {
+        appSet({ planPos: { i: li, d: lw!.date, start: data.startDate } });
+        return;
+      }
       // first time (or a new plan): start where the old calendar had it, so nothing jumps
       const i = pos && pos.start === data.startDate ? 0 : (((daysSince(data.startDate) % n) + n) % n);
       appSet({ planPos: { i, d: today, start: data.startDate } });
@@ -665,12 +679,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     if (pos.d >= weekAgo) return;
     appSet({ planPos: { i: walkPlan(data.days, new Set(data.trained), pos.i, pos.d, weekAgo), d: weekAgo, start: data.startDate } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [planReady, app.hydrated, data.days, data.startDate, data.trained, pos?.i, pos?.d, pos?.start, dayKey]);
+  }, [planReady, app.hydrated, data.days, data.startDate, data.trained, data.lastWorkout, pos?.i, pos?.d, pos?.start, dayKey]);
 
   // keep the anchor on the server too, so signing out or a new phone doesn't lose a swap
   useEffect(() => {
     const prof = data.profile;
-    if (!uid || !pos || !prof || prof.role === 'coach') return;
+    // Hima trains with the app on his own account too, so his place is kept as well
+    if (!uid || !pos || !prof) return;
     const saved = prof.health_sync?.plan_pos;
     if (saved && saved.i === pos.i && saved.d === pos.d && saved.start === pos.start) return;
     const health_sync = { ...(prof.health_sync ?? {}), plan_pos: pos };
