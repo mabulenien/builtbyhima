@@ -10,3 +10,15 @@ export function onScrollTop(cb: () => void) {
 export function scrollTop() {
   subs.forEach((cb) => cb());
 }
+
+// The guided tour scrolls the page you see so the part it points at is on screen.
+const bySubs = new Set<(dy: number) => void>();
+export function onScrollBy(cb: (dy: number) => void) {
+  bySubs.add(cb);
+  return () => {
+    bySubs.delete(cb);
+  };
+}
+export function scrollBy(dy: number) {
+  bySubs.forEach((cb) => cb(dy));
+}

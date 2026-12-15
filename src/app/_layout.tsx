@@ -20,6 +20,7 @@ import { Intro } from '../components/Intro';
 import { Reminders } from '../components/Reminders';
 import { PushToken } from '../components/PushToken';
 import { ErrorBoundary } from '../components/ErrorBoundary';
+import { TourOverlay } from '../components/Tour';
 import { setPreview } from '../state/preview';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -130,6 +131,7 @@ function Root() {
       {session ? <Reminders /> : null}
       <PushToken />
       <PreviewSync />
+      <TourOverlay />
       <Intro />
     </View>
   );

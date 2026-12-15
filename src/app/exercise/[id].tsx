@@ -7,6 +7,7 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Icon } from '../../components/Icon';
 import { limeShades, Mannequin, Muscle } from '../../components/Mannequin';
 import { Screen } from '../../components/Screen';
+import { Spot } from '../../components/Tour';
 import { Txt } from '../../components/Txt';
 import { Btn, Card, IconBtn, Pill, Press, Rise, Row, success, thud } from '../../components/ui';
 import { ExerciseDemo } from '../../components/ExerciseDemo';
@@ -441,7 +442,9 @@ export default function ExerciseScreen() {
       }
     >
       <Row between>
-        <IconBtn name="back" mirror onPress={goBack} label={t('common.back')} />
+        <Spot id="ex.back">
+          <IconBtn name="back" mirror onPress={goBack} label={t('common.back')} />
+        </Spot>
         {/* tap: the whole workout, what is done and what is left; tap one to go to it */}
         <Press onPress={() => setShowAll(true)} accessibilityLabel={t('ex.all')}>
           <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(6), paddingHorizontal: sc(12), height: sc(32), borderRadius: sc(16), backgroundColor: c.panel, borderWidth: 1, borderColor: c.line }}>
@@ -498,6 +501,7 @@ export default function ExerciseScreen() {
       </Modal>
 
       <Rise key={`stage-${ex.id}`} i={0}>
+        <Spot id="ex.stage">
         <View
           onLayout={(e) => setStageW(e.nativeEvent.layout.width)}
           style={{ height: stageH, borderRadius: sc(20), borderWidth: 1, borderColor: c.line, overflow: 'hidden', backgroundColor: model ? (c.mode === 'light' ? '#9A9FA8' : '#030A0D') : demo ? '#030A0D' : c.stageOuter }}
@@ -554,6 +558,7 @@ export default function ExerciseScreen() {
             </>
           )}
         </View>
+        </Spot>
       </Rise>
 
       <Rise key={`title-${ex.id}`} i={1}>
@@ -623,6 +628,7 @@ export default function ExerciseScreen() {
             const isActive = i === active;
             return (
               <View key={i} onLayout={(e) => (rowY.current[i] = { y: e.nativeEvent.layout.y + sc(8), h: e.nativeEvent.layout.height })}>
+              <Spot id={i === 0 ? 'ex.set' : `ex.set${i}`}>
               <Row gap={0} style={{ paddingVertical: sc(6), borderTopWidth: 1, borderTopColor: c.line }}>
                 <Txt v="num" size={13} style={{ width: sc(lang === 'ar' ? 58 : 34) }}>
                   {n(i + 1)}
@@ -675,6 +681,7 @@ export default function ExerciseScreen() {
                   </View>
                 </Press>
               </Row>
+              </Spot>
               </View>
             );
           })}

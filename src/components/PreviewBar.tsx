@@ -7,6 +7,7 @@ import { useApp, useDir } from '../state/app';
 import { openPlans } from '../state/preview';
 import { sc } from '../theme/scale';
 import { Icon } from './Icon';
+import { Spot } from './Tour';
 import { Txt } from './Txt';
 import { Press } from './ui';
 
@@ -31,6 +32,7 @@ export function PreviewBar({ bottom }: { bottom: number }) {
               </Txt>
             </View>
             <View style={{ flex: 1 }} />
+            <Spot id="preview.plans">
             <Press onPress={openPlans} accessibilityLabel={L('cta')} hitSlop={8}>
               <View style={{ paddingHorizontal: sc(12), paddingVertical: sc(7), borderRadius: 999, backgroundColor: c.lime }}>
                 <Txt size={11.5} w={800} color={c.onLime}>
@@ -38,6 +40,7 @@ export function PreviewBar({ bottom }: { bottom: number }) {
                 </Txt>
               </View>
             </Press>
+            </Spot>
           </View>
         </BlurView>
       </View>

@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleProp, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { onScrollTop } from '../lib/scrollTop';
+import { onScrollBy, onScrollTop } from '../lib/scrollTop';
 import { useApp } from '../state/app';
 import { sc } from '../theme/scale';
 import { Txt } from './Txt';
@@ -61,6 +61,12 @@ export function Screen({
     if (!tabs || !focused || !scroll) return;
     return onScrollTop(() => ref.current?.scrollTo({ y: 0, animated: true }));
   }, [tabs, focused, scroll, ref]);
+  // the guided tour: bring the part it points at into view (the page you see only)
+  const yRef = useRef(0);
+  useEffect(() => {
+    if (!focused || !scroll) return;
+    return onScrollBy((dy) => ref.current?.scrollTo({ y: Math.max(0, yRef.current + dy), animated: true }));
+  }, [focused, scroll, ref]);
   // While the keyboard is up, the main button stops being pinned (it would sit on top of the
   // boxes) and moves to the end of the page instead, and the page scrolls to the box being typed in.
   const typing = useKeyboardOpen();
@@ -82,9 +88,12 @@ export function Screen({
           ref={ref}
           // the status bar tap scrolls only the page you see (iOS needs exactly one such scroll view)
           scrollsToTop={focused}
-          onScroll={onScrollY ? (e) => onScrollY(e.nativeEvent.contentOffset.y, e.nativeEvent.layoutMeasurement.height) : undefined}
+          onScroll={(e) => {
+            yRef.current = e.nativeEvent.contentOffset.y;
+            onScrollY?.(e.nativeEvent.contentOffset.y, e.nativeEvent.layoutMeasurement.height);
+          }}
           onLayout={onScrollY ? (e) => onScrollY(null, e.nativeEvent.layout.height) : undefined}
-          scrollEventThrottle={onScrollY ? 64 : undefined}
+          scrollEventThrottle={64}
           style={{ flex: 1 }}
           showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
           {content}

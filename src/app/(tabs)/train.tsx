@@ -9,6 +9,7 @@ import { live3d } from '../../components/Live3D';
 import { BODY_BG, Mannequin, type Muscle } from '../../components/Mannequin';
 import { PlanWaiting } from '../../components/PlanWaiting';
 import { Screen } from '../../components/Screen';
+import { Spot } from '../../components/Tour';
 import { Label, Txt } from '../../components/Txt';
 import { Btn, Card, Divider, Pill, Press, Rise, Row } from '../../components/ui';
 import { nextDays, weekIndex } from '../../data/date';
@@ -267,12 +268,13 @@ export default function Train() {
               onPress={() => router.push(`/exercise/${resumeEx.id}?day=${week[0].id}` as never)}
             />
           ) : day.exercises[0] ? (
-            <Btn
-              glow
-              title={`${t('train.start')} ${lang === 'ar' ? '←' : '→'}`}
-              style={{ marginTop: sc(6) }}
-              onPress={() => router.push(`/exercise/${day.exercises[0].id}?day=${day.id}` as never)}
-            />
+            <Spot id="train.start" style={{ marginTop: sc(6) }}>
+              <Btn
+                glow
+                title={`${t('train.start')} ${lang === 'ar' ? '←' : '→'}`}
+                onPress={() => router.push(`/exercise/${day.exercises[0].id}?day=${day.id}` as never)}
+              />
+            </Spot>
           ) : null}
           {/* people on their own can change this workout (exercises, days, order) right from here */}
           {coached ? null : <Btn ghost small icon="swap" title={t('train.edit')} style={{ marginTop: sc(6) }} onPress={() => router.push('/build/workout' as never)} />}

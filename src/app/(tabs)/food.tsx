@@ -9,6 +9,7 @@ import { BuildEntry } from "../../components/Build";
 import { Icon } from "../../components/Icon";
 import { PlanWaiting } from "../../components/PlanWaiting";
 import { Screen } from "../../components/Screen";
+import { Spot } from "../../components/Tour";
 import { Label, Txt } from "../../components/Txt";
 import {
   Bar,
@@ -171,13 +172,15 @@ export default function Food() {
           <Txt v="display" size={26}>
             {t("food.title")}
           </Txt>
-          <Pill
-            big
-            icon="cart"
-            onPress={() => router.push("/grocery" as never)}
-          >
-            {t("food.grocery")}
-          </Pill>
+          <Spot id="food.grocery">
+            <Pill
+              big
+              icon="cart"
+              onPress={() => router.push("/grocery" as never)}
+            >
+              {t("food.grocery")}
+            </Pill>
+          </Spot>
         </Row>
       </Rise>
 
@@ -299,6 +302,7 @@ export default function Food() {
 
       {meals.map((m, i) => (
         <Rise i={3 + i} key={m.id}>
+          <Spot id={i === 0 ? "food.meal" : `food.meal${i}`}>
           <MealCard
             label={names ? names[i] : tr(`Meal ${m.time}`, `الوجبة ${m.time}`)}
             num={String(i + 1)}
@@ -311,6 +315,7 @@ export default function Food() {
             onSwap={() => setSwapFor(m.id)}
             onOther={() => setAteFor(m.id)}
           />
+          </Spot>
         </Rise>
       ))}
 

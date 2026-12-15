@@ -1,0 +1,394 @@
+// The in-app guided tour: dims the screen, cuts a hole around the real button of each step, points at it
+// with an arrow and a short note. "Tap" steps let the touch through to the real button, and the tour
+// moves on once the app has gone where that button leads. Started from /tour (welcome page "look around").
+
+import { usePathname } from 'expo-router';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, useWindowDimensions, View, ViewProps } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { scrollBy } from '../lib/scrollTop';
+import { useApp } from '../state/app';
+import { useData } from '../state/data';
+import { openPlans } from '../state/preview';
+import { endTour, goStep, SpotNode, spots, useTourStep } from '../state/tour';
+import { sc } from '../theme/scale';
+import { Txt } from './Txt';
+import { Btn, Press } from './ui';
+
+/** Marks an element the tour can point at. */
+export function Spot({ id, children, style, ...rest }: ViewProps & { id: string }) {
+  const ref = useRef<React.ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    const v = ref.current;
+    if (v) spots.set(id, v as unknown as SpotNode);
+    return () => {
+      if (spots.get(id) === (v as unknown)) spots.delete(id);
+    };
+  }, [id]);
+  return (
+    <View ref={ref} collapsable={false} style={style} {...rest}>
+      {children}
+    </View>
+  );
+}
+
+type Txt2 = [string, string];
+type Step = {
+  id: string;
+  /** the page this step lives on */
+  at: (path: string) => boolean;
+  title: Txt2;
+  body: Txt2;
+  /** tap the real button; the tour moves on when the page matches */
+  tap?: (path: string) => boolean;
+  /** only for people coaching themselves */
+  selfOnly?: boolean;
+  last?: boolean;
+  /** pinned on screen (tab bar, top buttons): never scroll the page for it */
+  fixed?: boolean;
+  /** the short chunk this step belongs to (each page gets its own 1-4 marks) */
+  g: 'home' | 'train' | 'ex' | 'food';
+};
+
+const HOME = (p: string) => p === '/' || p === '/index';
+const TRAIN = (p: string) => p === '/train';
+const FOOD = (p: string) => p === '/food';
+const EX = (p: string) => p.startsWith('/exercise');
+
+// Arabic is written on its own in Modern Standard Arabic.
+const STEPS: Step[] = [
+  {
+    id: 'home.ring',
+    g: 'home',
+    at: HOME,
+    title: ['Your day in one circle', 'يومك في دائرة واحدة'],
+    body: [
+      'Workout, meals and water fill this ring. Your one job every day: get it to 100%.',
+      'التمرين والوجبات والماء تملأ هذه الدائرة. مهمتك كل يوم: أن تصل بها إلى 100%.',
+    ],
+  },
+  {
+    id: 'home.start',
+    g: 'home',
+    at: HOME,
+    selfOnly: true,
+    title: ['Start here: 3 steps', 'ابدأ من هنا: ثلاث خطوات'],
+    body: [
+      'First build your workout, then your meals, then take your first check-in photos. This card shows the next step until all 3 are done.',
+      'ابنِ خطة تمرينك أولًا، ثم وجباتك، ثم التقط صور القياس الأولى. تُظهر لك هذه البطاقة الخطوة التالية حتى تكتمل الثلاث.',
+    ],
+  },
+  {
+    id: 'home.makeup',
+    fixed: true,
+    g: 'home',
+    at: HOME,
+    title: ['Slipped? Make it up', 'قصّرت؟ رجّعها'],
+    body: [
+      'Missed a meal or a workout? Tap here and the app gives you a small make-up for tomorrow, so one slip never ruins the week.',
+      'فاتتك وجبة أو تمرين؟ اضغط هنا وسيعطيك التطبيق تعويضًا بسيطًا للغد، فلا تُفسد زلّةٌ واحدة أسبوعك.',
+    ],
+  },
+  {
+    id: 'tab.train',
+    fixed: true,
+    g: 'home',
+    at: HOME,
+    tap: TRAIN,
+    title: ['Open your workout', 'افتح تمرينك'],
+    body: ['Tap Train.', 'اضغط على «التمرين».'],
+  },
+  {
+    id: 'train.start',
+    g: 'train',
+    at: TRAIN,
+    tap: EX,
+    title: ["Today's workout", 'تمرين اليوم'],
+    body: [
+      'Your plan goes in order, one day after another. Tap Start to see how a workout runs.',
+      'تسير خطتك بالترتيب يومًا بعد يوم. اضغط «ابدأ» لترى كيف يسير التمرين.',
+    ],
+  },
+  {
+    id: 'ex.stage',
+    g: 'ex',
+    at: EX,
+    title: ['Watch the move in 3D', 'شاهد الحركة ثلاثية الأبعاد'],
+    body: [
+      'Every exercise has a 3D coach. Turn it with your finger to see the form from any side.',
+      'لكل تمرين مدرّب ثلاثي الأبعاد. أدِره بإصبعك لترى الأداء الصحيح من كل جهة.',
+    ],
+  },
+  {
+    id: 'ex.set',
+    g: 'ex',
+    at: EX,
+    title: ['Tick each set', 'سجّل كل مجموعة'],
+    body: [
+      'Type your weight and reps, then tick the set. The rest timer starts by itself, and next time you see what you lifted.',
+      'اكتب الوزن والتكرارات ثم أشّر على المجموعة. يبدأ مؤقت الراحة وحده، وفي المرة القادمة ترى ما رفعته.',
+    ],
+  },
+  {
+    id: 'ex.back',
+    fixed: true,
+    g: 'ex',
+    at: EX,
+    tap: (p) => !EX(p),
+    title: ['Go back', 'ارجع'],
+    body: ['Tap here to leave the exercise.', 'اضغط هنا للخروج من التمرين.'],
+  },
+  {
+    id: 'tab.food',
+    fixed: true,
+    g: 'train',
+    at: (p) => !EX(p),
+    tap: FOOD,
+    title: ['Now your meals', 'والآن وجباتك'],
+    body: ['Tap Food.', 'اضغط على «التغذية».'],
+  },
+  {
+    id: 'food.meal',
+    g: 'food',
+    at: FOOD,
+    title: ['Mark each meal', 'أشّر على كل وجبة'],
+    body: [
+      "Eat it, tick it. Can't have it? Swap it for one with the same calories, or tell the app what you ate instead.",
+      'تناولها ثم أشّر عليها. لا تتوفّر لديك؟ بدّلها بأخرى بالسعرات نفسها، أو أخبر التطبيق بما أكلته بدلًا منها.',
+    ],
+  },
+  {
+    id: 'food.grocery',
+    g: 'food',
+    at: FOOD,
+    title: ['Your shopping list', 'قائمة مشترياتك'],
+    body: [
+      'The whole week of meals turns into one grocery list. Add your own items too.',
+      'تتحوّل وجبات الأسبوع كلّه إلى قائمة مشتريات واحدة، ويمكنك إضافة ما تريد إليها.',
+    ],
+  },
+  {
+    id: 'preview.plans',
+    fixed: true,
+    g: 'food',
+    at: () => true,
+    last: true,
+    title: ['Look around freely', 'تجوّل بحرية'],
+    body: [
+      'Open anything you like. When you want to use it for real, pick a plan here.',
+      'افتح ما تشاء. وعندما تريد أن تستخدمه فعلًا، اختر باقتك من هنا.',
+    ],
+  },
+];
+
+const PAD = 6;
+const DIM = 'rgba(2,6,8,0.74)';
+const LIME = '#D4FF3F';
+
+type Box = { x: number; y: number; w: number; h: number };
+
+export function TourOverlay() {
+  const i = useTourStep();
+  const path = usePathname();
+  const { c, lang, coached, set } = useApp();
+  const { profile, preview } = useData();
+  const self = profile ? !profile.coached : !coached;
+  const win = useWindowDimensions();
+  const ins = useSafeAreaInsets();
+  const [box, setBox] = useState<Box | null>(null);
+  const missRef = useRef(0);
+  const [pulse] = useState(() => new Animated.Value(0));
+  const ar = lang === 'ar' ? 1 : 0;
+
+  // skip steps that do not apply to this person
+  const s = i == null ? null : STEPS[i];
+  useEffect(() => {
+    if (i != null && s?.selfOnly && !self) goStep(i + 1);
+  }, [i, s, self]);
+
+  // a tap step moves on once the real button took them where it leads
+  useEffect(() => {
+    if (i != null && s?.tap && s.tap(path)) goStep(i + 1);
+  }, [i, s, path]);
+
+  // the tour ends if they leave preview (bought or signed in to a paid account)
+  useEffect(() => {
+    if (i != null && !preview) endTour();
+  }, [i, preview]);
+
+  // find the marked element on screen, again and again (pages animate and scroll)
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setBox(null);
+    missRef.current = 0;
+    if (s == null) return;
+    let live = true;
+    let scrolled = false;
+    const look = () => {
+      const v = spots.get(s.id);
+      if (!v || !s.at(path)) {
+        setBox(null);
+        return miss();
+      }
+      v.measureInWindow((x, y, w, h) => {
+        if (!live) return;
+        // under the bottom buttons / the note, or above the top: scroll the page to it once
+        if (!scrolled && w > 4 && h > 4 && (y + h < 0 || (!s.fixed && (y + Math.min(h, win.height * 0.4) > win.height * 0.62 || y < 60)))) {
+          scrolled = true;
+          scrollBy(y - win.height * 0.22);
+          return;
+        }
+        const on = w > 4 && h > 4 && y + h > 0 && y < win.height;
+        if (!on) {
+          setBox(null);
+          return miss();
+        }
+        missRef.current = 0;
+        setBox((b) => (b && Math.abs(b.x - x) < 1 && Math.abs(b.y - y) < 1 && b.w === w && b.h === h ? b : { x, y, w, h }));
+      });
+    };
+    // an info step whose element never shows (not on this plan, off screen) is skipped after ~2 s
+    const miss = () => {
+      missRef.current += 1;
+      if (!s.tap && !s.last && s.at(path) && missRef.current > 8 && i != null) goStep(i + 1);
+    };
+    look();
+    const id = setInterval(look, 250);
+    return () => {
+      live = false;
+      clearInterval(id);
+    };
+  }, [s, i, path, win.height]);
+
+  useEffect(() => {
+    if (!s?.tap) return;
+    pulse.setValue(0);
+    const a = Animated.loop(Animated.timing(pulse, { toValue: 1, duration: 1300, easing: Easing.out(Easing.quad), useNativeDriver: true }));
+    a.start();
+    return () => a.stop();
+  }, [s, pulse]);
+
+  if (i == null || s == null || i >= STEPS.length) return null;
+  // waiting on a page that is not this step's (e.g. still animating in): stay out of the way
+  if (!s.at(path)) return null;
+
+  const finish = (plans: boolean) => {
+    endTour();
+    set({ toured: true });
+    if (plans) openPlans();
+  };
+
+  // a tall card (a meal) is lit only at its top, so the note never sits on it
+  const hole = box ? { x: box.x - PAD, y: box.y - PAD, w: box.w + PAD * 2, h: Math.min(box.h, win.height * 0.34) + PAD * 2 } : null;
+  const below = hole ? hole.y + hole.h / 2 < win.height * 0.55 : true;
+  const cardW = Math.min(win.width - sc(32), sc(340));
+  const cardLeft = (win.width - cardW) / 2;
+  const arrowX = hole ? Math.min(Math.max(hole.x + hole.w / 2, cardLeft + sc(24)), cardLeft + cardW - sc(24)) : 0;
+  // the count is per page (3-4 at a time), never "1 of 12"
+  const group = STEPS.filter((x) => x.g === s.g && (!x.selfOnly || self));
+  const at = group.indexOf(s);
+  const block = { position: 'absolute' as const, backgroundColor: DIM };
+
+  return (
+    <View style={{ position: 'absolute', left: 0, top: 0, width: win.width, height: win.height }} pointerEvents="box-none">
+      {hole ? (
+        <>
+          <View style={[block, { left: 0, top: 0, width: win.width, height: Math.max(0, hole.y) }]} />
+          <View style={[block, { left: 0, top: hole.y + hole.h, width: win.width, bottom: 0 }]} />
+          <View style={[block, { left: 0, top: hole.y, width: Math.max(0, hole.x), height: hole.h }]} />
+          <View style={[block, { left: hole.x + hole.w, top: hole.y, right: 0, height: hole.h }]} />
+          {/* the light around the real button */}
+          <View pointerEvents="none" style={{ position: 'absolute', left: hole.x, top: hole.y, width: hole.w, height: hole.h, borderRadius: sc(14), borderWidth: 2, borderColor: LIME }} />
+          {s.tap ? (
+            <Animated.View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                left: hole.x,
+                top: hole.y,
+                width: hole.w,
+                height: hole.h,
+                borderRadius: sc(14),
+                borderWidth: 2,
+                borderColor: LIME,
+                opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.9, 0] }),
+                transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.18] }) }],
+              }}
+            />
+          ) : (
+            // look-only steps: the real button stays asleep
+            <View style={{ position: 'absolute', left: hole.x, top: hole.y, width: hole.w, height: hole.h }} />
+          )}
+        </>
+      ) : (
+        <View style={[block, { left: 0, top: 0, right: 0, bottom: 0 }]} />
+      )}
+
+      {/* the note, with its arrow pointing at the button */}
+      <View
+        style={{
+          position: 'absolute',
+          left: cardLeft,
+          width: cardW,
+          ...(hole
+            ? below
+              ? { top: Math.min(hole.y + hole.h + sc(14), win.height - sc(230)) }
+              : { bottom: Math.max(win.height - hole.y + sc(14), ins.bottom + sc(16)) }
+            : { top: win.height * 0.36 }),
+        }}
+      >
+        {hole ? (
+          <View
+            style={{
+              position: 'absolute',
+              left: arrowX - cardLeft - sc(9),
+              ...(below ? { top: -sc(9) } : { bottom: -sc(9) }),
+              width: sc(18),
+              height: sc(18),
+              backgroundColor: c.panel,
+              transform: [{ rotate: '45deg' }],
+              borderRadius: 3,
+            }}
+          />
+        ) : null}
+        <View style={{ backgroundColor: c.panel, borderRadius: sc(18), padding: sc(16), gap: sc(8), shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 12 }}>
+          <View style={{ flexDirection: ar ? 'row-reverse' : 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <View style={{ flexDirection: 'row', gap: sc(5) }}>
+              {group.map((x, k) => (
+                <View key={x.id} style={{ width: k === at ? sc(16) : sc(6), height: sc(6), borderRadius: 3, backgroundColor: k <= at ? LIME : c.line }} />
+              ))}
+            </View>
+            {s.last ? null : (
+              <Press onPress={() => finish(false)} hitSlop={10} accessibilityLabel={ar ? 'تخطَّ الجولة' : 'Skip tour'}>
+                <Txt size={12} w={700} muted>
+                  {ar ? 'تخطَّ' : 'Skip'}
+                </Txt>
+              </Press>
+            )}
+          </View>
+          <Txt w={800} size={17}>
+            {s.title[ar]}
+          </Txt>
+          <Txt size={13} muted style={{ lineHeight: sc(19) }}>
+            {s.body[ar]}
+          </Txt>
+          {s.last ? (
+            <View style={{ flexDirection: ar ? 'row-reverse' : 'row', gap: sc(8), marginTop: sc(4) }}>
+              <Btn ghost small title={ar ? 'تجوّل' : 'Look around'} style={{ flex: 1 }} onPress={() => finish(false)} />
+              <Btn small title={ar ? 'الباقات' : 'See plans'} style={{ flex: 1 }} onPress={() => finish(true)} />
+            </View>
+          ) : s.tap ? (
+            <Txt size={12} w={800} color={c.limeText}>
+              {ar ? 'اضغط على الجزء المضيء' : 'Tap the lit button'}
+            </Txt>
+          ) : (
+            <View style={{ alignItems: ar ? 'flex-start' : 'flex-end' }}>
+              <Btn small title={ar ? 'التالي' : 'Next'} onPress={() => goStep(i + 1)} />
+            </View>
+          )}
+        </View>
+      </View>
+    </View>
+  );
+}

@@ -11,6 +11,7 @@ import { live3d } from '../../components/Live3D';
 import { limeShades, Mannequin } from '../../components/Mannequin';
 import { PlanWaiting } from '../../components/PlanWaiting';
 import { StartHere } from '../../components/StartHere';
+import { Spot } from '../../components/Tour';
 import { Screen } from '../../components/Screen';
 import { Label, Txt } from '../../components/Txt';
 import { Avatar, Bar, Btn, Card, IconBtn, Press, Rise, Ring, Row } from '../../components/ui';
@@ -97,7 +98,11 @@ export default function Home() {
             </View>
           </Row>
           <Row gap={8}>
-            {!isCoach ? <MakeUpButton /> : null}
+            {!isCoach ? (
+              <Spot id="home.makeup">
+                <MakeUpButton />
+              </Spot>
+            ) : null}
             <IconBtn name="bell" onPress={() => router.push('/profile')} />
           </Row>
         </Row>
@@ -177,7 +182,9 @@ export default function Home() {
 
       {/* the three first steps from the tour, until they are done (Coach yourself) */}
       <Rise i={0}>
-        <StartHere />
+        <Spot id="home.start">
+          <StartHere />
+        </Spot>
       </Rise>
 
       {/* "Make it up": today's make-up from yesterday's slip */}
@@ -188,6 +195,7 @@ export default function Home() {
       ) : null}
 
       <Rise i={1}>
+        <Spot id="home.ring">
         <Card>
           <Row gap={12}>
             <Ring size={sc(96)} stroke={sc(12)} value={today}>
@@ -224,6 +232,7 @@ export default function Home() {
             </View>
           </Row>
         </Card>
+        </Spot>
       </Rise>
 
       <Rise i={2}>

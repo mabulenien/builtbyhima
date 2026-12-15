@@ -10,6 +10,7 @@ import { scrollTop } from '../lib/scrollTop';
 import { WorkoutBar } from './WorkoutBar';
 import { useApp, useDir } from '../state/app';
 import { sc } from '../theme/scale';
+import { Spot } from './Tour';
 import { Icon, IconName } from './Icon';
 import { Txt } from './Txt';
 import { Press, thud } from './ui';
@@ -70,8 +71,8 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
             const focused = currentName === route.name || (route.name === 'index' && currentName === 'progress');
             const color = focused ? c.limeText : c.muted;
             return (
+              <Spot key={route.key} id={`tab.${route.name === 'index' ? 'home' : route.name}`} style={{ flex: 1 }}>
               <Press
-                key={route.key}
                 accessibilityLabel={t(meta.label)}
                 style={{ flex: 1 }}
                 onPress={() => {
@@ -96,6 +97,7 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
                   </Txt>
                 </View>
               </Press>
+              </Spot>
             );
           })}
         </BlurView>
