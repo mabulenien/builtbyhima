@@ -22,6 +22,8 @@ export type LibEx = {
   alt: string;
   /** its live 3D file (assets/3d/<file>.bbh), for exercises added with the 184-exercise 3D library */
   file?: string;
+  /** where it can be done: 'home' (home kit: dumbbells, bands, mini band, sliders/towel), 'gym' or 'both' */
+  where?: 'home' | 'gym' | 'both';
 };
 
 export const GROUPS: { id: Group; en: string; ar: string; words: string }[] = [
@@ -38,7 +40,7 @@ export const GROUPS: { id: Group; en: string; ar: string; words: string }[] = [
   { id: 'full', en: 'Full body & cardio', ar: 'الجسم كاملاً والكارديو', words: 'full body cardio conditioning كارديو جسم كامل لياقة' },
 ];
 
-type Row = [id: string, en: string, ar: string, group: Group, primary: Muscle, sets: number, reps: string, alt: string, opt?: { secondary?: Muscle; bodyweight?: boolean; file?: string }];
+type Row = [id: string, en: string, ar: string, group: Group, primary: Muscle, sets: number, reps: string, alt: string, opt?: { secondary?: Muscle; bodyweight?: boolean; file?: string; where?: 'home' | 'gym' | 'both' }];
 
 const rows: Row[] = [
   // chest
@@ -233,6 +235,47 @@ const rows: Row[] = [
   ['stair', 'Stairmaster (minutes)', 'جهاز الدرج (بالدقائق)', 'full', 'glutes', 1, '20', 'stairmaster stair climber سلالم درج كارديو', { secondary: 'quads', bodyweight: true, file: 'stair' }],
   ['elliptical', 'Elliptical (minutes)', 'الإليبتيكال (بالدقائق)', 'full', 'quads', 1, '20', 'elliptical cross trainer اليبتيكال كارديو', { bodyweight: true, file: 'elliptical' }],
   ['ropes', 'Battle ropes (seconds)', 'الحبال القتالية (بالثواني)', 'full', 'delts', 4, '30', 'battle ropes حبال باتل روب', { secondary: 'arms', bodyweight: true, file: 'ropes' }],
+  // Wave 1 (2026-12-16): home + gym additions; where = 'home' (home kit: dumbbells, bands, mini band, sliders/towel), 'gym' or 'both'
+  ['db-hip-thrust', 'Dumbbell hip thrust', 'دفع الورك بالدمبل', 'glutes', 'glutes', 4, '10–12', 'db hip thrust dumbbell glute هيب ثرست دمبل ارداف', { secondary: 'hams', file: 'dbhipthrust', where: 'both' }],
+  ['sl-hip-thrust', 'Single-leg hip thrust', 'دفع الورك برجل واحدة', 'glutes', 'glutes', 3, '10', 'single leg hip thrust هيب ثرست رجل واحدة', { secondary: 'hams', bodyweight: true, file: 'slhipthrust', where: 'home' }],
+  ['frog-pump', 'Frog pump', 'تمرين الضفدع للأرداف', 'glutes', 'glutes', 3, '20', 'frog pump فروج بامب ارداف', { bodyweight: true, file: 'frogpump', where: 'home' }],
+  ['sl-rdl-db', 'Dumbbell single-leg RDL', 'الرفعة الرومانية برجل واحدة بالدمبل', 'hams', 'hams', 3, '8–10', 'single leg rdl romanian deadlift dumbbell رومانيان رجل واحدة', { secondary: 'glutes', file: 'slrdl', where: 'both' }],
+  ['bstance-rdl', 'B-stance RDL (dumbbells)', 'الرفعة الرومانية بوقفة B بالدمبل', 'hams', 'hams', 3, '10', 'b stance rdl kickstand romanian بي ستانس', { secondary: 'glutes', file: 'bstancerdl', where: 'both' }],
+  ['curtsy-lunge', 'Curtsy lunge', 'الطعنة المتقاطعة', 'glutes', 'glutes', 3, '10', 'curtsy lunge كيرتسي لانج طعن', { secondary: 'quads', bodyweight: true, file: 'curtsy', where: 'home' }],
+  ['db-sumo-squat', 'Dumbbell sumo squat', 'قرفصاء السومو بالدمبل', 'glutes', 'glutes', 3, '12', 'sumo squat dumbbell سومو سكوات دمبل', { secondary: 'quads', file: 'dbsumo', where: 'both' }],
+  ['cossack-squat', 'Cossack squat', 'قرفصاء القوزاق', 'quads', 'quads', 3, '8', 'cossack squat side squat كوزاك سكوات', { secondary: 'glutes', bodyweight: true, file: 'cossack', where: 'home' }],
+  ['db-lateral-stepup', 'Dumbbell lateral step-up', 'الصعود الجانبي على الصندوق بالدمبل', 'quads', 'quads', 3, '10', 'lateral step up box dumbbell ستيب اب جانبي', { secondary: 'glutes', file: 'latstepup', where: 'both' }],
+  ['sliding-leg-curl', 'Sliding leg curl', 'ثني الرجل بالانزلاق على الأرض', 'hams', 'hams', 3, '10', 'slider leg curl towel hamstring curl سلايدر منشفة', { secondary: 'glutes', bodyweight: true, file: 'slidecurl', where: 'home' }],
+  ['smith-hip-thrust', 'Smith machine hip thrust', 'دفع الورك على جهاز السميث', 'glutes', 'glutes', 4, '8–10', 'smith hip thrust سميث هيب ثرست', { secondary: 'hams', file: 'smithhipthrust', where: 'gym' }],
+  ['clamshell', 'Clamshell (mini band)', 'تمرين الصدفة بالمطاط', 'glutes', 'glutes', 3, '15', 'clamshell clam mini band كلام شل مطاط', { bodyweight: true, file: 'clamshell', where: 'home' }],
+  ['side-leg-raise', 'Side-lying leg raise', 'رفع الرجل جانبياً مستلقياً', 'glutes', 'glutes', 3, '15', 'side lying leg raise abduction رفع رجل جانبي', { bodyweight: true, file: 'sidelegraise', where: 'home' }],
+  ['band-lateral-walk', 'Band lateral walk', 'المشي الجانبي بالمطاط', 'glutes', 'glutes', 3, '12', 'band walk lateral monster walk mini band مشي جانبي مطاط', { bodyweight: true, file: 'bandwalk', where: 'home' }],
+  ['band-glute-bridge', 'Band glute bridge', 'جسر الأرداف بالمطاط', 'glutes', 'glutes', 3, '15', 'banded glute bridge mini band جسر ارداف مطاط', { secondary: 'hams', bodyweight: true, file: 'bandbridge', where: 'home' }],
+  ['band-kickback', 'Band standing glute kickback', 'ركلة الأرداف للخلف بالمطاط', 'glutes', 'glutes', 3, '15', 'band kickback standing glute kick back مطاط ركلة', { bodyweight: true, file: 'bandkick', where: 'home' }],
+  ['standing-db-press', 'Standing dumbbell shoulder press', 'ضغط الكتف بالدمبل واقفاً', 'shoulders', 'delts', 3, '8–10', 'standing dumbbell press overhead ضغط اكتاف دمبل واقف', { secondary: 'arms', file: 'standpress', where: 'both' }],
+  ['db-row-2arm', 'Dumbbell bent-over row', 'التجديف المنحني بالدمبل', 'back', 'back', 3, '10', 'dumbbell bent over row two arm تجديف دمبل منحني', { secondary: 'arms', file: 'dbrow2', where: 'both' }],
+  ['band-pull-apart', 'Band pull-apart', 'فتح المطاط للخلف', 'shoulders', 'delts', 3, '15', 'band pull apart rear delt مطاط فتح', { secondary: 'back', bodyweight: true, file: 'bandpullapart', where: 'home' }],
+  ['band-face-pull', 'Band face pull', 'سحب المطاط للوجه', 'shoulders', 'delts', 3, '15', 'band face pull فيس بول مطاط', { secondary: 'back', bodyweight: true, file: 'bandfacepull', where: 'home' }],
+  ['band-seated-row', 'Band seated row', 'التجديف جالساً بالمطاط', 'back', 'back', 3, '12', 'band seated row low row مطاط تجديف جالس', { secondary: 'arms', bodyweight: true, file: 'bandseatedrow', where: 'home' }],
+  ['band-lat-pulldown', 'Band lat pulldown (kneeling)', 'السحب العلوي بالمطاط', 'back', 'back', 3, '12', 'band lat pulldown kneeling مطاط سحب عالي', { secondary: 'arms', bodyweight: true, file: 'bandlatpd', where: 'home' }],
+  ['band-chest-press', 'Band chest press', 'ضغط الصدر بالمطاط', 'chest', 'chest', 3, '12', 'band chest press standing مطاط ضغط صدر', { secondary: 'arms', bodyweight: true, file: 'bandpress', where: 'home' }],
+  ['band-curl', 'Band curl', 'ثني الذراع بالمطاط', 'biceps', 'arms', 3, '12–15', 'band bicep curl مطاط بايسبس', { bodyweight: true, file: 'bandcurl', where: 'home' }],
+  ['band-pushdown', 'Band triceps pushdown', 'دفع الترايسبس بالمطاط', 'triceps', 'arms', 3, '15', 'band tricep pushdown مطاط ترايسبس', { bodyweight: true, file: 'bandpushdown', where: 'home' }],
+  ['knee-pushup', 'Knee push-up', 'الضغط على الركبتين', 'chest', 'chest', 3, '10', 'knee push up modified pushup ضغط ركب', { secondary: 'arms', bodyweight: true, file: 'kneepushup', where: 'both' }],
+  ['incline-pushup', 'Incline push-up', 'الضغط المائل على بنش', 'chest', 'chest', 3, '10', 'incline push up bench table ضغط مائل', { secondary: 'arms', bodyweight: true, file: 'inclinepushup', where: 'both' }],
+  ['negative-pullup', 'Negative pull-up', 'العقلة السلبية', 'back', 'back', 3, '5', 'negative pull up eccentric slow lower عقلة نزول بطيء', { secondary: 'arms', bodyweight: true, file: 'negpullup', where: 'both' }],
+  ['band-pallof', 'Band Pallof press', 'ضغط بالوف بالمطاط', 'abs', 'abs', 3, '10', 'pallof press band anti rotation بالوف مطاط', { bodyweight: true, file: 'bandpallof', where: 'home' }],
+  ['bear-hold', 'Bear hold (seconds)', 'ثبات الدب (بالثواني)', 'abs', 'abs', 3, '30', 'bear hold bear plank بير هولد', { bodyweight: true, file: 'bearhold', where: 'both' }],
+  ['shoulder-tap', 'Plank shoulder tap', 'لمس الكتف في البلانك', 'abs', 'abs', 3, '20', 'plank shoulder taps بلانك لمس كتف', { secondary: 'delts', bodyweight: true, file: 'shouldertap', where: 'both' }],
+  ['knee-side-plank', 'Knee side plank (seconds)', 'البلانك الجانبي على الركبة (بالثواني)', 'abs', 'abs', 3, '30', 'knee side plank modified بلانك جانبي ركبة', { bodyweight: true, file: 'kneesideplank', where: 'both' }],
+  // warm-ups
+  ['cat-cow', 'Cat-cow (warm-up)', 'القطة والبقرة (إحماء)', 'full', 'back', 1, '10', 'cat cow warm up mobility إحماء قطة بقرة', { bodyweight: true, file: 'catcow', where: 'both' }],
+  ['worlds-greatest', "World's greatest stretch (warm-up)", 'أفضل تمرين إطالة (إحماء)', 'full', 'glutes', 1, '5', 'worlds greatest stretch warm up إحماء إطالة', { secondary: 'back', bodyweight: true, file: 'wgs', where: 'both' }],
+  ['hip-flexor-stretch', 'Half-kneeling hip flexor stretch (seconds)', 'إطالة عضلات الحوض نصف ركوع (بالثواني)', 'full', 'quads', 1, '30', 'hip flexor stretch half kneeling إحماء إطالة', { bodyweight: true, file: 'hkstretch', where: 'both' }],
+  ['ninety-ninety', '90/90 hip switch (warm-up)', 'تبديل 90/90 للحوض (إحماء)', 'full', 'glutes', 1, '8', '90 90 hip switch windshield wipers mobility إحماء', { bodyweight: true, file: 'ninety', where: 'both' }],
+  ['open-book', 'Open book (warm-up)', 'فتح الكتاب (إحماء)', 'full', 'back', 1, '8', 'open book thoracic rotation warm up إحماء', { bodyweight: true, file: 'openbook', where: 'both' }],
+  ['leg-swings', 'Leg swings (warm-up)', 'أرجحة الرجل (إحماء)', 'full', 'glutes', 1, '10', 'leg swings warm up إحماء أرجحة', { bodyweight: true, file: 'legswings', where: 'both' }],
+  ['arm-circles', 'Arm circles (warm-up)', 'دوائر الذراعين (إحماء)', 'full', 'delts', 1, '15', 'arm circles warm up إحماء دوائر', { bodyweight: true, file: 'armcircles', where: 'both' }],
 ];
 
 export const library: LibEx[] = rows.map(([id, en, ar, group, primary, sets, reps, alt, opt]) => ({ id, en, ar, group, primary, sets, reps, alt, ...opt }));
