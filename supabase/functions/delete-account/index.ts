@@ -1,4 +1,4 @@
-// Deletes the signed-in user's account for good: all their files in every storage bucket,
+// Deletes the signed-in user's account for good (or, called by the coach with { client_id }, that client's): all their files in every storage bucket,
 // then the login itself. Every table row (profile, plans, check-ins, sets,
 // health data) is removed with it (on delete cascade). Apple requires this.
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -21,7 +21,19 @@ Deno.serve(async (req) => {
   });
   const { data: who, error: whoErr } = await admin.auth.getUser(token);
   if (whoErr || !who?.user) return json({ error: 'not_signed_in' }, 401);
-  const uid = who.user.id;
+  // Hima can delete one of his clients (or a Coach-yourself user) from the dashboard: body { client_id }.
+  // Only a coach, never another coach's client, never a coach account.
+  let uid = who.user.id;
+  const body = await req.json().catch(() => ({}));
+  const target = typeof body?.client_id === 'string' ? body.client_id : null;
+  if (target && target !== uid) {
+    const { data: me } = await admin.from('profiles').select('role').eq('id', uid).maybeSingle();
+    if (me?.role !== 'coach') return json({ error: 'not_allowed' }, 403);
+    const { data: them } = await admin.from('profiles').select('role, coach_id').eq('id', target).maybeSingle();
+    if (!them) return json({ error: 'not_found' }, 404);
+    if (them.role !== 'client' || (them.coach_id && them.coach_id !== uid)) return json({ error: 'not_allowed' }, 403);
+    uid = target;
+  }
 
   // Every file of this person in every storage bucket: check-in photos (checkin-photos/<uid>/<checkin>/...),
   // community wall photos (community-photos/<uid>/...), chat photos and voice notes (chat-photos/<uid>/...,

@@ -2,6 +2,7 @@ import React, { useMemo } from "react";
 import { PanResponder, View } from "react-native";
 
 import { Chat } from "../../components/Chat";
+import { CoachChatList } from "../../components/CoachChatList";
 import { Plans } from "../../components/Plans";
 import { Txt } from "../../components/Txt";
 import { router } from "expo-router";
@@ -10,10 +11,12 @@ import { Avatar, Press, Row } from "../../components/ui";
 import { useK } from "../../i18n/coach";
 import { useApp } from "../../state/app";
 import { useData } from "../../state/data";
+import { useFace } from "../../data/faces";
 
 // The 4th tab: coach chat for Hima's clients, Plans for people training on their own
 export default function CoachTab() {
   const { coached } = useApp();
+  const { profile } = useData();
   // owner (Dec 14): in Hima's chat a swipe left or right leaves the chat (back to Home), like closing a
   // conversation in a messaging app. Only a clear sideways swipe counts; scrolling the messages is untouched.
   const swipe = useMemo(
@@ -26,6 +29,8 @@ export default function CoachTab() {
       }),
     [],
   );
+  // Hima on his own account (owner, Dec 15): the list of his client chats, each opens the real conversation
+  if (profile?.role === "coach") return <CoachChatList />;
   if (!coached) return <Plans />;
   return (
     <View style={{ flex: 1 }} {...swipe.panHandlers}>
@@ -41,6 +46,8 @@ function Coach() {
   const { session, profile, access } = useData();
   // messages need a login and a link to the coach
   const linked = !!session && !!profile?.coach_id;
+  // Hima's own picture (photo or character), when he has set one
+  const coachFace = useFace(profile?.coach_id);
   // the 1-on-1 package has ended (known for sure, not still loading): say so, instead of a chat whose
   // messages silently fail to send
   const ended = linked && profile?.role !== "coach" && (access === "pending" || access === "none" || access === "self");
@@ -81,7 +88,7 @@ function Coach() {
           haptic={false}
         >
           <Row>
-            <Avatar name="H" size={38} of="male" />
+            <Avatar name="H" size={38} of="male" id={coachFace?.id ?? null} uri={coachFace?.uri ?? null} />
             <View style={{ flex: 1 }}>
               <Txt w={700} size={13}>
                 {t("coach.name")}

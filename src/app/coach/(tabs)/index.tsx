@@ -2,6 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
+import { PicturePrompt } from '../../../components/AvatarPicker';
 import { FlagLine, Initials, shortDate } from '../../../components/CoachUI';
 import { chatPreview } from '../../../components/Chat';
 import { ActionBtn, BarChart, Cols, DashHeader, DashPage, Empty, Kpi, Panel, Tag, TileGrid, useWide, LoadError } from '../../../components/Dash';
@@ -101,7 +102,7 @@ export default function CoachToday() {
               {i > 0 ? <Divider /> : null}
               <Press onPress={() => openFlag(row, fl[0])} accessibilityLabel={row.full_name}>
                 <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10), paddingVertical: sc(10) }}>
-                  <Initials name={row.full_name} size={36} tone={fl.some((x) => x.tone === 'red') ? 'red' : fl.some((x) => x.tone === 'lime') ? 'lime' : 'ok'} />
+                  <Initials uid={row.id} name={row.full_name} size={36} tone={fl.some((x) => x.tone === 'red') ? 'red' : fl.some((x) => x.tone === 'lime') ? 'lime' : 'ok'} />
                   <View style={{ flex: 1, gap: sc(2) }}>
                     <Txt w={700} size={13.5}>
                       {row.full_name || k('noName')}
@@ -163,7 +164,7 @@ export default function CoachToday() {
               {i > 0 ? <Divider /> : null}
               <Press onPress={() => router.push(`/coach/client/${x.row.id}` as never)}>
                 <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10), paddingVertical: sc(9) }}>
-                  <Initials name={x.row.full_name} size={30} />
+                  <Initials uid={x.row.id} name={x.row.full_name} size={30} />
                   <View style={{ flex: 1 }}>
                     <Txt w={700} size={12.5} numberOfLines={1}>
                       {x.row.full_name}
@@ -211,7 +212,7 @@ export default function CoachToday() {
                 <Txt v="num" size={14} muted style={{ width: sc(14) }}>
                   {n(i + 1)}
                 </Txt>
-                <Initials name={r.full_name} size={28} />
+                <Initials uid={r.id} name={r.full_name} size={28} />
                 <View style={{ flex: 1, gap: sc(4) }}>
                   <Row between>
                     <Txt w={700} size={12.5} numberOfLines={1} style={{ flex: 1 }}>
@@ -257,6 +258,7 @@ export default function CoachToday() {
         }
       />
       <LoadError />
+      <PicturePrompt />
       {failed ? null : (
       <>
 
@@ -357,7 +359,7 @@ function InboxPanel() {
               {i > 0 ? <Divider /> : null}
               <Press onPress={() => router.push(`/coach/chat/${r.id}` as never)}>
                 <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10), paddingVertical: sc(9) }}>
-                  <Initials name={r.full_name} size={30} tone={r.unread ? 'lime' : 'ok'} />
+                  <Initials uid={r.id} name={r.full_name} size={30} tone={r.unread ? 'lime' : 'ok'} />
                   <View style={{ flex: 1 }}>
                     <Row between>
                       <Txt w={700} size={12.5} numberOfLines={1} style={{ flex: 1 }}>

@@ -22,6 +22,7 @@ import { PushToken } from '../components/PushToken';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { TourOverlay } from '../components/Tour';
 import { setPreview } from '../state/preview';
+import { useSaveMyFace } from '../data/faces';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -132,9 +133,16 @@ function Root() {
       <PushToken />
       <PreviewSync />
       <TourOverlay />
+      {session ? <SaveMyFace /> : null}
       <Intro />
     </View>
   );
+}
+
+/** Keeps the person's picture on their profile (for the coach and the chat). */
+function SaveMyFace() {
+  useSaveMyFace();
+  return null;
 }
 
 export default function Layout() {

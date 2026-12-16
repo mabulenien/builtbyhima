@@ -25,12 +25,14 @@ import {
   demoThread,
   renewStart,
   ymd,
+  demoSlips,
+  type Slip,
 } from "../data/coach";
 import { demoPayments, Payment } from "../data/money";
 import type { PlanDay } from "../data/plan";
 import type { Meal } from "../data/sample";
 import { useK } from "../i18n/coach";
-import { supabase } from "../lib/supabase";
+import { callFunction, supabase } from "../lib/supabase";
 import { useApp } from "./app";
 import { useData, type MealPlan } from "./data";
 
@@ -44,6 +46,8 @@ type Ctx = {
   payments: Payment[];
   /** every client's weigh-ins, oldest first (progress board) */
   weights: Record<string, WeighIn[]>;
+  /** slips and make-ups of the last 2 weeks, newest first */
+  slips: Slip[];
   /** the first load has finished */
   loaded: boolean;
   /** the last load failed and nothing was loaded before (show an error with retry, not "0 clients") */
@@ -61,9 +65,13 @@ type Ctx = {
   ) => Promise<boolean>;
   savePackage: (
     clientId: string,
-    p: { name: string; weeks: number; start: string },
+    p: { name: string; weeks: number; start: string; /** exact last day, null clears it */ end?: string | null },
   ) => Promise<boolean>;
   saveNotes: (clientId: string, body: string) => Promise<boolean>;
+  /** deletes the client from BuiltByHima for good (login, data, photos); null = done, else an error code */
+  removeClient: (clientId: string) => Promise<string | null>;
+  /** start the client's progress over today (weights and Before photos count from the next check-in) */
+  restartProgress: (clientId: string, day: string) => Promise<boolean>;
   /** free access (Coach-yourself level) until this day, included; null switches it off */
   saveFreeAccess: (clientId: string, until: string | null) => Promise<boolean>;
   saveWorkout: (clientId: string, days: PlanDay[]) => Promise<string | null>;
@@ -229,6 +237,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
   const loadedRef = useRef(false);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [weights, setWeights] = useState<Record<string, WeighIn[]>>({});
+  const [slips, setSlips] = useState<Slip[]>([]);
   const [reports, setReports] = useState(0);
   const [renewIds, setRenewIds] = useState<Record<string, true>>({});
   const demoReportOpen = useRef(true);
@@ -301,6 +310,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
           waist: x.waist_cm,
         }));
       setWeights(w);
+      setSlips(demoSlips(store.rows));
       setLoadError(false);
       loadedRef.current = true;
       setLoaded(true);
@@ -310,6 +320,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       setRows([]);
       setPayments([]);
       setWeights({});
+      setSlips([]);
       return;
     }
     let o: { data: Record<string, unknown>[]; error: unknown };
@@ -343,7 +354,27 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     setLoadError(false);
-    setRows(o.data.map(cleanRow));
+    // exact end days (Dec 15) are read beside the overview; before the SQL is run the column is missing and none show
+    const ends = new Map<string, { package_end: string | null; files_cleared_at?: string | null }>();
+    const ids = o.data.map((r) => String(r.id));
+    let cols = "id, package_end, files_cleared_at";
+    for (let i = 0; i < ids.length; i += 200) {
+      let { data: e, error: eErr } = await supabase.from("profiles").select(cols).in("id", ids.slice(i, i + 200));
+      // the files_cleared_at column comes with the Dec 15 tracking SQL; without it read the end day alone
+      if (eErr && cols.includes("files_cleared_at")) {
+        cols = "id, package_end";
+        ({ data: e, error: eErr } = await supabase.from("profiles").select(cols).in("id", ids.slice(i, i + 200)));
+      }
+      if (eErr) break;
+      for (const x of (e ?? []) as unknown as { id: string; package_end: string | null; files_cleared_at?: string | null }[]) ends.set(x.id, x);
+    }
+    setRows(o.data.map((r) => ({ ...cleanRow(r), package_end: ends.get(String(r.id))?.package_end ?? null, files_cleared_at: ends.get(String(r.id))?.files_cleared_at ?? null })));
+    // slips and make-ups of the last 2 weeks (table from the Dec 15 tracking SQL; missing = none)
+    {
+      const since = ymd(new Date(Date.now() - 14 * 86400000));
+      const { data: mu, error: muErr } = await supabase.from("makeups").select("client_id, made, day, slip, pick, spun, done").gte("made", since).order("made", { ascending: false }).limit(500);
+      if (!muErr) setSlips((mu ?? []) as Slip[]);
+    }
     if (!p.error)
       setPayments(
         p.data.map((x) => ({
@@ -475,7 +506,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
           .eq("id", id)
           .maybeSingle()
           .then(
-            (r) => (r.error ? null : (r.data as { free_until?: string | null; share_photos?: boolean } | null)),
+            (r) => (r.error ? null : (r.data as { free_until?: string | null; share_photos?: boolean; health_sync?: Record<string, unknown> | null } | null)),
             () => null,
           ),
       ]);
@@ -505,6 +536,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
         notes: n.data?.body ?? "",
         free_until: free?.free_until ?? null,
         share_photos: free?.share_photos === true,
+        restart_at: typeof free?.health_sync?.restart_at === "string" ? (free.health_sync.restart_at as string) : null,
       };
     };
 
@@ -563,13 +595,15 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
 
     const savePackage = async (
       clientId: string,
-      p: { name: string; weeks: number; start: string },
+      p: { name: string; weeks: number; start: string; end?: string | null },
     ) => {
-      const body = {
+      const body: Record<string, unknown> = {
         package_name: p.name,
         package_weeks: p.weeks,
         package_start: p.start,
       };
+      // an exact last day only when the coach set one (an older server without the column still saves the rest)
+      if (p.end !== undefined) body.package_end = p.end;
       if (!demo) {
         const { error } = await supabase
           .from("profiles")
@@ -579,6 +613,37 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       }
       patch(clientId, body);
       return true;
+    };
+
+    // Delete a client for good: the same server function as "Delete account" on their phone
+    // (every file in every bucket, Sign in with Apple revoke, then the login and every row).
+    const removeClient = async (clientId: string) => {
+      if (!demo) {
+        const { data: s } = await supabase.auth.getSession();
+        const r = await callFunction("delete-account", { client_id: clientId }, s.session?.access_token);
+        if (!r.ok) return r.error ?? "failed";
+      } else if (demoStore.current) {
+        demoStore.current.rows = demoStore.current.rows.filter((x) => x.id !== clientId);
+        demoStore.current.payments = demoStore.current.payments.map((x) => (x.client_id === clientId ? { ...x, client_id: "" } : x));
+      }
+      setRows((rs) => rs.filter((x) => x.id !== clientId));
+      // their payments stay in Money (the server keeps them, without a client)
+      setPayments((ps) => ps.map((x) => (x.client_id === clientId ? { ...x, client_id: "" } : x)));
+      return null;
+    };
+
+    // the same "Start over" a Coach-yourself person has in Profile, done by Hima for a client
+    const restartProgress = async (clientId: string, day: string) => {
+      if (demo) {
+        const d = demoStore.current?.detail[clientId];
+        if (d) d.restart_at = day;
+        return true;
+      }
+      const { data: cur, error: readErr } = await supabase.from("profiles").select("health_sync").eq("id", clientId).maybeSingle();
+      if (readErr || !cur) return false;
+      const health_sync = { ...((cur.health_sync as Record<string, unknown> | null) ?? {}), restart_at: day };
+      const { error } = await supabase.from("profiles").update({ health_sync }).eq("id", clientId);
+      return !error;
     };
 
     const saveNotes = async (clientId: string, body: string) => {
@@ -778,12 +843,20 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
         last_from_client: m.sender_id === clientId,
       });
 
+    // the newest slip of each client rides on their row, so flags (Today, Clients) can show it
+    const newest = new Map<string, Slip>();
+    for (const x of slips) {
+      const cur = newest.get(x.client_id);
+      if (!cur || x.made > cur.made) newest.set(x.client_id, x);
+    }
+    const withSlips = newest.size ? rows.map((r) => (newest.has(r.id) ? { ...r, last_slip: newest.get(r.id)! } : r)) : rows;
     return {
       isCoach,
       demo,
-      rows,
+      rows: withSlips,
       payments,
       weights,
+      slips,
       loaded,
       loadError,
       refresh,
@@ -793,6 +866,8 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       savePackage,
       saveFreeAccess,
       saveNotes,
+      removeClient,
+      restartProgress,
       saveWorkout,
       saveMeals,
       addPayment,
@@ -813,7 +888,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       touched,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, payments, weights, loaded, loadError, demo, isCoach, refresh, patch, renewIds, setRenewId, reports, refreshReports, app.lang]);
+  }, [rows, payments, weights, slips, loaded, loadError, demo, isCoach, refresh, patch, renewIds, setRenewId, reports, refreshReports, app.lang]);
 
   return (
     <CoachContext.Provider value={value}>{children}</CoachContext.Provider>

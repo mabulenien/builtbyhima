@@ -15,7 +15,7 @@ import { Badge, Initials } from './CoachUI';
 import { Icon, IconName } from './Icon';
 import { Screen } from './Screen';
 import { Label, Txt } from './Txt';
-import { Card, Pill, Press, Rise, Row } from './ui';
+import { Avatar, Card, Pill, Press, Rise, Row } from './ui';
 
 /** Ask before something that cannot be undone. Resolves true when the coach confirms. */
 export function ask(message: string, yes: string, no: string): Promise<boolean> {
@@ -52,7 +52,7 @@ export const NAV: { route: string; path: string; icon: IconName; label: CoachKey
 
 /** The side menu on a computer: brand, pages with what is waiting on each, the coach. */
 export function SideNav() {
-  const { c, name, set } = useApp();
+  const { c, name, set, avatar } = useApp();
   const d = useDir();
   const k = useK();
   const path = usePathname();
@@ -111,7 +111,7 @@ export function SideNav() {
       ) : null}
       <Press onPress={() => router.push('/profile')} haptic={false} accessibilityLabel="profile">
         <View style={{ flexDirection: d.row, alignItems: 'center', gap: 10, padding: 8, borderRadius: 12 }}>
-          <Initials name={name || 'Coach'} size={32} />
+          {avatar ? <Avatar size={32} /> : <Initials name={name || 'Coach'} size={32} />}
           <View style={{ flex: 1 }}>
             <Txt w={700} size={13} numberOfLines={1}>
               {name || k('coach')}

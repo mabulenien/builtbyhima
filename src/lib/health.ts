@@ -142,6 +142,29 @@ export async function syncActivity(uid: string, days: DayActivity[]) {
   );
 }
 
+/**
+ * Save last nights' sleep, resting heart rate and HRV (from the watch or ring) so Hima sees the
+ * client's recovery. Only days with a number are sent; HealthKit reads never ask for permission.
+ */
+export async function syncBody(uid: string, days = 8) {
+  const h = await readBodyHistory(days).catch(() => null);
+  if (!h) return;
+  const source = Platform.OS === 'ios' ? 'apple_health' : 'health_connect';
+  const rows = h.days.flatMap((d) => {
+    const start_at = new Date(`${d.day}T00:00:00`).toISOString();
+    const out: { client_id: string; kind: string; value: number; unit: string; start_at: string; source: string }[] = [];
+    if (d.sleep.total > 0) out.push({ client_id: uid, kind: 'sleep_min', value: Math.round(d.sleep.total), unit: 'min', start_at, source });
+    if (d.restingHr > 0) out.push({ client_id: uid, kind: 'resting_hr', value: d.restingHr, unit: 'bpm', start_at, source });
+    if (d.hrv > 0) out.push({ client_id: uid, kind: 'hrv', value: d.hrv, unit: 'ms', start_at, source });
+    return out;
+  });
+  if (!rows.length) return;
+  await supabase.from('health_samples').upsert(rows, { onConflict: 'client_id,kind,start_at,source' }).then(
+    () => {},
+    () => {},
+  );
+}
+
 /** Week shown before the real build (browser / Expo Go): clearly a sample. */
 export function sampleWeek(): DayActivity[] {
   const steps = [7420, 9810, 6230, 11240, 8890, 10460, 6120];

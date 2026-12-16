@@ -77,7 +77,7 @@ export default function CoachMoney() {
               <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10), paddingVertical: sc(10) }}>
                 <Press onPress={() => router.push(`/coach/client/${x.row.id}` as never)} style={{ flex: 1 }}>
                   <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10) }}>
-                    <Initials name={x.row.full_name} size={32} tone={x.overdue ? 'red' : 'ok'} />
+                    <Initials uid={x.row.id} name={x.row.full_name} size={32} tone={x.overdue ? 'red' : 'ok'} />
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Txt w={700} size={12.5} numberOfLines={1}>
                         {x.row.full_name}
@@ -192,7 +192,7 @@ export default function CoachMoney() {
           ltv.map((x) => (
             <Press key={x.r.id} onPress={() => router.push(`/coach/client/${x.r.id}` as never)}>
               <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10) }}>
-                <Initials name={x.r.full_name} size={28} />
+                <Initials uid={x.r.id} name={x.r.full_name} size={28} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Txt w={700} size={12.5} numberOfLines={1}>
                     {x.r.full_name}

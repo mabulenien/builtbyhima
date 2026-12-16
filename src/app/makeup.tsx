@@ -65,6 +65,14 @@ export default function MakeItUp() {
           ? `رجّعها: قصّرت اليوم (${SLIPS[slip].title.ar}). تعويضي غدًا: ${PICKS[pick].title.ar}${spun ? ' (اختيار العجلة)' : ''}`
           : `Make it up: I slipped today (${SLIPS[slip].title.en.toLowerCase()}). Tomorrow's make-up: ${PICKS[pick].title.en}${spun ? ' (wheel pick)' : ''}`;
       supabase.from('messages').insert({ client_id: uid, body }).then(() => {});
+      // saved for Hima's dashboard too (the slip shows on the client's card, red if the make-up is skipped)
+      supabase
+        .from('makeups')
+        .upsert({ client_id: uid, made: m.made, day: m.day, slip, pick, spun, done: false }, { onConflict: 'client_id,made' })
+        .then(
+          () => {},
+          () => {},
+        );
     }
   };
 
@@ -98,7 +106,15 @@ export default function MakeItUp() {
           </View>
         </Rise>
         <Btn glow title={L('home')} onPress={goBack} />
-        <Btn ghost title={L('change')} onPress={() => set({ makeups: validMakeUps(makeups).filter((x) => x.made !== today) })} />
+        <Btn
+          ghost
+          title={L('change')}
+          onPress={() => {
+            set({ makeups: validMakeUps(makeups).filter((x) => x.made !== today) });
+            const uid = session?.user.id;
+            if (uid && access === 'hima') supabase.from('makeups').delete().eq('client_id', uid).eq('made', today).then(() => {}, () => {});
+          }}
+        />
       </Shell>
     );
   }

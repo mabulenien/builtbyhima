@@ -41,6 +41,16 @@ export function MakeUpToday() {
         .from('messages')
         .insert({ client_id: uid, body: lang === 'ar' ? `رجّعتها: ${p.title.ar}، تم.` : `Made it up: ${p.title.en}, done.` })
         .then(() => {});
+    if (uid && access === 'hima')
+      supabase
+        .from('makeups')
+        .update({ done: true })
+        .eq('client_id', uid)
+        .eq('made', makeUp.made)
+        .then(
+          () => {},
+          () => {},
+        );
   };
 
   if (makeUp.done)

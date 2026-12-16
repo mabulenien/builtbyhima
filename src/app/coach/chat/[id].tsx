@@ -26,7 +26,7 @@ export default function CoachChat() {
           <IconBtn name="back" mirror onPress={goBack} label="back" />
           <Press style={{ flex: 1 }} onPress={() => (row ? router.push(`/coach/client/${id}` as never) : null)} accessibilityLabel={row?.full_name}>
             <Row gap={10}>
-              <Initials name={row?.full_name ?? ''} size={36} />
+              <Initials uid={id} name={row?.full_name ?? ''} size={36} />
               <View style={{ flex: 1 }}>
                 <Txt w={800} size={14} numberOfLines={1}>
                   {row?.full_name || k('noName')}

@@ -99,7 +99,7 @@ const GRACE_DAYS = 3;
 type Best = Record<string, { kg: number; reps: number }>;
 /** the better of two top sets: heavier, or as heavy with more reps */
 const better = (a: { kg: number; reps: number } | undefined, b: { kg: number; reps: number }) => (!a || b.kg > a.kg || (b.kg === a.kg && b.reps > a.reps) ? b : a);
-type Cached = { best?: Best; subs?: Sub[]; startDate: string; days: PlanDay[]; meals: MealPlan; checkins: Checkin[]; history: History; profile: Profile | null; trained: string[]; noWorkout?: boolean; noMeals?: boolean; today?: TodaySets; lastDay?: Record<string, string> };
+type Cached = { best?: Best; subs?: Sub[]; startDate: string; days: PlanDay[]; meals: MealPlan; checkins: Checkin[]; history: History; profile: Profile | null; trained: string[]; noWorkout?: boolean; noMeals?: boolean; today?: TodaySets; lastDay?: Record<string, string>; lastWorkout?: { date: string; dayId: string } };
 
 type Ctx = {
   access: Access;
@@ -591,6 +591,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         today: s.error && old.today ? old.today : today,
         trained: s.error && old.trained ? old.trained : [...new Set(rows.map((r) => r.performed_on))].sort().reverse(),
         lastDay: s.error ? (old.lastDay ?? latestDay) : latestDay,
+        // the newest day with sets on a plan workout (rows are newest first): where the plan carries on after a sign-in
+        lastWorkout: s.error
+          ? old.lastWorkout
+          : (() => {
+              const r = rows.find((x) => x.day_id);
+              return r ? { date: r.performed_on, dayId: String(r.day_id) } : undefined;
+            })(),
         // bests are kept on the phone too, so a record older than the 120 days read here still counts
         best: (() => {
           const out: Best = { ...(old.best ?? {}) };
@@ -662,6 +669,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     if (!pos || pos.start !== data.startDate || pos.i >= n) {
+      // signed in again with no saved place (owner, Dec 15): carry on after the last workout logged on this plan
+      const lw = data.lastWorkout;
+      const li = lw && lw.date >= data.startDate ? data.days.findIndex((x) => x.id === lw.dayId) : -1;
+      if (li >= 0) {
+        appSet({ planPos: { i: li, d: lw!.date, start: data.startDate } });
+        return;
+      }
       // first time (or a new plan): start where the old calendar had it, so nothing jumps
       const i = pos && pos.start === data.startDate ? 0 : (((daysSince(data.startDate) % n) + n) % n);
       appSet({ planPos: { i, d: today, start: data.startDate } });
@@ -672,12 +686,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     if (pos.d >= weekAgo) return;
     appSet({ planPos: { i: walkPlan(data.days, new Set(data.trained), pos.i, pos.d, weekAgo), d: weekAgo, start: data.startDate } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [planReady, app.hydrated, data.days, data.startDate, data.trained, pos?.i, pos?.d, pos?.start, dayKey]);
+  }, [planReady, app.hydrated, data.days, data.startDate, data.trained, data.lastWorkout, pos?.i, pos?.d, pos?.start, dayKey]);
 
   // keep the anchor on the server too, so signing out or a new phone doesn't lose a swap
   useEffect(() => {
     const prof = data.profile;
-    if (!uid || !pos || !prof || prof.role === 'coach') return;
+    // Hima trains with the app on his own account too, so his place is kept as well
+    if (!uid || !pos || !prof) return;
     const saved = prof.health_sync?.plan_pos;
     if (saved && saved.i === pos.i && saved.d === pos.d && saved.start === pos.start) return;
     const health_sync = { ...(prof.health_sync ?? {}), plan_pos: pos };
@@ -990,7 +1005,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         return 'photo_failed';
       }
       if (Object.keys(paths).length) await supabase.from('checkins').update(paths).eq('id', row.id);
-      await prunePhotos(uid, data.profile && !data.profile.coached ? (data.profile.health_sync?.restart_at as string | undefined) : null).catch(() => {});
+      await prunePhotos(uid, (data.profile?.health_sync?.restart_at as string | undefined) ?? null).catch(() => {});
       await refresh();
       return null;
     },
@@ -1177,7 +1192,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const p = data.profile;
     // Coach yourself "Start over" (owner, Dec 14): check-ins before the restart day stay saved but no longer
     // count; the first check-in after it is the new Before, and the weeks count from it
-    const restartAt = p && !p.coached && typeof p.health_sync?.restart_at === 'string' ? (p.health_sync.restart_at as string) : null;
+    // (Dec 15: Hima can restart a client's progress from the dashboard too; the package weeks keep their own dates)
+    const restartAt = p && typeof p.health_sync?.restart_at === 'string' ? (p.health_sync.restart_at as string) : null;
     const cis = restartAt ? data.checkins.filter((c) => c.checkin_date >= restartAt) : data.checkins;
     const start = restartAt
       ? (cis[0]?.weight_kg ?? app.weight)
@@ -1195,7 +1211,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     // a paid package runs on its own dates; a self-coached program pauses for comeback breaks
     const wPassed = onPackage ? passed : Math.max(0, passed - (app.pausedDays ?? 0));
     const total = onPackage ? p!.package_weeks! : Math.max(12, Math.floor(wPassed / 7) + 1);
-    const program = { week: Math.min(total, Math.floor(wPassed / 7) + 1), total, daysLeft: onPackage ? Math.max(0, total * 7 - passed) : 0, begin };
+    // an exact last day from Hima counts down to that day (the weeks hold the length rounded up)
+    const exactEnd = onPackage ? ((p as { package_end?: string | null }).package_end ?? null) : null;
+    const daysLeft = !onPackage ? 0 : exactEnd ? Math.max(0, -daysSince(exactEnd)) : Math.max(0, total * 7 - passed);
+    const program = { week: Math.min(total, Math.floor(wPassed / 7) + 1), total, daysLeft, begin };
 
     // streak: training days in a row, walking back from today over calendar days, in plan order.
     // A trained day counts. An untrained day whose plan slot was a rest day doesn't break it.
@@ -1235,7 +1254,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       if (p.role === 'coach') return 'coach';
       const now = Date.now();
       const live = (x: Sub) => !x.revoked_at && (!x.expires_at || Date.parse(x.expires_at) > now);
-      const pkgEnd = p.package_start && p.package_weeks ? localDate(p.package_start).getTime() + (p.package_weeks * 7 + GRACE_DAYS) * DAY : 0;
+      // an exact last day set by Hima (Dec 15): access ends when that day is over, no grace days
+      const exactEnd = (p as { package_end?: string | null }).package_end;
+      const pkgEnd = p.package_start && p.package_weeks ? (exactEnd ? localDate(exactEnd).getTime() + DAY : localDate(p.package_start).getTime() + (p.package_weeks * 7 + GRACE_DAYS) * DAY) : 0;
       // a running 1-on-1 package always counts, whatever "coached" says (it must never lock a Hima client out)
       if (pkgEnd > now || (data.subs ?? []).some((x) => x.kind === 'hima' && live(x))) return 'hima';
       if ((data.subs ?? []).some((x) => x.kind === 'self' && live(x))) return 'self';

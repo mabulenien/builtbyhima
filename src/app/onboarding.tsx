@@ -22,7 +22,11 @@ export default function Onboarding() {
   const d = useDir();
   const [step, setStep] = useState(1);
   // opened from Profile > My details: everything is already answered, and Finish saves and goes back
-  const edit = useLocalSearchParams<{ edit?: string }>().edit === '1';
+  const params = useLocalSearchParams<{ edit?: string; invited?: string }>();
+  const edit = params.edit === '1';
+  // Hima activated this person's email (owner, Dec 15): what they get was picked by Hima, so the
+  // "With Hima / On my own" question is skipped (the server applies the activation at sign-up)
+  const invited = !edit && params.invited === '1';
   // nothing is chosen for the person: each answer is empty until they tap it
   const [picked, setPicked] = useState<Record<string, boolean>>(() =>
     edit ? { sex: true, goal: true, how: true, day: true, weight: true, height: true, goalW: true } : ({} as Record<string, boolean>),
@@ -51,6 +55,8 @@ export default function Onboarding() {
   // My details of a Hima client (a package bought or set by the coach): the coaching type is not theirs to
   // switch off here - "On my own" would drop them out of their package onto the paywall
   const prof = data.profile;
+  // signed in before finishing (a new account): the account already says how they are coached
+  const skipHow = invited || (!edit && !!data.session && !!prof && prof.role !== 'coach');
   const himaLocked = edit && !!prof && prof.role !== 'coach' && (data.access === 'hima' || (prof.coached && !!prof.package_start));
   const lockedMsg = () =>
     app.showToast(ar ? 'أنت مشترك في باقة التدريب مع هيما. لتغيير نوع التدريب، تواصل مع مدربك.' : "You're on a coaching package with Hima. To change how you're coached, message your coach.");
@@ -64,7 +70,7 @@ export default function Onboarding() {
     if (step === 1 && !knownName && !v.name.trim()) return app.showToast(ar ? 'اكتب اسمك' : 'Type your name');
     if (step === 1 && !picked.sex) return app.showToast(t('ob.pick'));
     if (step === 2 && !picked.goal) return app.showToast(t('ob.pick'));
-    if (step === 3 && !picked.how) return app.showToast(t('ob.pick'));
+    if (step === 3 && !picked.how && !skipHow) return app.showToast(t('ob.pick'));
     if (step === 4 && !picked.day) return app.showToast(t('ob.pick'));
     if (step === 5 && !(picked.weight && picked.height)) return app.showToast(t('ob.body.need'));
     // the goal weight must go the way the goal does
@@ -72,7 +78,7 @@ export default function Onboarding() {
       return app.showToast(ar ? 'لخسارة الدهون، اجعل الوزن المستهدف أقل من وزنك الحالي.' : 'To lose fat, set a goal weight below your current weight.');
     if (step === 5 && v.goal === 'muscle' && v.goalWeight < v.weight)
       return app.showToast(ar ? 'لبناء العضل، اجعل الوزن المستهدف مساويًا لوزنك الحالي أو أعلى منه.' : 'To build muscle, set a goal weight at or above your current weight.');
-    if (step < TOTAL) return setStep(step + 1);
+    if (step < TOTAL) return setStep(step + 1 === 3 && skipHow ? 4 : step + 1);
     if (edit && !data.session) {
       set(draft);
       success();
@@ -83,7 +89,7 @@ export default function Onboarding() {
       if (leaving.current) return;
       leaving.current = true;
       setTimeout(() => (leaving.current = false), 800);
-      router.push('/auth?mode=signup');
+      router.push((invited ? '/auth?mode=signup&invited=1' : '/auth?mode=signup') as never);
       return;
     }
     // signed in (a new account, or editing My details): save the answers now
@@ -94,7 +100,7 @@ export default function Onboarding() {
       sex: v.sex,
       goal: v.goal,
       // only sent when it really changes (never switched off for a Hima client)
-      ...(edit && (himaLocked || v.coached === prof?.coached) ? {} : { coached: v.coached }),
+      ...((edit && (himaLocked || v.coached === prof?.coached)) || skipHow ? {} : { coached: v.coached }),
       checkin_day: v.checkinDay,
       height_cm: v.height,
       // My details never changes the starting weight: the weight shown there is the latest check-in
@@ -116,7 +122,7 @@ export default function Onboarding() {
     set({ onboarded: true });
     router.replace('/(tabs)');
   };
-  const back = () => (step > 1 ? setStep(step - 1) : goBack());
+  const back = () => (step > 1 ? setStep(step - 1 === 3 && skipHow ? 2 : step - 1) : goBack());
 
   const titles: Record<number, StringKey> = {
     1: 'ob.name.title',

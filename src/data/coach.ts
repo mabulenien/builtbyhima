@@ -22,6 +22,12 @@ export type ClientRow = {
   package_name: string | null;
   package_weeks: number | null;
   package_start: string | null;
+  /** exact last day of Hima coaching, when the coach set one (wins over the weeks) */
+  package_end?: string | null;
+  /** the newest "Make it up" slip (last 2 weeks) */
+  last_slip?: Slip | null;
+  /** when the 30-day rule deleted their photos and files (server) */
+  files_cleared_at?: string | null;
   onboarded: boolean;
   created_at: string;
   last_checkin: string | null;
@@ -70,6 +76,8 @@ export type ClientDetail = {
   free_until?: string | null;
   /** a man allowed Hima to see his progress photos (women's photos are never shown to the coach) */
   share_photos?: boolean;
+  /** progress was restarted on this day: earlier check-ins stay saved but no longer count (Before = first one after it) */
+  restart_at?: string | null;
 };
 
 export type ChatMsg = { id: string; client_id: string; sender_id: string; body: string; created_at: string; read_at: string | null; state?: 'sending' | 'failed'; kind?: 'text' | 'voice' | 'photo' | 'card'; audio_path?: string | null; image_path?: string | null; duration_ms?: number | null; /** a voice note still on this phone (being sent, or a sample) */ local_uri?: string };
@@ -115,34 +123,53 @@ export const matchesClient = (r: Pick<ClientRow, 'full_name' | 'email'>, q: stri
 
 /** "2026-11-30" typed with any digits -> a real day, or null. */
 export function parseDay(s: string): string | null {
-  const v = latinDigits(s.trim()).replace(/[/.]/g, '-');
-  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(v);
+  const v = latinDigits(s.trim()).replace(/[/.\s]+/g, '-');
+  // year first (2027-03-01) or, as written in Egypt and the Gulf, day first (1-3-2027 = 1 March 2027)
+  const dm = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(v);
+  const m = dm ? [v, dm[3], dm[2], dm[1]] : /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(v);
   if (!m) return null;
   const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   if (dt.getFullYear() !== Number(m[1]) || dt.getMonth() !== Number(m[2]) - 1 || dt.getDate() !== Number(m[3])) return null;
   return ymd(dt);
 }
 
+type PkgDates = Pick<ClientRow, 'package_weeks' | 'package_start' | 'package_end'>;
+/**
+ * The package's last day (YYYY-MM-DD; "ends today" on it), or null with no package. An exact end day
+ * set by the coach wins over the weeks (weeks: start + weeks x 7, as it always was).
+ */
+export function pkgLastDay(r: PkgDates) {
+  if (!r.package_start || !r.package_weeks) return null;
+  return r.package_end ?? addDays(r.package_start, r.package_weeks * 7);
+}
+/** Days from one calendar day to another. */
+const between = (a: string, b: string) => Math.round((dateOf(b).getTime() - dateOf(a).getTime()) / DAY);
+
 export type Pkg = { state: 'none' | 'active' | 'ending' | 'ended'; daysLeft: number; week: number; weeks: number; pct: number; /** days until a renewed package starts (0 = already running) */ startsIn: number };
 
 /** Where the client's package stands today. "ending" = 7 days or fewer left. */
-export function pkg(r: Pick<ClientRow, 'package_weeks' | 'package_start'>): Pkg {
-  if (!r.package_weeks || !r.package_start) return { state: 'none', daysLeft: 0, week: 0, weeks: 0, pct: 0, startsIn: 0 };
-  const total = r.package_weeks * 7;
+export function pkg(r: PkgDates): Pkg {
+  const last = pkgLastDay(r);
+  if (!last || !r.package_start) return { state: 'none', daysLeft: 0, week: 0, weeks: 0, pct: 0, startsIn: 0 };
+  const total = Math.max(1, between(r.package_start, last));
+  const weeks = Math.max(1, Math.ceil(total / 7));
   const since = daysSince(r.package_start);
   const gone = Math.max(0, since);
+  // 0 on the last day ("ends today"); the day after, it has ended
   const daysLeft = total - gone;
-  const week = Math.min(r.package_weeks, Math.floor(gone / 7) + 1);
-  return { state: daysLeft < 0 ? 'ended' : daysLeft <= 7 ? 'ending' : 'active', daysLeft: Math.max(0, daysLeft), week, weeks: r.package_weeks, pct: Math.min(1, gone / total), startsIn: Math.max(0, -since) };
+  const week = Math.min(weeks, Math.floor(gone / 7) + 1);
+  return { state: daysLeft < 0 ? 'ended' : daysLeft <= 7 ? 'ending' : 'active', daysLeft: Math.max(0, daysLeft), week, weeks, pct: Math.min(1, gone / total), startsIn: Math.max(0, -since) };
 }
 
 /**
  * The day a renewed package starts: when the current package is still running, the new one
  * follows on after it ends (the client keeps the days they paid for); otherwise the payment day.
  */
-export function renewStart(r: Pick<ClientRow, 'package_weeks' | 'package_start'>, paidOn: string) {
-  if (!r.package_weeks || !r.package_start) return paidOn;
-  const end = addDays(r.package_start, r.package_weeks * 7);
+export function renewStart(r: PkgDates, paidOn: string) {
+  const last = pkgLastDay(r);
+  if (!last) return paidOn;
+  // weeks: the old last day is where the next package starts (as before); an exact end: the day after it
+  const end = r.package_end ? addDays(last, 1) : last;
   return end > paidOn ? end : paidOn;
 }
 
@@ -150,21 +177,63 @@ export function renewStart(r: Pick<ClientRow, 'package_weeks' | 'package_start'>
 export const adherence = (r: ClientRow) => (r.planned_days ? Math.min(1, r.trained_7d / r.planned_days) : null);
 
 export type Flag = {
-  kind: 'plan' | 'review' | 'unread' | 'late' | 'inactive' | 'ended' | 'ending' | 'new' | 'setup';
+  kind: 'plan' | 'review' | 'unread' | 'slip' | 'late' | 'inactive' | 'ended' | 'ending' | 'new' | 'setup';
   /** red = the client is slipping, lime = something to answer, soft = good to know */
   tone: 'red' | 'lime' | 'soft';
   text: CoachKey;
   n?: number;
+  /** a word put into the text as {p} (the make-up picked) */
+  p?: CoachKey;
 };
 
 /** Days after a package ends before the client counts as a past client (no more flags). */
 export const ARCHIVE_DAYS = 30;
 
-/** A past client: their package ended more than 30 days ago and nothing new is waiting. */
+/** Coaching was stopped by the coach (Stop coaching sets 0 weeks and keeps the start date). */
+export const stopped = (r: Pick<ClientRow, 'package_weeks' | 'package_start'>) => !!r.package_start && r.package_weeks === 0;
+
+/** A past client: coaching was stopped, or the package ended more than 30 days ago and nothing new is waiting. */
 export function archived(r: ClientRow) {
-  if (!r.package_start || !r.package_weeks) return false;
-  const end = addDays(r.package_start, r.package_weeks * 7);
+  if (stopped(r)) return true;
+  const end = pkgLastDay(r);
+  if (!end) return false;
   return daysSince(end) > ARCHIVE_DAYS && r.to_review === 0 && r.unread === 0;
+}
+
+/** A slip the client owned up to with "Make it up", and the make-up they took on for the next day. */
+export type Slip = { client_id: string; made: string; day: string; slip: 'workout' | 'food' | 'both'; pick: 'cardio' | 'carbs' | 'steps' | 'sets' | 'redo'; spun?: boolean | null; done: boolean };
+/** Sample slips for the demo clients: one made up, one still open, one missed. */
+export function demoSlips(rows: ClientRow[]): Slip[] {
+  const live = rows.filter((r) => !stopped(r)).slice(0, 3);
+  const t = ymd(new Date());
+  const day = (n: number) => addDays(t, n);
+  const out: Slip[] = [];
+  if (live[0]) out.push({ client_id: live[0].id, made: day(-1), day: t, slip: 'food', pick: 'carbs', spun: true, done: false });
+  if (live[1]) out.push({ client_id: live[1].id, made: day(-3), day: day(-2), slip: 'workout', pick: 'cardio', spun: false, done: true });
+  if (live[2]) out.push({ client_id: live[2].id, made: day(-4), day: day(-3), slip: 'both', pick: 'steps', spun: false, done: false });
+  return out;
+}
+/** A make-up whose day has passed without "I did it". */
+export const slipMissed = (s: Slip) => !s.done && daysSince(s.day) > 0;
+
+/** The last day the client was coached: the package's last day, or the day the coach stopped it. */
+export function endedOn(r: PkgDates) {
+  if (stopped(r)) return r.package_end ?? null;
+  return pkgLastDay(r);
+}
+/** Membership over (stopped, or its last day has passed): the Expired list. */
+export function expired(r: ClientRow) {
+  if (stopped(r)) return true;
+  const end = pkgLastDay(r);
+  return !!end && daysSince(end) > 0;
+}
+/** Photos and files of an expired client are deleted this many days after the last day, unless they renew. */
+export const WIPE_DAYS = 30;
+/** The day their photos and files go (null: not known, or already gone). */
+export function wipeOn(r: ClientRow) {
+  if (r.files_cleared_at) return null;
+  const end = endedOn(r);
+  return end ? addDays(end, WIPE_DAYS + 1) : null;
 }
 
 /** Everything about one client that needs the coach, most urgent first. */
@@ -181,6 +250,14 @@ export function flags(r: ClientRow): Flag[] {
     return out;
   }
   if (p.state === 'ended') out.push({ kind: 'ended', tone: 'red', text: 'fEnded' });
+  // "Make it up" (the last 3 days): a slip and its make-up for the next day; red when the make-up day passed undone
+  const sl = r.last_slip;
+  if (sl && daysSince(sl.made) <= 3) {
+    const pick = `mu_${sl.pick}` as CoachKey;
+    if (slipMissed(sl)) out.push({ kind: 'slip', tone: 'red', text: 'fSlipMissed', p: pick });
+    else if (!sl.done) out.push({ kind: 'slip', tone: 'lime', text: daysSince(sl.made) === 0 ? 'fSlipToday' : 'fSlip', p: pick });
+    // made up: nothing to do (it shows on the client's page)
+  }
   // a check-in is expected every 7 days; one day of grace before it counts as late
   const since = r.last_checkin ? daysSince(r.last_checkin) : daysSince(r.created_at);
   const late = since - 8;
@@ -206,7 +283,7 @@ export function status(f: Flag[]): Status {
 }
 
 /** Order for the "Needs you" list: things to answer first, then slipping clients, then notes. */
-const weight = (f: Flag) => ({ plan: 0, review: 0, unread: 1, late: 2, inactive: 3, ended: 4, ending: 5, new: 6, setup: 7 })[f.kind];
+const weight = (f: Flag) => ({ plan: 0, review: 0, unread: 1, slip: 2, late: 2, inactive: 3, ended: 4, ending: 5, new: 6, setup: 7 })[f.kind];
 /** The client needs the coach (the same test for Today's "Needs you" and the Clients filter). */
 export const needsYou = (r: ClientRow) => flags(r).length > 0;
 

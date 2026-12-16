@@ -12,6 +12,7 @@ import { limeShades, Mannequin } from '../../components/Mannequin';
 import { PlanWaiting } from '../../components/PlanWaiting';
 import { StartHere } from '../../components/StartHere';
 import { Spot } from '../../components/Tour';
+import { PicturePrompt } from '../../components/AvatarPicker';
 import { Screen } from '../../components/Screen';
 import { Label, Txt } from '../../components/Txt';
 import { Avatar, Bar, Btn, Card, IconBtn, Press, Rise, Ring, Row } from '../../components/ui';
@@ -106,6 +107,11 @@ export default function Home() {
             <IconBtn name="bell" onPress={() => router.push('/profile')} />
           </Row>
         </Row>
+      </Rise>
+
+      {/* everyone gets a picture: their photo or a character (owner, Dec 15) */}
+      <Rise i={0}>
+        <PicturePrompt />
       </Rise>
 
       {isCoach ? (

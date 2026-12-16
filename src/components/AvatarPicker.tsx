@@ -16,8 +16,8 @@ import { Txt } from './Txt';
 import { Btn, Press } from './ui';
 
 const W = {
-  title: ['Your avatar', 'صورتك الرمزية'],
-  sub: ['Shows on your profile and in Community.', 'تظهر في ملفك وفي المجتمع.'],
+  title: ['Your picture', 'صورتك'],
+  sub: ['Your photo, or a character if you prefer. Shows on your profile, in chat and in Community.', 'صورتك، أو شخصية إن كنت تفضّل. تظهر في ملفك وفي المحادثة وفي المجتمع.'],
   men: ['Men', 'رجال'],
   women: ['Women', 'نساء'],
   photo: ['Use my photo', 'استخدم صورتي'],
@@ -128,5 +128,42 @@ export function AvatarPicker({ open, onClose }: { open: boolean; onClose: () => 
         </ScrollView>
       </View>
     </Modal>
+  );
+}
+
+const P = {
+  title: ['Add your profile picture', 'أضف صورتك الشخصية'],
+  body: ['Use your own photo, or pick one of our characters if you prefer. It shows on your profile and in chat.', 'استخدم صورتك، أو اختر إحدى شخصياتنا إن كنت تفضّل ذلك. تظهر في ملفك وفي المحادثة.'],
+  coach: ['Use your own photo, or pick one of the characters. Your clients see it in chat.', 'استخدم صورتك، أو اختر إحدى الشخصيات. يراها عملاؤك في المحادثة.'],
+  add: ['Add picture', 'أضف صورة'],
+} as const;
+
+/** Home card for everyone without a picture yet: their photo, or a character if they'd rather not. Stays until one is picked. */
+export function PicturePrompt() {
+  const { c, avatar, isCoach } = useApp();
+  const d = useDir();
+  const L = useL(P);
+  const [open, setOpen] = useState(false);
+  if (avatar) return null;
+  return (
+    <>
+      <AvatarPicker open={open} onClose={() => setOpen(false)} />
+      <Press onPress={() => setOpen(true)} accessibilityLabel={L('title')}>
+        <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(12), borderRadius: sc(18), borderWidth: 1, borderColor: c.limeText, backgroundColor: c.panel, padding: sc(12) }}>
+          <View style={{ width: sc(46), height: sc(46), borderRadius: sc(23), backgroundColor: c.panel2, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="cam" size={sc(20)} color={c.limeText} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Txt w={800} size={13.5}>
+              {L('title')}
+            </Txt>
+            <Txt size={11} muted style={{ lineHeight: sc(16) }}>
+              {L(isCoach ? 'coach' : 'body')}
+            </Txt>
+          </View>
+          <Btn small title={L('add')} onPress={() => setOpen(true)} />
+        </View>
+      </Press>
+    </>
   );
 }

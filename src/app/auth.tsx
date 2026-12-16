@@ -25,7 +25,7 @@ try {
 
 // Account: create one at the end of onboarding, or log in on a new phone.
 export default function Auth() {
-  const { mode } = useLocalSearchParams<{ mode?: string }>();
+  const { mode, invited } = useLocalSearchParams<{ mode?: string; invited?: string }>();
   const app = useApp();
   const { c, t, coached } = app;
   const d = useDir();
@@ -64,7 +64,8 @@ export default function Auth() {
       ...(app.name.trim() ? { full_name: app.name.trim() } : {}),
       sex: app.sex,
       goal: app.goal,
-      coached: app.coached,
+      // activated by Hima: the account already has what Hima picked (the server set it at sign-up)
+      ...(invited === '1' ? {} : { coached: app.coached }),
       checkin_day: app.checkinDay,
       height_cm: app.height,
       // the starting weight is set once: an account that already has one keeps it
