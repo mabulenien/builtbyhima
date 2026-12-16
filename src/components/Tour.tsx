@@ -11,7 +11,7 @@ import { scrollBy } from '../lib/scrollTop';
 import { useApp } from '../state/app';
 import { useData } from '../state/data';
 import { openPlans } from '../state/preview';
-import { endTour, goStep, SpotNode, spots, useTourStep } from '../state/tour';
+import { endTour, goStep, SpotNode, spots, tourKind, useTourStep } from '../state/tour';
 import { sc } from '../theme/scale';
 import { Txt } from './Txt';
 import { Btn, Press } from './ui';
@@ -48,7 +48,9 @@ type Step = {
   /** pinned on screen (tab bar, top buttons): never scroll the page for it */
   fixed?: boolean;
   /** the short chunk this step belongs to (each page gets its own 1-4 marks) */
-  g: 'home' | 'train' | 'ex' | 'food';
+  g: 'home' | 'train' | 'ex' | 'food' | 'chat' | 'plan';
+  /** the last step's one button (Coach with Hima) */
+  done?: Txt2;
 };
 
 const HOME = (p: string) => p === '/' || p === '/index';
@@ -56,8 +58,10 @@ const TRAIN = (p: string) => p === '/train';
 const FOOD = (p: string) => p === '/food';
 const EX = (p: string) => p.startsWith('/exercise');
 
+const CHAT = (p: string) => p === '/coach';
+
 // Arabic is written on its own in Modern Standard Arabic.
-const STEPS: Step[] = [
+const SELF: Step[] = [
   {
     id: 'home.ring',
     g: 'home',
@@ -182,6 +186,87 @@ const STEPS: Step[] = [
   },
 ];
 
+// Coach with Hima (owner, Dec 16): started from the card under Hima's welcome in the chat (or Home's
+// "Start here"). It walks a new 1-on-1 client through exactly what the welcome asks: answer the questions,
+// send the photos, then where the plan arrives and the weekly routine.
+const HIMA: Step[] = [
+  {
+    id: 'home.start',
+    g: 'home',
+    at: HOME,
+    title: ['Start here with Hima', 'ابدأ من هنا مع هيما'],
+    body: [
+      'Three steps: answer Hima’s questions, send your photos, then Hima builds your plan. This card ticks each one off.',
+      'ثلاث خطوات: أجب عن أسئلة هيما، أرسل صورك، ثم يبني هيما خطتك. تؤشّر هذه البطاقة على كل خطوة تُنجزها.',
+    ],
+  },
+  {
+    id: 'tab.coach',
+    g: 'home',
+    fixed: true,
+    at: (p) => !CHAT(p),
+    tap: CHAT,
+    title: ['Your chat with Hima', 'محادثتك مع هيما'],
+    body: ['Tap Coach.', 'اضغط على «المدرب».'],
+  },
+  {
+    id: 'chat.welcome',
+    g: 'chat',
+    at: CHAT,
+    title: ['Hima’s first message', 'رسالة هيما الأولى'],
+    body: [
+      'It lists everything Hima needs to build your plan. Read it once, then answer point by point.',
+      'فيها كل ما يحتاجه هيما ليبني خطتك. اقرأها مرة، ثم أجب عنها نقطةً نقطة.',
+    ],
+  },
+  {
+    id: 'chat.input',
+    g: 'chat',
+    fixed: true,
+    at: CHAT,
+    title: ['Answer here', 'أجب هنا'],
+    body: [
+      'Write your answers in one message or several. A voice note works too: hold the mic.',
+      'اكتب إجاباتك في رسالة واحدة أو في عدة رسائل. ويمكنك إرسال رسالة صوتية: اضغط مطوّلًا على الميكروفون.',
+    ],
+  },
+  {
+    id: 'chat.attach',
+    g: 'chat',
+    fixed: true,
+    at: CHAT,
+    title: ['Send your photos', 'أرسل صورك'],
+    body: [
+      'Tap + to take or pick the photos Hima asks for. Only Hima sees them.',
+      'اضغط + لتلتقط الصور التي يطلبها هيما أو تختارها. لا يراها أحد غير هيما.',
+    ],
+  },
+  {
+    id: 'tab.train',
+    g: 'plan',
+    fixed: true,
+    at: CHAT,
+    title: ['Your plan lands here', 'هنا تصلك خطتك'],
+    body: [
+      'Once Hima has your answers, he builds your workout (Train) and your meals (Food). You’ll get a message the moment it’s ready.',
+      'حين تصل إجاباتك، يبني هيما تمرينك (التمرين) ووجباتك (التغذية). وستصلك رسالة فور جاهزيتها.',
+    ],
+  },
+  {
+    id: 'tab.home',
+    g: 'plan',
+    fixed: true,
+    last: true,
+    at: () => true,
+    done: ['Got it', 'فهمت'],
+    title: ['Every day, every week', 'كل يوم، وكل أسبوع'],
+    body: [
+      'Each day: fill your circle on Home. Each week: a quick check-in, so Hima can adjust your plan.',
+      'كل يوم: املأ دائرتك في الرئيسية. وكل أسبوع: متابعة سريعة، ليعدّل هيما خطتك.',
+    ],
+  },
+];
+
 const PAD = 6;
 const DIM = 'rgba(2,6,8,0.74)';
 const LIME = '#D4FF3F';
@@ -202,6 +287,7 @@ export function TourOverlay() {
   const ar = lang === 'ar' ? 1 : 0;
 
   // skip steps that do not apply to this person
+  const STEPS = tourKind() === 'hima' ? HIMA : SELF;
   const s = i == null ? null : STEPS[i];
   useEffect(() => {
     if (i != null && s?.selfOnly && !self) goStep(i + 1);
@@ -214,7 +300,7 @@ export function TourOverlay() {
 
   // the tour ends if they leave preview (bought or signed in to a paid account)
   useEffect(() => {
-    if (i != null && !preview) endTour();
+    if (i != null && !preview && tourKind() === 'self') endTour();
   }, [i, preview]);
 
   // find the marked element on screen, again and again (pages animate and scroll)
@@ -373,7 +459,11 @@ export function TourOverlay() {
           <Txt size={13} muted style={{ lineHeight: sc(19) }}>
             {s.body[ar]}
           </Txt>
-          {s.last ? (
+          {s.last && s.done ? (
+            <View style={{ alignItems: ar ? 'flex-start' : 'flex-end', marginTop: sc(4) }}>
+              <Btn small title={s.done[ar]} onPress={() => finish(false)} />
+            </View>
+          ) : s.last ? (
             <View style={{ flexDirection: ar ? 'row-reverse' : 'row', gap: sc(8), marginTop: sc(4) }}>
               <Btn ghost small title={ar ? 'تجوّل' : 'Look around'} style={{ flex: 1 }} onPress={() => finish(false)} />
               <Btn small title={ar ? 'الباقات' : 'See plans'} style={{ flex: 1 }} onPress={() => finish(true)} />

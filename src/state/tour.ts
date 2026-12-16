@@ -4,7 +4,9 @@
 
 import { useSyncExternalStore } from 'react';
 
+export type TourKind = 'self' | 'hima';
 let step: number | null = null;
+let kind: TourKind = 'self';
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
@@ -18,9 +20,13 @@ export const tourStore = {
   get: () => step,
 };
 
+/** Which tour runs: Coach yourself (looking around before paying) or Coach with Hima (a new 1-on-1 client). */
+export const tourKind = () => kind;
+
 export const useTourStep = () => useSyncExternalStore(tourStore.subscribe, tourStore.get, tourStore.get);
 
-export function startTour() {
+export function startTour(k: TourKind = 'self') {
+  kind = k;
   step = 0;
   emit();
 }
@@ -36,3 +42,8 @@ export function endTour() {
 /** Marked elements (by id) the tour can point at. */
 export type SpotNode = { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void };
 export const spots = new Map<string, SpotNode>();
+
+// web test builds only: lets a test start a tour without an account
+if (typeof __DEV__ !== 'undefined' && __DEV__ && typeof window !== 'undefined') {
+  (window as unknown as { __bbhTour?: typeof startTour }).__bbhTour = startTour;
+}

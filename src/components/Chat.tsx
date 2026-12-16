@@ -1,5 +1,5 @@
 import * as ImagePicker from "expo-image-picker";
-import { useIsFocused } from "expo-router";
+import { router, useIsFocused } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Image,
@@ -20,6 +20,8 @@ import { useApp, useDir } from "../state/app";
 import { useThread, type ProgressCard } from "../state/coach";
 import { useData } from "../state/data";
 import { supabase } from "../lib/supabase";
+import { startTour } from "../state/tour";
+import { Spot } from "./Tour";
 import { sc } from "../theme/scale";
 import { useWhen } from "./CoachUI";
 import { Btn } from "./ui";
@@ -143,6 +145,7 @@ export function Chat({
     .reverse()
     .find((m) => m.sender_id === me && m.read_at && !m.state)?.id;
   const lastMine = [...msgs].reverse().find((m) => m.sender_id === me)?.id;
+  const welcomeId = msgs.find((m) => m.sender_id !== me && (m.body.startsWith("Welcome to 1-on-1 coaching") || m.body.startsWith("أهلًا بك في التدريب الخاص")))?.id;
 
   return (
     <KeyboardAvoidingView
@@ -215,6 +218,7 @@ export function Chat({
           </View>
         ) : null}
         {msgs.map((m, i) => {
+          // Hima's welcome: the guided tour points at it
           const mine = m.sender_id === me;
           const prev = msgs[i - 1];
           const newDay =
@@ -224,7 +228,7 @@ export function Chat({
           // the "tail" corner sits on the sender's side
           const tailLeft = mine === rtl;
           return (
-            <View key={m.id} style={{ marginTop: joined ? 0 : sc(6) }}>
+            <Spot key={m.id} id={m.id === welcomeId ? "chat.welcome" : `msg:${m.id}`} style={{ marginTop: joined ? 0 : sc(6) }}>
               {newDay ? (
                 <Txt
                   size={10.5}
@@ -344,7 +348,7 @@ export function Chat({
                   {k("seen")}
                 </Txt>
               ) : null}
-            </View>
+            </Spot>
           );
         })}
       </ScrollView>
@@ -384,6 +388,7 @@ export function Chat({
             />
           ) : (
             <>
+              <Spot id="chat.attach">
               <Press
                 onPress={() => {
                   Keyboard.dismiss();
@@ -404,7 +409,9 @@ export function Chat({
                   <Icon name="plus" size={sc(18)} color={c.fg} />
                 </View>
               </Press>
-              <View
+              </Spot>
+              <Spot
+                id="chat.input"
                 style={{
                   flex: 1,
                   borderRadius: sc(22),
@@ -449,7 +456,7 @@ export function Chat({
                     textAlign: d.start,
                   }}
                 />
-              </View>
+              </Spot>
               {text.trim() ? (
                 <Press
                   onPress={submit}
@@ -698,6 +705,7 @@ function CardBubble({ body, mine }: { body: string; mine: boolean }) {
     p = JSON.parse(body);
   } catch {}
   if (!p) return null;
+  if ((p as unknown as { type?: string }).type === "tour") return <TourCard mine={mine} />;
   const fg = mine ? c.onLime : c.fg;
   const sub = mine ? c.onLime : c.muted;
   const stat = (v: string, l: string) => (
@@ -760,6 +768,33 @@ function CardBubble({ body, mine }: { body: string; mine: boolean }) {
         {stat(String(p.streak), rtl ? "أيام متتالية" : "streak")}
         {stat(String(p.workouts), rtl ? "تمارين" : "workouts")}
       </View>
+    </View>
+  );
+}
+
+// Under Hima's welcome (owner, Dec 16): one tap starts the "Coach with Hima" tour inside the app.
+function TourCard({ mine }: { mine: boolean }) {
+  const { c, rtl, isCoach } = useApp();
+  const fg = mine ? c.onLime : c.fg;
+  const go = () => {
+    if (isCoach) return;
+    router.navigate("/(tabs)" as never);
+    setTimeout(() => startTour("hima"), 600);
+  };
+  return (
+    <View style={{ width: sc(230), gap: sc(8), paddingVertical: sc(2) }}>
+      <Txt w={800} size={10} color={mine ? c.onLime : c.limeText}>
+        {rtl ? "جولة سريعة · دقيقة واحدة" : "QUICK TOUR · 1 MIN"}
+      </Txt>
+      <Txt w={800} size={15} color={fg}>
+        {rtl ? "ابدأ من هنا مع هيما" : "Start here with Hima"}
+      </Txt>
+      <Txt size={12.5} color={mine ? c.onLime : c.muted} style={{ lineHeight: sc(18) }}>
+        {rtl
+          ? "سأريك خطوة بخطوة كيف ترسل ما أحتاجه، وأين تصلك خطتك، وما عليك فعله كل يوم."
+          : "I’ll show you, step by step, how to send what I need, where your plan arrives, and what to do each day."}
+      </Txt>
+      {isCoach ? null : <Btn small title={rtl ? "ابدأ الجولة" : "Start the tour"} onPress={go} />}
     </View>
   );
 }
