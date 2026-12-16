@@ -516,7 +516,7 @@ export default function CoachClient() {
 
       {/* recovery from the watch + Make it up slips (owner, Dec 15) */}
       <Rise i={3}>
-        <ClientTracking clientId={id} />
+        <ClientTracking clientId={id} days={detail?.workout?.days ?? null} />
       </Rise>
 
       <Rise i={3} style={{ gap: sc(8) }}>

@@ -4,6 +4,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { addDays, Slip, slipMissed, ymd } from '../data/coach';
+import { libById, library } from '../data/library';
+import type { PlanDay } from '../data/plan';
 import { CoachKey, useK } from '../i18n/coach';
 import { supabase } from '../lib/supabase';
 import { useApp, useDir } from '../state/app';
@@ -11,12 +13,14 @@ import { useCoach } from '../state/coach';
 import { sc } from '../theme/scale';
 import { shortDate } from './CoachUI';
 import { Label, Txt } from './Txt';
-import { Card } from './ui';
+import { Card, Press } from './ui';
 
-type Kind = 'sleep_min' | 'resting_hr' | 'hrv' | 'steps';
+type Kind = 'sleep_min' | 'resting_hr' | 'hrv' | 'steps' | 'meals_done' | 'meals_planned' | 'water_ml' | 'water_goal';
 type Day = { day: string } & Partial<Record<Kind, number>>;
 
-const KINDS: Kind[] = ['sleep_min', 'resting_hr', 'hrv', 'steps'];
+const KINDS: Kind[] = ['sleep_min', 'resting_hr', 'hrv', 'steps', 'meals_done', 'meals_planned', 'water_ml', 'water_goal'];
+/** sets logged on one day: the plan workout and each exercise's sets */
+type Trained = { day: string; dayId: string | null; sets: { ex: string; kg: number; reps: number }[] };
 
 /** A believable sample week for the demo clients (a short night two days ago). */
 function sampleDays(seed: string): Day[] {
@@ -32,9 +36,29 @@ function sampleDays(seed: string): Day[] {
       resting_hr: Math.round((short ? 63 : 57) + r() * 4),
       hrv: Math.round((short ? 38 : 52) + r() * 10),
       steps: Math.round(5500 + r() * 6000),
+      meals_done: i === 6 ? 2 : i === 3 ? 3 : 4,
+      meals_planned: 4,
+      water_ml: Math.round(1800 + r() * 1500),
+      water_goal: 3000,
     };
   });
 }
+
+function sampleTrained(days: PlanDay[]): Trained[] {
+  const t = ymd(new Date());
+  const work = days.filter((d) => !d.rest);
+  return [-6, -5, -3, -2, -1].map((k, i) => {
+    const d = work[i % Math.max(1, work.length)];
+    const exs = d?.exercises.length ? d.exercises : library.slice(i * 4, i * 4 + 4).map((e) => ({ id: e.id, bodyweight: false }));
+    return {
+      day: addDays(t, k),
+      dayId: d?.id ?? null,
+      sets: exs.slice(0, 4).flatMap((e, j) => [0, 1, 2].map(() => ({ ex: e.id, kg: e.bodyweight ? 0 : 40 + j * 10, reps: 10 }))),
+    };
+  });
+}
+
+const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 
 /** Last value against the average of the days before it: good / fair / low (null = not enough data). */
 export function recovery(days: Day[]): 'good' | 'ok' | 'low' | null {
@@ -59,7 +83,7 @@ export function recovery(days: Day[]): 'good' | 'ok' | 'low' | null {
   return score >= 1 ? 'good' : score <= -1 ? 'low' : 'ok';
 }
 
-export function ClientTracking({ clientId }: { clientId: string }) {
+export function ClientTracking({ clientId, days: planDays }: { clientId: string; days?: PlanDay[] | null }) {
   const { c, n, lang } = useApp();
   const d = useDir();
   const k = useK();
@@ -67,6 +91,10 @@ export function ClientTracking({ clientId }: { clientId: string }) {
   const [loaded, setDays] = useState<Day[] | null>(null);
   const sample = useMemo(() => (demo ? sampleDays(clientId) : null), [demo, clientId]);
   const days = sample ?? loaded;
+  const [trainedLive, setTrained] = useState<Trained[] | null>(null);
+  const trainedSample = useMemo(() => (demo ? sampleTrained(planDays ?? []) : null), [demo, planDays]);
+  const trained = trainedSample ?? trainedLive;
+  const [open, setOpen] = useState<string | null>(null);
 
   useEffect(() => {
     if (demo) return;
@@ -92,6 +120,27 @@ export function ClientTracking({ clientId }: { clientId: string }) {
           setDays([...by.values()].sort((a, b) => (a.day < b.day ? -1 : 1)));
         },
         () => live && setDays([]),
+      );
+    supabase
+      .from('set_logs')
+      .select('exercise_id, performed_on, set_no, kg, reps, day_id')
+      .eq('client_id', clientId)
+      .gte('performed_on', addDays(ymd(new Date()), -6))
+      .order('performed_on')
+      .order('set_no')
+      .then(
+        ({ data }) => {
+          if (!live) return;
+          const by = new Map<string, Trained>();
+          for (const x of (data ?? []) as { exercise_id: string; performed_on: string; kg: number; reps: number; day_id: string | null }[]) {
+            const t = by.get(x.performed_on) ?? { day: x.performed_on, dayId: null, sets: [] };
+            t.dayId ??= x.day_id;
+            t.sets.push({ ex: x.exercise_id, kg: Number(x.kg), reps: x.reps });
+            by.set(x.performed_on, t);
+          }
+          setTrained([...by.values()]);
+        },
+        () => live && setTrained([]),
       );
     return () => {
       live = false;
@@ -165,6 +214,81 @@ export function ClientTracking({ clientId }: { clientId: string }) {
             </Txt>
           </View>
         )}
+      </Card>
+
+      <Label>{k('weekTitle')}</Label>
+      <Card padV={4}>
+        {(() => {
+          const t = ymd(new Date());
+          const list = Array.from({ length: 7 }, (_, i) => addDays(t, -i));
+          const exName = (id: string) => {
+            const e = planDays?.flatMap((d) => [...d.exercises, ...d.abs]).find((x) => x.id === id) ?? libById(id);
+            return e ? (lang === 'ar' ? e.ar : e.en) : id;
+          };
+          return list.map((day, i) => {
+            const h = days?.find((x) => x.day === day);
+            const tr = trained?.find((x) => x.day === day);
+            const pd = tr?.dayId ? planDays?.find((x) => x.id === tr.dayId) : null;
+            const mealsTxt = h?.meals_planned ? `${n(h.meals_done ?? 0)}/${n(h.meals_planned)}` : '–';
+            const mealsOk = h?.meals_planned ? (h.meals_done ?? 0) >= h.meals_planned - 1 : null;
+            const waterTxt = h?.water_ml != null ? k('litres', { n: n(Math.round(h.water_ml / 100) / 10) }) : '–';
+            const waterOk = h?.water_ml != null && h.water_goal ? h.water_ml >= h.water_goal * 0.8 : null;
+            const isOpen = open === day && !!tr;
+            const cell = (label: string, value: string, ok: boolean | null) => (
+              <View style={{ flex: 1 }}>
+                <Txt size={9.5} muted>
+                  {label}
+                </Txt>
+                <Txt size={12} w={700} color={ok === false ? c.orange : ok ? c.limeText : undefined}>
+                  {value}
+                </Txt>
+              </View>
+            );
+            // group the day's sets by exercise: "Bench press 60x10, 60x9"
+            const groups = new Map<string, string[]>();
+            for (const x of tr?.sets ?? []) (groups.get(x.ex) ?? groups.set(x.ex, []).get(x.ex)!).push(x.kg ? `${n(x.kg)}×${n(x.reps)}` : `${n(x.reps)}`);
+            return (
+              <View key={day} style={{ paddingVertical: sc(9), borderTopWidth: i ? 1 : 0, borderTopColor: c.line, gap: sc(6) }}>
+                <Press onPress={() => setOpen(isOpen ? null : day)} accessibilityLabel={day} haptic={false}>
+                  <View style={{ gap: sc(6) }}>
+                    <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(8) }}>
+                      <Txt size={12.5} w={800} style={{ width: sc(64) }}>
+                        {i === 0 ? cap(k('today')) : i === 1 ? cap(k('yesterday')) : n(shortDate(day, lang))}
+                      </Txt>
+                      <Txt size={12} w={700} color={tr ? c.limeText : c.muted} style={{ flex: 1 }} numberOfLines={1}>
+                        {tr ? `${pd ? (lang === 'ar' ? pd.ar : pd.en) : k('workoutDone')} · ${k('setsN', { n: n(tr.sets.length) })}` : k('noWorkoutDay')}
+                      </Txt>
+                      {tr ? <Txt size={11} muted>{isOpen ? '▲' : '▼'}</Txt> : null}
+                    </View>
+                    <View style={{ flexDirection: d.row, gap: sc(8) }}>
+                      {cell(k('weekMeals'), mealsTxt, mealsOk)}
+                      {cell(k('weekWater'), waterTxt, waterOk)}
+                      {cell(k('trackSteps'), h?.steps != null ? n(Math.round(h.steps).toLocaleString('en-US')) : '–', null)}
+                      {cell(k('trackSleep'), h?.sleep_min ? k('hours', { n: n(Math.round((h.sleep_min / 60) * 10) / 10) }) : '–', h?.sleep_min ? h.sleep_min >= 360 : null)}
+                    </View>
+                  </View>
+                </Press>
+                {isOpen ? (
+                  <View style={{ gap: sc(4), paddingTop: sc(2) }}>
+                    {[...groups.entries()].map(([ex, sets]) => (
+                      <View key={ex} style={{ flexDirection: d.row, gap: sc(8) }}>
+                        <Txt size={11.5} w={600} style={{ flex: 1 }} numberOfLines={1}>
+                          {exName(ex)}
+                        </Txt>
+                        <Txt size={11.5} muted>
+                          {sets.join('  ')}
+                        </Txt>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+              </View>
+            );
+          });
+        })()}
+        <Txt size={10.5} muted style={{ paddingBottom: sc(6) }}>
+          {k('weekD')}
+        </Txt>
       </Card>
 
       <Label>{k('slipsTitle')}</Label>
