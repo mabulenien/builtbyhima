@@ -48,8 +48,10 @@ begin
     insert into public.messages(client_id, sender_id, body)
     values (new.id, coach, case when new.lang = 'ar' then ar else en end);
   end if;
-  -- the tour card, once
-  if not exists (select 1 from public.messages m where m.client_id = new.id and m.kind = 'card' and m.body like '%"tour":"hima"%') then
+  -- the tour card, once. Only after the app update that can show it is on phones (an older app would show
+  -- a broken card): switched on with app_config hima_tour_card = 'on'.
+  if exists (select 1 from public.app_config c where c.key = 'hima_tour_card' and c.value = 'on')
+     and not exists (select 1 from public.messages m where m.client_id = new.id and m.kind = 'card' and m.body like '%"tour":"hima"%') then
     insert into public.messages(client_id, sender_id, body, kind, created_at)
     values (new.id, coach, card, 'card', now() + interval '1 second');
   end if;
@@ -64,3 +66,6 @@ drop trigger if exists welcome_hima_client on public.profiles;
 create trigger welcome_hima_client
   after insert or update of coached, package_start on public.profiles
   for each row execute function private.welcome_hima_client();
+
+-- off until the app update with the tour card is published
+insert into public.app_config(key, value) values ('hima_tour_card', 'off') on conflict (key) do nothing;
