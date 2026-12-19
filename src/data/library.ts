@@ -385,6 +385,8 @@ const rows: Row[] = [
   ['ball-hamstring-curl', 'Stability ball hamstring curl', 'ثني الساق على كرة التوازن', 'hams', 'hams', 3, '12', 'stability ball hamstring leg curl swiss ball خلفية كرة', { secondary: 'glutes', file: 'ballhamcurl', where: 'both' }],
   ['machine-triceps-extension', 'Machine triceps extension', 'جهاز مد الترايسبس', 'triceps', 'arms', 3, '12', 'machine triceps extension seated جهاز ترايسبس', { file: 'machtriext', where: 'gym' }],
   ['cable-reverse-crunch', 'Cable reverse crunch', 'الكرانش العكسي بالكابل', 'abs', 'abs', 3, '12', 'cable reverse crunch ankle strap كرانش عكسي كابل', { file: 'cablerevcrunch', where: 'gym' }],
+  ['kettlebell-halo', 'Kettlebell halo', 'هالو بالكيتل بل حول الرأس', 'shoulders', 'delts', 3, '8', 'kettlebell halo shoulder mobility circle around head هالو كيتل بل كتف', { secondary: 'abs', file: 'kbhalo', where: 'both' }],
+  ['two-hand-db-overhead-ext', 'Two-hand dumbbell overhead extension', 'تمديد الترايسبس فوق الرأس بدمبل باليدين', 'triceps', 'arms', 3, '12', 'two hand dumbbell overhead triceps extension standing ترايسبس دمبل فوق الراس باليدين', { file: 'dbohext2', where: 'both' }],
 ];
 
 export const library: LibEx[] = rows.map(([id, en, ar, group, primary, sets, reps, alt, opt]) => ({ id, en, ar, group, primary, sets, reps, alt, ...opt }));
