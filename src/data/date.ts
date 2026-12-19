@@ -15,6 +15,12 @@ export function longDate(d: Date, lang: Lang) {
   return `${daysEn[weekIndex(d)]}, ${d.getDate()} ${monthsEn[d.getMonth()]}`;
 }
 
+/** "Sat, 19 Dec": fits beside the Home header buttons on a small phone. */
+export function shortDay(d: Date, lang: Lang) {
+  if (lang === 'ar') return `${daysAr[weekIndex(d)]} ${toArabicDigits(String(d.getDate()))} ${monthsAr[d.getMonth()]}`;
+  return `${daysEn[weekIndex(d)].slice(0, 3)}, ${d.getDate()} ${monthsEn[d.getMonth()].slice(0, 3)}`;
+}
+
 /** The next 6 days starting today, for the Train week strip. */
 export function nextDays(count = 6) {
   const out: Date[] = [];

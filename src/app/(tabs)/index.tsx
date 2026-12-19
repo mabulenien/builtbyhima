@@ -16,7 +16,7 @@ import { PicturePrompt } from '../../components/AvatarPicker';
 import { Screen } from '../../components/Screen';
 import { Label, Txt } from '../../components/Txt';
 import { Avatar, Bar, Btn, Card, IconBtn, Press, Rise, Ring, Row } from '../../components/ui';
-import { longDate } from '../../data/date';
+import { shortDay } from '../../data/date';
 import { messageText, motivKey } from '../../data/motivationPick';
 import { quotes, selfTips } from '../../data/sample';
 import { dayList, dayMuscles } from '../../data/plan';
@@ -91,7 +91,7 @@ export default function Home() {
             <Avatar name={name || 'B'} onPress={() => router.push('/profile')} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Txt size={11} muted numberOfLines={1}>
-                {longDate(new Date(), lang)}
+                {shortDay(new Date(), lang)}
               </Txt>
               <Txt w={800} size={16} numberOfLines={1}>
                 {first ? t('home.hi', { name: first }) : t('home.hiThere')}

@@ -132,36 +132,40 @@ export function AvatarPicker({ open, onClose }: { open: boolean; onClose: () => 
 }
 
 const P = {
-  title: ['Add your profile picture', 'أضف صورتك الشخصية'],
-  body: ['Use your own photo, or pick one of our characters if you prefer. It shows on your profile and in chat.', 'استخدم صورتك، أو اختر إحدى شخصياتنا إن كنت تفضّل ذلك. تظهر في ملفك وفي المحادثة.'],
-  coach: ['Use your own photo, or pick one of the characters. Your clients see it in chat.', 'استخدم صورتك، أو اختر إحدى الشخصيات. يراها عملاؤك في المحادثة.'],
-  add: ['Add picture', 'أضف صورة'],
+  title: ['Add your picture', 'أضف صورتك'],
+  body: ['Photo or character', 'صورة أو شخصية'],
+  coach: ['Your clients see it in chat', 'يراها عملاؤك في المحادثة'],
+  add: ['Add', 'أضف'],
+  later: ['Not now', 'ليس الآن'],
 } as const;
 
 /** Home card for everyone without a picture yet: their photo, or a character if they'd rather not. Stays until one is picked. */
 export function PicturePrompt() {
-  const { c, avatar, isCoach } = useApp();
+  const { c, avatar, isCoach, set, pictureLater } = useApp();
   const d = useDir();
   const L = useL(P);
   const [open, setOpen] = useState(false);
-  if (avatar) return null;
+  if (avatar || pictureLater) return null;
   return (
     <>
       <AvatarPicker open={open} onClose={() => setOpen(false)} />
       <Press onPress={() => setOpen(true)} accessibilityLabel={L('title')}>
-        <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(12), borderRadius: sc(18), borderWidth: 1, borderColor: c.limeText, backgroundColor: c.panel, padding: sc(12) }}>
-          <View style={{ width: sc(46), height: sc(46), borderRadius: sc(23), backgroundColor: c.panel2, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="cam" size={sc(20)} color={c.limeText} />
+        <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10), borderRadius: sc(18), backgroundColor: c.panel, paddingVertical: sc(10), paddingHorizontal: sc(12) }}>
+          <View style={{ width: sc(38), height: sc(38), borderRadius: sc(19), backgroundColor: c.limeSoft, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="cam" size={sc(17)} color={c.limeText} />
           </View>
-          <View style={{ flex: 1 }}>
-            <Txt w={800} size={13.5}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Txt w={800} size={13.5} numberOfLines={1}>
               {L('title')}
             </Txt>
-            <Txt size={11} muted style={{ lineHeight: sc(16) }}>
+            <Txt size={11} muted numberOfLines={2}>
               {L(isCoach ? 'coach' : 'body')}
             </Txt>
           </View>
           <Btn small title={L('add')} onPress={() => setOpen(true)} />
+          <Press onPress={() => set({ pictureLater: true })} accessibilityLabel={L('later')} hitSlop={10}>
+            <Icon name="close" size={sc(15)} color={c.muted} />
+          </Press>
         </View>
       </Press>
     </>

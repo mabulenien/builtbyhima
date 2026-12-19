@@ -59,6 +59,8 @@ type Persisted = {
   avatarSent?: string;
   /** the avatar already saved to the person's profile ('<user id>:<choice>'), so the coach and chat can show it */
   avatarSaved?: string;
+  /** closed the Home 'Add your picture' card (they can still add one in Profile) */
+  pictureLater?: boolean;
   /** longest run of training days so far */
   bestStreak?: number;
   /** self-coached users: the program they are running */

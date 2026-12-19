@@ -23,6 +23,7 @@ import { ErrorBoundary } from '../components/ErrorBoundary';
 import { TourAuto, TourOverlay } from '../components/Tour';
 import { setPreview } from '../state/preview';
 import { useSaveMyFace } from '../data/faces';
+import { useDaySync } from '../data/daySync';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -143,6 +144,8 @@ function Root() {
 /** Keeps the person's picture on their profile (for the coach and the chat). */
 function SaveMyFace() {
   useSaveMyFace();
+  // a Hima client's meals ticked and water today, for the coach's view
+  useDaySync();
   return null;
 }
 
