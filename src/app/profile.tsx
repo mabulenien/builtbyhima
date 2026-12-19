@@ -22,6 +22,7 @@ import { useK } from '../i18n/coach';
 import { useL } from '../i18n/local';
 import { useApp, useDir } from '../state/app';
 import { freeActive, useData } from '../state/data';
+import { startTour } from '../state/tour';
 import { sc } from '../theme/scale';
 
 const W = {
@@ -313,6 +314,22 @@ export default function Profile() {
               {chev}
             </ItemRow>
           </Press>
+          {!app.isCoach ? (
+            <>
+              <Divider />
+              {/* replay the in-app tour (Dec 19): Coach with Hima for 1-on-1 clients, Coach yourself for everyone else */}
+              <Press
+                onPress={() => {
+                  router.navigate('/(tabs)' as never);
+                  setTimeout(() => startTour(app.coached ? 'hima' : 'self', data.preview), 600);
+                }}
+              >
+                <ItemRow icon="play" title={app.lang === 'ar' ? 'أعِد جولة التطبيق' : 'Replay the app tour'}>
+                  {chev}
+                </ItemRow>
+              </Press>
+            </>
+          ) : null}
           {!app.coached && !app.isCoach ? (
             <>
               <Divider />

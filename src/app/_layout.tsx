@@ -20,7 +20,7 @@ import { Intro } from '../components/Intro';
 import { Reminders } from '../components/Reminders';
 import { PushToken } from '../components/PushToken';
 import { ErrorBoundary } from '../components/ErrorBoundary';
-import { TourOverlay } from '../components/Tour';
+import { TourAuto, TourOverlay } from '../components/Tour';
 import { setPreview } from '../state/preview';
 import { useSaveMyFace } from '../data/faces';
 
@@ -46,7 +46,7 @@ function useRootGuard(ready: boolean) {
     if (!ready || !authReady) return;
     if (preview) {
       // first the tour (once per phone), then everything may be looked at
-      if (!toured && top === '(tabs)') return router.replace('/tour' as never);
+      if (!session && !toured && top === '(tabs)') return router.replace('/tour' as never);
       if (LOOK_OK.has(top) || (session && top === 'profile')) return;
       router.replace(`/pro?tab=${previewTab}&preview=1` as never);
       return;
@@ -133,6 +133,7 @@ function Root() {
       <PushToken />
       <PreviewSync />
       <TourOverlay />
+      {session ? <TourAuto /> : null}
       {session ? <SaveMyFace /> : null}
       <Intro />
     </View>

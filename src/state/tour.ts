@@ -7,6 +7,7 @@ import { useSyncExternalStore } from 'react';
 export type TourKind = 'self' | 'hima';
 let step: number | null = null;
 let kind: TourKind = 'self';
+let fromPreview = false;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
@@ -22,11 +23,14 @@ export const tourStore = {
 
 /** Which tour runs: Coach yourself (looking around before paying) or Coach with Hima (a new 1-on-1 client). */
 export const tourKind = () => kind;
+/** the tour was started while looking around before paying (it ends if they buy meanwhile) */
+export const tourFromPreview = () => fromPreview;
 
 export const useTourStep = () => useSyncExternalStore(tourStore.subscribe, tourStore.get, tourStore.get);
 
-export function startTour(k: TourKind = 'self') {
+export function startTour(k: TourKind = 'self', inPreview = false) {
   kind = k;
+  fromPreview = inPreview;
   step = 0;
   emit();
 }

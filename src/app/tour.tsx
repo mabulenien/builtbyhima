@@ -18,7 +18,7 @@ export default function TourStart() {
     set({ toured: true, preview: true, ...(session ? {} : { coached: false }) });
     router.replace('/(tabs)' as never);
     // not cleared on unmount: this page is gone by then, the tour runs on Home
-    setTimeout(startTour, 700);
+    setTimeout(() => startTour('self', true), 700);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return <View style={{ flex: 1, backgroundColor: FIGURE_BG }} />;

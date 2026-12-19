@@ -11,7 +11,7 @@ import { scrollBy } from '../lib/scrollTop';
 import { useApp } from '../state/app';
 import { useData } from '../state/data';
 import { openPlans } from '../state/preview';
-import { endTour, goStep, SpotNode, spots, tourKind, useTourStep } from '../state/tour';
+import { endTour, goStep, SpotNode, spots, startTour, tourFromPreview, tourKind, useTourStep } from '../state/tour';
 import { sc } from '../theme/scale';
 import { Txt } from './Txt';
 import { Btn, Press } from './ui';
@@ -44,6 +44,9 @@ type Step = {
   tap?: (path: string) => boolean;
   /** only for people coaching themselves */
   selfOnly?: boolean;
+  /** only while looking around before paying / only once they have paid (Dec 19: paid Coach yourself accounts get the tour too) */
+  previewOnly?: boolean;
+  paidOnly?: boolean;
   last?: boolean;
   /** pinned on screen (tab bar, top buttons): never scroll the page for it */
   fixed?: boolean;
@@ -175,6 +178,7 @@ const SELF: Step[] = [
   {
     id: 'preview.plans',
     fixed: true,
+    previewOnly: true,
     g: 'food',
     at: () => true,
     last: true,
@@ -182,6 +186,20 @@ const SELF: Step[] = [
     body: [
       'Open anything you like. When you want to use it for real, pick a plan here.',
       'افتح ما تشاء. وعندما تريد أن تستخدمه فعلًا، اختر باقتك من هنا.',
+    ],
+  },
+  {
+    id: 'tab.home',
+    fixed: true,
+    paidOnly: true,
+    g: 'food',
+    at: () => true,
+    last: true,
+    done: ["Let's go", 'لنبدأ'],
+    title: ['Your daily routine', 'روتينك اليومي'],
+    body: [
+      'Come back to Home every day and fill your circle. You can replay this tour any time from your profile.',
+      'عُد إلى الرئيسية كل يوم واملأ دائرتك. ويمكنك إعادة هذه الجولة متى شئت من صفحتك الشخصية.',
     ],
   },
 ];
@@ -289,9 +307,11 @@ export function TourOverlay() {
   // skip steps that do not apply to this person
   const STEPS = tourKind() === 'hima' ? HIMA : SELF;
   const s = i == null ? null : STEPS[i];
+  const fits = (x: Step) => !(x.selfOnly && !self) && !(x.previewOnly && !preview) && !(x.paidOnly && preview);
   useEffect(() => {
-    if (i != null && s?.selfOnly && !self) goStep(i + 1);
-  }, [i, s, self]);
+    if (i != null && s && !fits(s)) goStep(i + 1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [i, s, self, preview]);
 
   // a tap step moves on once the real button took them where it leads
   useEffect(() => {
@@ -300,7 +320,7 @@ export function TourOverlay() {
 
   // the tour ends if they leave preview (bought or signed in to a paid account)
   useEffect(() => {
-    if (i != null && !preview && tourKind() === 'self') endTour();
+    if (i != null && !preview && tourKind() === 'self' && tourFromPreview()) endTour();
   }, [i, preview]);
 
   // find the marked element on screen, again and again (pages animate and scroll)
@@ -337,7 +357,13 @@ export function TourOverlay() {
     // an info step whose element never shows (not on this plan, off screen) is skipped after ~2 s
     const miss = () => {
       missRef.current += 1;
-      if (!s.tap && !s.last && s.at(path) && missRef.current > 8 && i != null) goStep(i + 1);
+      if (!s.at(path) || i == null || s.last) return;
+      if (!s.tap && missRef.current > 8) goStep(i + 1);
+      // a button to tap that is not there (no workout planned yet): go on with the next step for this page
+      else if (s.tap && missRef.current > 16) {
+        const j = STEPS.findIndex((x, k) => k > i && x.at(path));
+        goStep(j < 0 ? null : j);
+      }
     };
     look();
     const id = setInterval(look, 250);
@@ -345,7 +371,7 @@ export function TourOverlay() {
       live = false;
       clearInterval(id);
     };
-  }, [s, i, path, win.height]);
+  }, [s, i, path, win.height, STEPS]);
 
   useEffect(() => {
     if (!s?.tap) return;
@@ -372,7 +398,7 @@ export function TourOverlay() {
   const cardLeft = (win.width - cardW) / 2;
   const arrowX = hole ? Math.min(Math.max(hole.x + hole.w / 2, cardLeft + sc(24)), cardLeft + cardW - sc(24)) : 0;
   // the count is per page (3-4 at a time), never "1 of 12"
-  const group = STEPS.filter((x) => x.g === s.g && (!x.selfOnly || self));
+  const group = STEPS.filter((x) => x.g === s.g && fits(x));
   const at = group.indexOf(s);
   const block = { position: 'absolute' as const, backgroundColor: DIM };
 
@@ -481,4 +507,38 @@ export function TourOverlay() {
       </View>
     </View>
   );
+}
+
+/**
+ * Starts the tour by itself, once per account (owner, Dec 19: "I signed in to the Coach yourself account and
+ * it didn't show me the tour"). Coach yourself (paid, free access from Hima, or looking around before paying):
+ * the Coach yourself tour. A new 1-on-1 client (package started in the last 14 days): the Coach with Hima tour.
+ * It waits until they are on Home with nothing else open.
+ */
+export function TourAuto() {
+  const path = usePathname();
+  const step = useTourStep();
+  const { touredBy, set } = useApp();
+  const { session, profile, access, preview } = useData();
+  const uid = session?.user.id ?? null;
+  const seen = !uid || (touredBy ?? []).includes(uid);
+  const pkgStart = (profile as { package_start?: string | null } | null)?.package_start;
+  // a package that started in the last 14 days (the clock is read once, when the app opens)
+  const [now] = useState(() => Date.now());
+  const kind: 'self' | 'hima' | null = !profile || profile.role === 'coach' || access === 'loading'
+    ? null
+    : access === 'self' || (preview && !profile.coached)
+      ? 'self'
+      : access === 'hima' && pkgStart && now - Date.parse(pkgStart) < 14 * 86400000
+        ? 'hima'
+        : null;
+  useEffect(() => {
+    if (seen || !kind || step != null || !HOME(path) || !uid) return;
+    const id = setTimeout(() => {
+      set({ touredBy: [...(touredBy ?? []), uid].slice(-20), toured: true });
+      startTour(kind, kind === 'self' && preview);
+    }, 1200);
+    return () => clearTimeout(id);
+  }, [seen, kind, step, path, uid, preview, touredBy, set]);
+  return null;
 }

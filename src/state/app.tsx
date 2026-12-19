@@ -109,6 +109,8 @@ type Persisted = {
   planPos?: { i: number; d: string; start: string };
   /** the first-open tour was seen (or skipped) on this phone */
   toured?: boolean;
+  /** accounts (user ids) that were shown their tour on this phone (Dec 19: the tour is once per account, not per phone) */
+  touredBy?: string[];
   /** looking around the app with sample data, no account and no package yet */
   preview?: boolean;
   /** sent from the plans page to make an account: show the plans page again once signed in */
@@ -296,7 +298,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const reset = useCallback(
     // the tour is once per phone: it is not shown again after a sign-out
-    () => setState((s) => ({ ...defaults, themePref: s.themePref, lang: s.lang, toured: s.toured })),
+    () => setState((s) => ({ ...defaults, themePref: s.themePref, lang: s.lang, toured: s.toured, touredBy: s.touredBy })),
     [],
   );
 
