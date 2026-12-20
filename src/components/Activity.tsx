@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { AppState, Platform, View } from 'react-native';
 
 import { useL } from '../i18n/local';
-import { connectHealth, DayActivity, readActivity, readiness, readTodayBody, syncActivity, syncBody, TodayBody } from '../lib/health';
+import { connectHealth, DayActivity, healthAsked, readActivity, readiness, readTodayBody, syncActivity, syncBody, TodayBody } from '../lib/health';
 import { useApp, useDir } from '../state/app';
 import { useData } from '../state/data';
 import { sc } from '../theme/scale';
@@ -38,6 +38,10 @@ const W = {
   from: ['From Apple Health: Apple Watch, Whoop, Garmin, Oura and more', 'من Apple Health: Apple Watch وWhoop وGarmin وOura وغيرها'],
   fromAndroid: ['From Health Connect: Samsung, Fitbit, Garmin, Whoop and more', 'من Health Connect: Samsung وFitbit وGarmin وWhoop وغيرها'],
   allow: ['Allow sleep and heart data', 'اسمح ببيانات النوم والقلب'],
+  noData: ['Connected. Your steps and calories show here as soon as Apple Health has them.', 'تم الربط. تظهر خطواتك وسعراتك هنا فور توفّرها في Apple Health.'],
+  noDataAndroid: ['Connected. Your steps and calories show here as soon as Health Connect has them.', 'تم الربط. تظهر خطواتك وسعراتك هنا فور توفّرها في Health Connect.'],
+  noBody: ['No sleep or heart data yet. Wear your watch or ring to bed and it shows here in the morning.', 'لا توجد بيانات نوم أو نبض بعد. ارتدِ ساعتك أو خاتمك أثناء النوم، وستظهر هنا في الصباح.'],
+  settings: ['To change what BBH may read: Settings › Health › Data Access & Devices › BBH.', 'لتغيير ما يقرؤه BBH: الإعدادات › الصحة › الوصول إلى البيانات والأجهزة › BBH.'],
   bodyD: ['Sleep, resting heart rate and HRV from your watch or ring, and how hard to train today.', 'النوم ونبض الراحة وتقلب النبض من ساعتك أو خاتمك، ومدى قوة تمرينك اليوم.'],
 } as const;
 
@@ -95,21 +99,36 @@ export function useActivity() {
   }, [load]);
 
   const real = on && !!days;
-  return { real, days: real ? days! : ([] as DayActivity[]), connect };
+  // connected once on this phone: never offer the Apple sheet again (it would show nothing anyway)
+  return { on, real, days: real ? days! : ([] as DayActivity[]), connect };
 }
 
 export function ActivityCard() {
   const { c, n, showToast, lang } = useApp();
   const d = useDir();
   const L = useL(W);
-  const { real, days, connect } = useActivity();
+  const { on, real, days, connect } = useActivity();
   const today = days[days.length - 1];
   const avg = days.length ? Math.round(days.reduce((s, x) => s + x.steps, 0) / days.length) : 0;
   const max = Math.max(...days.map((x) => x.steps), 1);
   const goal = 10000;
   const wd = (s: string) => new Date(`${s}T12:00:00`).toLocaleDateString(lang === 'ar' ? 'ar' : 'en-GB', { weekday: 'narrow' });
 
-  // not connected yet (or nothing read): no sample numbers, just what it is and one button
+  // connected, nothing to show yet: say so, no button (owner, Dec 20: ask once, never again)
+  if (on && (!real || !today)) {
+    return (
+      <Card>
+        <Row gap={6}>
+          <Icon name="watch" size={sc(15)} color={c.limeText} />
+          <Label>{L('title')}</Label>
+        </Row>
+        <Txt size={12} muted style={{ marginTop: sc(6) }}>
+          {L(Platform.OS === 'android' ? 'noDataAndroid' : 'noData')}
+        </Txt>
+      </Card>
+    );
+  }
+  // not connected yet: no sample numbers, just what it is and one button
   if (!real || !today) {
     return (
       <Card>
@@ -215,7 +234,7 @@ export function TodayBodyCard() {
   const { c, n } = useApp();
   const d = useDir();
   const L = useL(W);
-  const { real, connect } = useActivity();
+  const { on, connect } = useActivity();
   const [b, setB] = useState<TodayBody | null>(null);
 
   const load = useCallback(() => {
@@ -223,22 +242,22 @@ export function TodayBodyCard() {
     readTodayBody().then((x) => setB(x ?? EMPTY));
   }, []);
   useEffect(() => {
-    if (!real) return;
-    // people who connected before sleep and heart were added get asked once for the new types
-    AsyncStorage.getItem(KEY_BODY).then(async (v) => {
-      if (v !== '1') {
-        await AsyncStorage.setItem(KEY_BODY, '1');
-        await connectHealth();
-      }
+    if (!on) return;
+    // people who connected before the one full request get asked once more, then never again
+    healthAsked().then(async (asked) => {
+      await AsyncStorage.setItem(KEY_BODY, '1');
+      if (!asked) await connectHealth();
       load();
     });
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'active') load();
     });
     return () => sub.remove();
-  }, [real, load]);
+  }, [on, load]);
 
-  if (!real || !b) {
+  // connected, first read still running
+  if (on && !b) return null;
+  if (!on || !b) {
     // not connected yet: say what this card gives and offer to connect
     return (
       <Card>
@@ -283,7 +302,10 @@ export function TodayBodyCard() {
         </View>
       </Row>
       {r === 'unknown' ? (
-        <Btn small stretch ghost icon="heart" title={L('allow')} style={{ marginTop: sc(10) }} onPress={() => connect().then(load)} />
+        // nothing read yet: Apple never says if sleep or heart was refused, so explain instead of asking again
+        <Txt size={12} muted style={{ marginTop: sc(8), lineHeight: sc(17) }}>
+          {L('noBody')} {Platform.OS === 'ios' ? L('settings') : ''}
+        </Txt>
       ) : (
         <>
           <Txt w={700} size={14} style={{ marginTop: sc(8) }} color={r === 'easy' ? c.orange : c.fg}>

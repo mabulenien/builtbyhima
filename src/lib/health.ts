@@ -3,6 +3,7 @@
 //  · Android: Health Connect (Samsung Health, Google Fit, Fitbit, Garmin… write into it)
 // These need the real app build (TestFlight / store). In Expo Go and the browser the native
 // part is missing, so everything here answers "not available" instead of crashing.
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 
 import { supabase } from './supabase';
@@ -50,23 +51,35 @@ export async function healthAvailable(): Promise<boolean> {
   return false;
 }
 
-/** Ask the person for read access to steps and active calories. */
+// Everything the app reads, asked for in ONE request (owner, Dec 20: "it asks many times, ask once"). Apple
+// shows its sheet again whenever a request names a type it hasn't asked about yet, so every screen uses
+// this same list, and once it was asked on this phone the app never asks again by itself.
+const IOS_READ = [
+  'HKQuantityTypeIdentifierStepCount',
+  'HKQuantityTypeIdentifierActiveEnergyBurned',
+  // "Today's body": sleep, resting heart rate, heart rate variability, exercise minutes
+  'HKCategoryTypeIdentifierSleepAnalysis',
+  'HKQuantityTypeIdentifierRestingHeartRate',
+  'HKQuantityTypeIdentifierHeartRateVariabilitySDNN',
+  'HKQuantityTypeIdentifierAppleExerciseTime',
+  // the Body page: watch workouts
+  'HKWorkoutTypeIdentifier',
+] as const;
+export const HEALTH_ASKED = 'bbh:health-asked-all';
+
+/** Was the one full health request already made on this phone? */
+export async function healthAsked(): Promise<boolean> {
+  return (await AsyncStorage.getItem(HEALTH_ASKED).catch(() => null)) === '1';
+}
+
+/** Ask the person for read access to steps, calories, sleep, heart and workouts (one request for everything). */
 export async function connectHealth(): Promise<HealthState> {
   try {
     const k = hk();
     if (k) {
       if (!(await k.isHealthDataAvailable())) return 'unavailable';
-      await k.requestAuthorization({
-        toRead: [
-          'HKQuantityTypeIdentifierStepCount',
-          'HKQuantityTypeIdentifierActiveEnergyBurned',
-          // "Today's body": sleep, resting heart rate, heart rate variability, exercise minutes
-          'HKCategoryTypeIdentifierSleepAnalysis',
-          'HKQuantityTypeIdentifierRestingHeartRate',
-          'HKQuantityTypeIdentifierHeartRateVariabilitySDNN',
-          'HKQuantityTypeIdentifierAppleExerciseTime',
-        ],
-      });
+      await k.requestAuthorization({ toRead: [...IOS_READ] } as never);
+      await AsyncStorage.setItem(HEALTH_ASKED, '1').catch(() => {});
       // Apple never says if reading was refused; an empty result is the only sign.
       return 'ready';
     }
@@ -80,6 +93,7 @@ export async function connectHealth(): Promise<HealthState> {
         { accessType: 'read', recordType: 'RestingHeartRate' },
         { accessType: 'read', recordType: 'HeartRateVariabilityRmssd' },
       ]);
+      await AsyncStorage.setItem(HEALTH_ASKED, '1').catch(() => {});
       return got.length ? 'ready' : 'denied';
     }
   } catch {
@@ -416,22 +430,11 @@ export async function readBodyHistory(days: number): Promise<BodyHistory | null>
   }
 }
 
-/** Ask once more, for the kinds the full page also reads (workouts). Apple only asks about new kinds. */
+/** The Body page: asks only if this phone never had the one full request (people who connected before it). */
 export async function askBodyPage() {
   try {
-    const k = hk();
-    if (!k) return;
-    await k.requestAuthorization({
-      toRead: [
-        'HKQuantityTypeIdentifierStepCount',
-        'HKQuantityTypeIdentifierActiveEnergyBurned',
-        'HKCategoryTypeIdentifierSleepAnalysis',
-        'HKQuantityTypeIdentifierRestingHeartRate',
-        'HKQuantityTypeIdentifierHeartRateVariabilitySDNN',
-        'HKQuantityTypeIdentifierAppleExerciseTime',
-        'HKWorkoutTypeIdentifier',
-      ],
-    });
+    if (!hk() || (await healthAsked())) return;
+    await connectHealth();
   } catch {
     // ignore
   }

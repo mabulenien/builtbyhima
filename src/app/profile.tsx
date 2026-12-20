@@ -71,6 +71,7 @@ export default function Profile() {
     leave();
   };
   const deleteAccount = async () => {
+    if (busy) return; // a second tap while deleting sent a second call whose error showed after a good delete
     // Apple asks for a clear way to delete the account: two taps, no email needed
     if (!confirmDelete) {
       // step 1 of 2: still paying Apple? cancel there first (deleting never stops Apple's billing)
@@ -278,7 +279,7 @@ export default function Profile() {
           </ItemRow>
           <Divider />
           <Press
-            disabled={health.real}
+            disabled={health.on}
             accessibilityLabel={Platform.OS === 'android' ? L('healthAndroid') : t('me.health')}
             onPress={async () => {
               const st = await health.connect();
@@ -287,8 +288,8 @@ export default function Profile() {
             }}
           >
             <ItemRow icon="watch" title={Platform.OS === 'android' ? L('healthAndroid') : t('me.health')}>
-              <Txt size={11} w={700} color={health.real ? c.limeText : c.muted}>
-                {L(health.real ? 'healthOn' : 'healthConnect')}
+              <Txt size={11} w={700} color={health.on ? c.limeText : c.muted}>
+                {L(health.on ? 'healthOn' : 'healthConnect')}
               </Txt>
             </ItemRow>
           </Press>

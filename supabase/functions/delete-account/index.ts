@@ -19,12 +19,19 @@ Deno.serve(async (req) => {
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  const body = await req.json().catch(() => ({}));
   const { data: who, error: whoErr } = await admin.auth.getUser(token);
-  if (whoErr || !who?.user) return json({ error: 'not_signed_in' }, 401);
+  if (whoErr || !who?.user) {
+    // A second tap (or a retry after a slow answer) arrives after the first call already deleted the
+    // account: the login is valid (the gateway checked its signature) but its user is gone. That is a
+    // finished delete, not an error, so the app must not say "something went wrong".
+    const sub = jwtSub(token);
+    if (sub && !body?.client_id && (await isGone(admin, sub))) return json({ ok: true, already: true });
+    return json({ error: 'not_signed_in' }, 401);
+  }
   // Hima can delete one of his clients (or a Coach-yourself user) from the dashboard: body { client_id }.
   // Only a coach, never another coach's client, never a coach account.
   let uid = who.user.id;
-  const body = await req.json().catch(() => ({}));
   const target = typeof body?.client_id === 'string' ? body.client_id : null;
   if (target && target !== uid) {
     const { data: me } = await admin.from('profiles').select('role').eq('id', uid).maybeSingle();
@@ -56,9 +63,28 @@ Deno.serve(async (req) => {
   }
 
   const { error } = await admin.auth.admin.deleteUser(uid);
-  if (error) return json({ error: 'failed' }, 500);
+  // two calls at once: the other one may have deleted the user a moment earlier
+  if (error) return (await isGone(admin, uid)) ? json({ ok: true, already: true }) : json({ error: 'failed' }, 500);
   return json({ ok: true });
 });
+
+/** The user id inside a login token (its signature was already checked by the function gateway). */
+function jwtSub(token: string): string | null {
+  try {
+    const part = token.split('.')[1]?.replace(/-/g, '+').replace(/_/g, '/');
+    const sub = JSON.parse(atob(part + '='.repeat((4 - (part.length % 4)) % 4)))?.sub;
+    return typeof sub === 'string' && /^[0-9a-f-]{36}$/i.test(sub) ? sub : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True only when the auth server says this user does not exist any more. */
+async function isGone(admin: ReturnType<typeof createClient>, id: string): Promise<boolean> {
+  const { data, error } = await admin.auth.admin.getUserById(id);
+  if (data?.user) return false;
+  return !!error && ((error as { status?: number }).status === 404 || /not.?found/i.test(error.message ?? ''));
+}
 
 type Admin = ReturnType<typeof createClient>;
 
