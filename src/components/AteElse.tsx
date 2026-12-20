@@ -5,6 +5,7 @@ import React, { useMemo, useState } from 'react';
 import { Modal, TextInput, View } from 'react-native';
 
 import { Finder, Sheet, Stepper } from './Build';
+import { FoodThumb } from './FoodThumb';
 import { Icon } from './Icon';
 import { NumField } from './NumField';
 import { LabelScanner } from './LabelScanner';
@@ -135,7 +136,8 @@ export function AteElseSheet({ open, title, start, onClose, onSave, onClear }: {
                   if (!f) return null;
                   const m = macros(f, x.qty);
                   return (
-                    <Row key={x.id} between>
+                    <Row key={x.id} between gap={8}>
+                      <FoodThumb id={f.id} size={36} />
                       <View style={{ flex: 1 }}>
                         <Txt w={700} size={13}>
                           {name(f)}
@@ -240,6 +242,7 @@ export function AteElseSheet({ open, title, start, onClose, onSave, onClear }: {
               return (
                 <Press onPress={() => add(f)} accessibilityLabel={name(f)}>
                   <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10), paddingVertical: sc(10), paddingHorizontal: sc(14) }}>
+                    <FoodThumb id={f.id} size={42} box />
                     <View style={{ flex: 1 }}>
                       <Txt w={700} size={13.5}>
                         {name(f)}

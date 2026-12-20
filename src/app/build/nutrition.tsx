@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { TextInput, View } from 'react-native';
 
 import { Chip, ChipRow, Choices, Finder, Sheet, StepPage, Stepper } from '../../components/Build';
+import { FoodThumb } from '../../components/FoodThumb';
 import { Icon } from '../../components/Icon';
 import { LabelScanner } from '../../components/LabelScanner';
 import type { LabelRead } from '../../lib/labelParse';
@@ -281,6 +282,7 @@ export default function BuildNutrition() {
     return (
       <Press onPress={() => addFood(f)} accessibilityLabel={name(f)}>
         <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10), paddingVertical: sc(10), paddingHorizontal: sc(14) }}>
+          <FoodThumb id={f.id} size={42} box />
           <View style={{ flex: 1 }}>
             <Txt w={700} size={13.5}>
               {name(f)}
@@ -495,6 +497,7 @@ export default function BuildNutrition() {
                 return (
                   <Card key={it.id} pad={12}>
                     <Row between gap={8}>
+                      <FoodThumb id={f.id} size={44} />
                       <View style={{ flex: 1 }}>
                         <Txt w={700} size={13.5}>
                           {name(f)}
