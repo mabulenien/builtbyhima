@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AteElseSheet, ateLines, ateTotals } from "../../components/AteElse";
 import { BuildEntry } from "../../components/Build";
+import { FoodThumb } from "../../components/FoodThumb";
 import { Icon } from "../../components/Icon";
 import { PlanWaiting } from "../../components/PlanWaiting";
 import { Screen } from "../../components/Screen";
@@ -25,6 +26,7 @@ import { alternatives, grouped, ramadanNames, type MealDish } from "../../data/s
 import { useApp, useDir } from "../../state/app";
 import { useData } from "../../state/data";
 import { cutDish, PICKS } from "../../data/makeup";
+import { foodOfLine } from "../../data/planText";
 import { sc } from "../../theme/scale";
 
 type Dish = MealDish;
@@ -474,9 +476,17 @@ function MealCard({
 }) {
   const { c, lang } = useApp();
   const ar = lang === "ar";
-  const items = (ar ? dish.itemsAr : dish.itemsEn)
-    .split(/\s*·\s*/)
-    .filter(Boolean);
+  const text = ar ? dish.itemsAr : dish.itemsEn;
+  // each line with the photo of the food it is about (none for sauces, spices, etc.)
+  const items = useMemo(
+    () =>
+      text
+        .split(/\s*·\s*/)
+        .filter(Boolean)
+        .map((it) => ({ it, food: foodOfLine(it)?.id })),
+    [text],
+  );
+  const photos = items.some((x) => x.food);
   return (
     <Card highlight={done} pad={0}>
       <View style={{ padding: sc(14), gap: sc(10) }}>
@@ -541,22 +551,44 @@ function MealCard({
         </Row>
 
         <View style={{ gap: sc(5) }}>
-          {items.map((it) => (
-            <Row key={it} gap={8} align="flex-start">
-              <View
-                style={{
-                  width: sc(5),
-                  height: sc(5),
-                  borderRadius: 3,
-                  backgroundColor: c.muted,
-                  marginTop: sc(6),
-                }}
-              />
-              <Txt size={12} style={{ flex: 1 }}>
-                {it}
-              </Txt>
-            </Row>
-          ))}
+          {items.map(({ it, food }) =>
+            photos ? (
+              <Row key={it} gap={10}>
+                {food ? (
+                  <FoodThumb id={food} size={34} />
+                ) : (
+                  <View style={{ width: sc(34), alignItems: "center" }}>
+                    <View
+                      style={{
+                        width: sc(5),
+                        height: sc(5),
+                        borderRadius: 3,
+                        backgroundColor: c.muted,
+                      }}
+                    />
+                  </View>
+                )}
+                <Txt size={12} style={{ flex: 1 }}>
+                  {it}
+                </Txt>
+              </Row>
+            ) : (
+              <Row key={it} gap={8} align="flex-start">
+                <View
+                  style={{
+                    width: sc(5),
+                    height: sc(5),
+                    borderRadius: 3,
+                    backgroundColor: c.muted,
+                    marginTop: sc(6),
+                  }}
+                />
+                <Txt size={12} style={{ flex: 1 }}>
+                  {it}
+                </Txt>
+              </Row>
+            ),
+          )}
         </View>
       </View>
       {onOther ? (

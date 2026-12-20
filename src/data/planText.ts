@@ -410,6 +410,46 @@ function estimate(items: string) {
   return { kcal: Math.round(t.kcal), protein: Math.round(t.protein), carbs: Math.round(t.carbs), fat: Math.round(t.fat) };
 }
 
+const LINE_NOT_FOOD = new Set(['sauce', 'pickle', 'pickles', 'pickled', 'dressing', 'صلصه', 'مخلل', 'مخللات', 'تتبيله']);
+// words that describe a food rather than name it ("green" apple, "white" rice)
+const NOT_HEAD = new Set(['green', 'white', 'brown', 'red', 'light', 'lean', 'mixed', 'sweet', 'plain', 'whole', 'low', 'full', 'dark', 'milk']);
+/**
+ * The built-in food one line of a meal is about ("200 g chicken" -> chicken breast), for its photo.
+ * Strict on purpose: a wrong photo is worse than none, so the food's own name or one of its
+ * other names has to be a word of the line ("smoky peri-peri sauce" finds nothing).
+ */
+export function foodOfLine(line: string): Food | undefined {
+  const name = digits(line)
+    .replace(/\(.*?\)/g, ' ')
+    .replace(/(\d+(?:\.\d+)?)\s*(kg|g|gm|gms|gr|grams?|ml|l)?\b/gi, ' ')
+    .replace(/(^|\s)(?:جم|جرام|غ|غرام|مل|كجم)(?=\s|$)/g, ' ')
+    .replace(/\b(?:slices?|pieces?|pcs?|cups?|tbsp|tsp|scoops?|whole|large|medium|small|of)\b|شرائح|شريحه|شريحة|حبات|حبه|حبة|كوب|ملعقه|ملعقة/gi, ' ')
+    .trim();
+  if (!name) return undefined;
+  const alias = FOOD_ALIAS[norm(name)];
+  if (alias) return foodById(alias);
+  const all = norm(name).split(' ').filter(Boolean);
+  // a long line describes a dish or a way of cooking, and a sauce or pickle is not the food it is made of
+  if (all.length > 3 || all.some((w) => LINE_NOT_FOOD.has(w))) return undefined;
+  const words = new Set(all);
+  let best: Food | undefined;
+  let top = 0;
+  for (const f of (AR.test(name) ? finder.ar : finder.en)(name, 6)) {
+    let score = 0;
+    for (const full of [f.en, f.ar]) {
+      const fw = norm(full.replace(/\(.*?\)/g, ' ')).split(' ').filter(Boolean);
+      const head = fw.find((w) => !NOT_HEAD.has(w));
+      if (fw.length && fw.every((w) => words.has(w))) score = Math.max(score, 4);
+      else if (head && head === all[0]) score = Math.max(score, 3);
+      else if (head && words.has(head)) score = Math.max(score, 2);
+    }
+    // other names count only when the line is just the food ("دجاج", "berries")
+    if (!score && all.length <= 2 && norm(f.alt.replace(/[\^_]/g, ' ')).split(' ').some((w) => w.length >= 3 && words.has(w))) score = 1;
+    if (score > top) [best, top] = [f, score];
+  }
+  return best;
+}
+
 export function readPlan(message: string): Parsed {
   const out: Parsed = { days: null, meals: null, warnings: [], custom: [] };
   const days: PlanDay[] = [];
