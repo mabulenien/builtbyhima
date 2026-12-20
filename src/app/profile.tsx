@@ -70,6 +70,7 @@ export default function Profile() {
     leave();
   };
   const deleteAccount = async () => {
+    if (busy) return; // a second tap while deleting sent a second call whose error showed after a good delete
     // Apple asks for a clear way to delete the account: two taps, no email needed
     if (!confirmDelete) {
       // step 1 of 2: still paying Apple? cancel there first (deleting never stops Apple's billing)
