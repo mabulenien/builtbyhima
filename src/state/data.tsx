@@ -124,6 +124,8 @@ type Ctx = {
   checkins: Checkin[];
   /** an Apple subscription on this account will renew: deleting the account alone does not stop the payments */
   appleRenews: boolean;
+  /** a running 1-on-1 package paid to Hima directly (no Apple subscription): deleting ends it */
+  paidDirect: boolean;
   /** Coach yourself: the day progress was started over (null = never) */
   restartAt: string | null;
   /** start weight then every check-in, oldest first (at least 2 points) */
@@ -1310,6 +1312,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       restartAt,
       // an Apple subscription that will charge again (not cancelled): deleting the account does not stop it
       appleRenews: (data.subs ?? []).some((x) => !x.revoked_at && (!x.expires_at || Date.parse(x.expires_at) > Date.now()) && x.auto_renew !== false),
+      paidDirect: access === 'hima' && !(data.subs ?? []).some((x) => x.kind === 'hima' && !x.revoked_at && (!x.expires_at || Date.parse(x.expires_at) > Date.now())),
       weights: ws,
       program,
       dayNumber: passed + 1,

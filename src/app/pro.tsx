@@ -10,7 +10,7 @@ import { Screen } from '../components/Screen';
 import { iso, Txt } from '../components/Txt';
 import { Btn, Card, IconBtn, Press, Rise, Row } from '../components/ui';
 import { goBack } from '../data/nav';
-import { askStopApple } from '../components/stopApple';
+import { askBeforeDelete } from '../components/stopApple';
 import { buy, iapAvailable, manageSubscription, onPurchase, restore, retryable, SKU, storeProducts, trialEligible, type StoreProduct, type Verified } from '../lib/iap';
 import { supabase } from '../lib/supabase';
 import { useData } from '../state/data';
@@ -348,8 +348,8 @@ export default function Pro() {
   const deleteAccount = async () => {
     if (deleting) return;
     if (!confirmDelete) {
-      // step 1 of 2: still paying Apple? cancel there first (deleting never stops Apple's billing)
-      if (data.appleRenews && (await askStopApple(ar ? 'ar' : 'en')) !== 'delete') return;
+      // step 1 of 2: paying Apple or paid Hima directly? say what deleting does first
+      if ((await askBeforeDelete(ar ? 'ar' : 'en', data)) !== 'delete') return;
       setConfirmDelete(true);
       showToast(L('deleteConfirm'));
       return;
