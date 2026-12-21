@@ -296,8 +296,9 @@ export default function Pro() {
   const hima = pack === 'hima';
   const sku = hima ? himaSku : plan === 'yearly' ? SKU.selfYearly : SKU.selfMonthly;
   const prod = (id: string): StoreProduct | undefined => products[id];
-  // a free trial only when the product itself has one AND this Apple ID can still get it
-  const trialOf = (id: string) => (eligible ? (prod(id)?.freeTrialDays ?? 0) : 0);
+  // a free trial only when the product itself has one AND this Apple ID can still get it AND this account
+  // never had Coach yourself before (owner, Dec 21: a used free week is never offered again, even on another Apple ID)
+  const trialOf = (id: string) => (eligible && !data.hadSelf ? (prod(id)?.freeTrialDays ?? 0) : 0);
   const trial = trialOf(sku);
   const priceOf = (id: string) => (prod(id) ? iso(prod(id)!.displayPrice) : store === 'loading' ? L('loading') : L('unavailable'));
 
