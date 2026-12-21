@@ -13,9 +13,10 @@ const ownerHint=(u)=>{const x=W.users[u]; if(!x) return null; if(x.email.endsWit
 function apply(tx, userHint, move=false){
   const p=PRODUCTS[tx.productId]; const saved=W.subs[tx.otid];
   let user = saved?.user_id && exists(saved.user_id) ? saved.user_id : null;
-  if(!user){ user=tx.token||null; if(user&&!exists(user)) user=null; }
+  let gone=false; if(!user){ user=tx.token||null; if(user&&!exists(user)){ user=null; gone=true; } }
   if(!user) user=userHint;
   if(!user) return {ok:true,active:false,ignored:true};
+  const reattached=!move&&((!!saved&&saved.user_id!==user)||(!saved&&gone));
   if(userHint && user!==userHint){ if(!move||p.kind!=='self') return {ok:false,error:'other_account',product:tx.productId,owner:ownerHint(user)}; user=userHint; }
   const active=!tx.revoked && tx.expires>NOW;
   W.subs[tx.otid]={user_id:user,kind:p.kind,product:tx.productId,expires:tx.expires,revoked:tx.revoked||null};
@@ -23,12 +24,12 @@ function apply(tx, userHint, move=false){
   if(p.kind==='hima'&&active){ // v12: a renewal carries on the running package (start kept, weeks grow)
     const prev=pr.coached&&pr.package_start&&pr.package_weeks?pr.package_start:0;
     const carry=!!prev&&prev<=tx.purchased&&prev+(pr.package_weeks*7+3+4)*DAY>=tx.purchased;
-    const start=carry?prev:tx.purchased; const cover=Math.ceil((tx.expires-start)/(7*DAY));
+    const start=carry?prev:reattached?NOW:tx.purchased; const cover=Math.ceil((tx.expires-start)/(7*DAY));
     Object.assign(pr,{coached:true,package_name:p.en,package_weeks:Math.max(carry?pr.package_weeks:p.weeks,cover,p.weeks),package_start:start}); }
   if(p.kind==='self'&&active){ const end=pr.package_start?pr.package_start+pr.package_weeks*7*DAY:0; if(pr.coached&&end<NOW) pr.coached=false; }
   if(p.kind==='hima'&&!active){ const others=Object.entries(W.subs).filter(([k,s])=>k!==tx.otid&&s.user_id===user&&s.kind==='hima'&&!s.revoked&&s.expires>NOW);
     if(!others.length&&pr.package_name===p.en&&pr.package_start){ const end=tx.revoked??tx.expires; pr.package_weeks=Math.max(0,Math.floor((end-pr.package_start)/(7*DAY))); } }
-  return {ok:true,active,kind:p.kind};
+  return {ok:true,active,kind:p.kind,...(reattached&&active?{reattached:true}:{})};
 }
 function access(u){ const p=W.profiles[u]; if(!p) return 'signed out'; if(p.role==='coach') return 'coach';
   const subs=Object.values(W.subs).filter(s=>s.user_id===u); const live=s=>!s.revoked&&s.expires>NOW;
@@ -69,5 +70,6 @@ function coachActivate(email,weeks,amount=0){ const u=findUser(email); if(u){ Ob
   W.invites[email.toLowerCase()]={weeks,amount}; return 'waiting for sign-up'; }
 function reset(){ seq=0; NOW=Date.parse('2026-12-10T12:00:00Z'); for(const k of ['users','profiles','subs','invites','devices','appleIds','phones']) for(const x of Object.keys(W[k])) if(x!==COACH) delete W[k][x]; W.payments=[]; }
 const who=(ph)=>{const u=W.phones[ph].user; return u?`${W.users[u].email}: ${access(u)}`:'signed out';};
-export { W, phone, signUp, signIn, signOut, deleteAccount, buy, restore, renewAll, cancelAndExpire, refund, coachActivate, reset, who, access, findUser, ownerHint };
+const dayOf=(u)=>{const p=W.profiles[u]; return p&&p.package_start?Math.floor((NOW-p.package_start)/DAY)+1:null;};
+export { dayOf, W, phone, signUp, signIn, signOut, deleteAccount, buy, restore, renewAll, cancelAndExpire, refund, coachActivate, reset, who, access, findUser, ownerHint };
 export const state={ get last(){return last;}, get now(){return NOW;}, set now(v){NOW=v;} };

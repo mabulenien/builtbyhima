@@ -110,16 +110,22 @@ async function apply(tx: Tx, userHint: string | null, autoRenew: boolean | null,
   // Once saved, the saved account wins over the token: a Coach yourself subscription the person moved
   // to another of his accounts ("Move here") keeps following him on every renewal.
   let user: string | null = saved?.user_id && (await exists(saved.user_id)) ? saved.user_id : null;
+  // the account the purchase was made for no longer exists (deleting it also deletes its saved row)
+  let buyerGone = false;
   if (!user) {
     user = tx.appAccountToken?.toLowerCase() || null;
-    if (user && !(await exists(user))) user = null;
+    if (user && !(await exists(user))) {
+      user = null;
+      buyerGone = true;
+    }
   }
   if (!user) user = userHint;
   // nobody to give it to (account deleted, Apple's notification): nothing to do, and Apple must not retry
   if (!user) return { ok: true, active: false, ignored: true };
   // "Follow the Apple ID" (owner, Dec 14): the account that paid was deleted, so the running subscription
   // goes to the account asking now. The app tells him so; a Hima package starts again at Day 1 as a new client.
-  const reattached = !!saved && saved.user_id !== user && !move;
+  // (A delete cascades to the saved row, so a missing row whose buyer account is gone counts too.)
+  const reattached = !move && ((!!saved && saved.user_id !== user) || (!saved && buyerGone));
   if (userHint && user !== userHint) {
     // One Apple ID holds one subscription, so it can't be bought again for a second BBH account.
     // Coach yourself can be MOVED (the old account loses it); a Hima package is a person's coaching, never moved.
