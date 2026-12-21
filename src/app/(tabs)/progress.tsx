@@ -80,6 +80,11 @@ export default function Progress() {
       : null;
   const waistD = delta("waist_cm");
   const bfD = delta("body_fat_pct");
+  // one check-in so far (no change to show yet): the tile shows the number itself instead of a dash
+  const latest = (k: "waist_cm" | "body_fat_pct") => {
+    const ci = [...checkins].reverse().find((x) => x[k] != null);
+    return ci ? Number(ci[k]) : null;
+  };
   // x-axis: up to 4 labels spread over the points
   const ticks = useMemo(() => {
     const last = series.length - 1;
@@ -291,11 +296,11 @@ export default function Progress() {
             <Row gap={8} align="stretch">
               <Card pad={10} style={{ flex: 1 }}>
                 <Label>{t("pr.waist")}</Label>
-                <Tile value={waistD} unit={t("common.cm")} />
+                <Tile value={waistD} now={latest("waist_cm")} unit={t("common.cm")} />
               </Card>
               <Card pad={10} style={{ flex: 1 }}>
                 <Label>{t("pr.bf")}</Label>
-                <Tile value={bfD} unit="%" />
+                <Tile value={bfD} now={latest("body_fat_pct")} unit="%" />
               </Card>
               <Card pad={10} style={{ flex: 1 }}>
                 <Label>{t("pr.logged")}</Label>
@@ -374,7 +379,8 @@ function BeforeAfter() {
   // the older photo is always "before" (left), the newer one "after" (right), whichever was picked last
   const [oi, ni] = ia < ib ? [ia, ib] : [ib, ia];
   const b = withPhoto.length > 1 ? withPhoto[ni] : undefined;
-  const a = withPhoto.length > 1 && ia !== ib ? withPhoto[oi] : undefined;
+  // owner (Dec 21): the first check-in's photo shows as Before right away, even before a second check-in
+  const a = withPhoto.length === 1 ? withPhoto[0] : withPhoto.length > 1 && ia !== ib ? withPhoto[oi] : undefined;
   // tap a week to step to the next check-in that has this photo
   const step = (i: number, other: number) => {
     if (withPhoto.length < 2) return i;
@@ -388,8 +394,8 @@ function BeforeAfter() {
   useEffect(() => {
     let live = true;
     setUrls({});
-    if (pa0 && pb0) {
-      Promise.all([photoUrl(pa0), photoUrl(pb0)]).then(([ua, ub]) => {
+    if (pa0) {
+      Promise.all([photoUrl(pa0), pb0 ? photoUrl(pb0) : Promise.resolve(null)]).then(([ua, ub]) => {
         if (live) setUrls({ a: ua ?? undefined, b: ub ?? undefined });
       });
     }
@@ -398,6 +404,8 @@ function BeforeAfter() {
     };
   }, [pa0, pb0, photoUrl]);
   const real = !!(urls.a && urls.b);
+  // only the Before photo so far (one check-in with photos)
+  const onlyA = !!urls.a && !pb0;
   const weekOf = (x?: { checkin_date: string }) =>
     x && checkins[0]
       ? Math.floor(
@@ -405,7 +413,7 @@ function BeforeAfter() {
             604800000,
         ) + 1
       : 1;
-  const wA = real ? weekOf(a) : 1;
+  const wA = real || onlyA ? weekOf(a) : 1;
   const wB = real ? weekOf(b) : 8;
   const [width, setWidth] = useState(0);
   // the divider follows the finger directly (no re-render on every move), so the drag stays smooth
@@ -444,7 +452,11 @@ function BeforeAfter() {
     x ? new Date(`${x.checkin_date}T12:00:00`).toLocaleDateString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { day: "numeric", month: "short" }) : "";
   // no real photos yet: the example figures say Before / After, not made-up week numbers
   const tag = (w: number, x?: { checkin_date: string }, after?: boolean) =>
-    real && x ? `${wk(w)} · ${shortDate(x)}` : real ? wk(w) : lang === "ar" ? (after ? "بعد" : "قبل") : after ? "After" : "Before";
+    onlyA && !after && x
+      ? `${lang === "ar" ? "قبل" : "Before"} · ${shortDate(x)}`
+      : onlyA && after
+        ? lang === "ar" ? "بعد: المتابعة القادمة" : "After: next check-in"
+        : real && x ? `${wk(w)} · ${shortDate(x)}` : real ? wk(w) : lang === "ar" ? (after ? "بعد" : "قبل") : after ? "After" : "Before";
   const poses: { k: "front" | "side" | "back"; en: string; ar: string }[] = [
     { k: "front", en: "Front", ar: "أمام" },
     { k: "side", en: "Side", ar: "جانب" },
@@ -452,7 +464,7 @@ function BeforeAfter() {
   ];
   return (
     <View>
-    {checkins.length > 1 ? (
+    {checkins.some((x) => x.photo_front || x.photo_side || x.photo_back) ? (
       <View style={{ flexDirection: "row", gap: sc(6), marginTop: sc(8), flexWrap: "wrap", alignItems: "center" }}>
         {poses.map((p) => (
           <Press key={p.k} onPress={() => setPose(p.k)} accessibilityLabel={lang === "ar" ? p.ar : p.en}>
@@ -499,9 +511,9 @@ function BeforeAfter() {
           alignItems: "center",
         }}
       >
-        {real ? null : <Mannequin bare height={sc(118)} opacity={0.7} />}
+        {real || onlyA ? null : <Mannequin bare height={sc(118)} opacity={0.7} />}
       </View>
-      {real ? (
+      {real || onlyA ? (
         <Image
           source={{ uri: urls.a }}
           style={{ position: "absolute", left: 0, top: 0, width, height: h }}
@@ -585,7 +597,14 @@ function BeforeAfter() {
         <Icon name="swap" size={sc(15)} color={c.onLime} strokeWidth={2.4} />
       </Animated.View>
     </View>
-    {checkins.length > 1 && withPhoto.length < 2 ? (
+    {withPhoto.length === 1 ? (
+      <Txt size={11} muted style={{ marginTop: sc(6) }}>
+        {lang === "ar"
+          ? "هذه صورة «قبل» من أول متابعة. صور متابعتك القادمة تصبح «بعد»."
+          : "This is your Before from your first check-in. Your next check-in photos become After."}
+      </Txt>
+    ) : null}
+    {checkins.some((x) => x.photo_front || x.photo_side || x.photo_back) && withPhoto.length === 0 ? (
       <Txt size={11} muted style={{ marginTop: sc(6) }}>
         {lang === "ar" ? "لا توجد صورتان لهذه الزاوية بعد." : "No two photos from this angle yet."}
       </Txt>
@@ -603,8 +622,17 @@ function BeforeAfter() {
 
 /** A small progress tile value: the signed change and its unit, always on one line (it shrinks to fit
  * a narrow tile rather than wrapping "سم" onto its own line). Down is good, up is orange. */
-function Tile({ value, unit }: { value: number | null | undefined; unit: string }) {
-  const { c } = useApp();
+function Tile({ value, now, unit }: { value: number | null | undefined; now?: number | null; unit: string }) {
+  const { c, n } = useApp();
+  if (value == null && now != null)
+    return (
+      <Txt v="num" size={18} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+        {n(now.toFixed(1))}
+        <Txt size={11} w={700} muted>
+          {`\u00A0${unit}`}
+        </Txt>
+      </Txt>
+    );
   if (value == null)
     return (
       <Txt v="num" size={18}>
