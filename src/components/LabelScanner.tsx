@@ -1,4 +1,5 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, View } from 'react-native';
@@ -16,6 +17,15 @@ import { Btn, IconBtn, Row, success } from './ui';
 // person checks them and says how much they ate. null = it could not be read (the form opens empty).
 
 const INK = '#030A0D';
+
+/** A new JPEG drawn upright (the photo's orientation tag applied), turned by `turn` degrees, about 2000 px wide. */
+async function uprightCopy(uri: string, turn: number) {
+  let ctx = ImageManipulator.manipulate(uri);
+  if (turn) ctx = ctx.rotate(turn);
+  const img = await ctx.resize({ width: 2000 }).renderAsync();
+  const out = await img.saveAsync({ compress: 0.92, format: SaveFormat.JPEG });
+  return out.uri;
+}
 const LIME = '#D4FF3F';
 
 export function LabelScanner({ onRead, onClose }: { onRead: (r: LabelRead | null) => void; onClose: () => void }) {
@@ -30,8 +40,19 @@ export function LabelScanner({ onRead, onClose }: { onRead: (r: LabelRead | null
   const read = async (uri: string) => {
     setBusy(true);
     try {
-      const text = canReadPhoto() ? await textFromPhoto(uri) : null;
-      const r = text ? parseLabel(text) : null;
+      let r: LabelRead | null = null;
+      if (canReadPhoto()) {
+        // iPhone photos are stored sideways with a "turn me" tag that the text reader ignores, so it read the
+        // label on its side and found nothing (owner, Dec 21). Draw the photo upright first; if the label
+        // still can't be read (photo taken with the phone turned), try it turned both ways.
+        for (const turn of [0, 90, -90]) {
+          const upright = await uprightCopy(uri, turn).catch(() => (turn === 0 ? uri : null));
+          if (!upright) continue;
+          const text = await textFromPhoto(upright).catch(() => null);
+          r = text ? parseLabel(text) : null;
+          if (r) break;
+        }
+      }
       if (r) success();
       onRead(r);
     } catch {
