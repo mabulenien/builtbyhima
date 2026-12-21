@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Share, TextInput, View } from "react-native";
 
+import { FoodThumb, photoIdByName } from "../components/FoodThumb";
 import { Icon } from "../components/Icon";
 import { Screen } from "../components/Screen";
 import { Label, Txt } from "../components/Txt";
@@ -143,6 +144,8 @@ export default function Grocery() {
       <Press key={key} onPress={() => toggle(key)} haptic={false}>
         <Row style={{ paddingVertical: sc(10) }}>
           <CheckDot done={done} size={22} />
+          {/* the food's photo when the name is one of ours (owner, Dec 21) */}
+          {photoIdByName(name) ? <View style={{ opacity: done ? 0.5 : 1 }}><FoodThumb id={photoIdByName(name)} size={34} /></View> : null}
           <Txt
             w={600}
             size={14}

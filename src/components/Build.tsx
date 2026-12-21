@@ -27,6 +27,7 @@ export function StepPage({
   onNext,
   nextLabel,
   busy,
+  still,
   children,
 }: {
   title: string;
@@ -38,6 +39,8 @@ export function StepPage({
   onNext: () => void;
   nextLabel?: string;
   busy?: boolean;
+  /** hold the page still (a row is being dragged) */
+  still?: boolean;
   children: React.ReactNode;
 }) {
   const { c } = useApp();
@@ -64,7 +67,7 @@ export function StepPage({
           ))}
         </View>
       </View>
-      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
+      <ScrollView style={{ flex: 1 }} scrollEnabled={!still} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
         <View style={{ paddingHorizontal: sc(18), paddingTop: sc(16), paddingBottom: sc(24), gap: sc(12) }}>
           <View style={{ gap: sc(4) }}>
             <Txt v="display" size={24} style={{ lineHeight: sc(24) * (d.rtl ? 1.5 : 1.2) }}>
@@ -302,8 +305,9 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   const insets = useSafeAreaInsets();
   return (
     <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: c.bg, paddingTop: insets.top, zIndex: 20 }}>
-      <Row between style={{ paddingHorizontal: sc(18), paddingTop: sc(6), paddingBottom: sc(10) }}>
-        <Txt v="display" size={20}>
+      {/* a long title wraps or shrinks; it never pushes Done off the screen (owner, Dec 21) */}
+      <Row between gap={10} style={{ paddingHorizontal: sc(18), paddingTop: sc(6), paddingBottom: sc(10) }}>
+        <Txt v="display" size={20} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7} style={{ flex: 1 }}>
           {title}
         </Txt>
         <Btn small title={b('done')} onPress={onClose} />

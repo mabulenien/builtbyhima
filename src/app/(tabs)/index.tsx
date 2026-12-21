@@ -213,6 +213,7 @@ export default function Home() {
               </Txt>
             </Ring>
             <View style={{ flex: 1, gap: sc(6) }}>
+              {/* all three always show (owner, Dec 21: "I see only water"); no plan yet = what to do about it */}
               {workoutPart != null ? (
                 <Press onPress={() => router.navigate('/(tabs)/train')}>
                   <View style={{ gap: sc(6) }}>
@@ -220,7 +221,17 @@ export default function Home() {
                     <Bar value={workoutPart} />
                   </View>
                 </Press>
-              ) : null}
+              ) : (
+                <Press onPress={() => router.navigate((workoutWaiting && !coached ? '/build/workout' : '/(tabs)/train') as never)}>
+                  <View style={{ gap: sc(6) }}>
+                    <Line
+                      label={t('home.workout')}
+                      value={workoutWaiting ? (coached ? (lang === 'ar' ? 'قيد الإعداد' : 'On the way') : lang === 'ar' ? 'ابنِه ←' : 'Build it →') : lang === 'ar' ? 'يوم راحة' : 'Rest day'}
+                    />
+                    <Bar value={workoutWaiting ? 0 : 1} />
+                  </View>
+                </Press>
+              )}
               {mealsPart != null ? (
                 <Press onPress={() => router.navigate('/(tabs)/food')}>
                   <View style={{ gap: sc(6) }}>
@@ -228,7 +239,14 @@ export default function Home() {
                     <Bar value={mealsPart} />
                   </View>
                 </Press>
-              ) : null}
+              ) : (
+                <Press onPress={() => router.navigate((coached ? '/(tabs)/food' : '/build/nutrition') as never)}>
+                  <View style={{ gap: sc(6) }}>
+                    <Line label={t('home.meals')} value={coached ? (lang === 'ar' ? 'قيد الإعداد' : 'On the way') : lang === 'ar' ? 'ابنِها ←' : 'Build it →'} />
+                    <Bar value={0} />
+                  </View>
+                </Press>
+              )}
               <Press onPress={() => router.push('/water')} accessibilityLabel={t('home.waterTap')}>
                 <View style={{ gap: sc(6) }}>
                   <Line label={t('home.water')} value={`\u2066${n(waterL.toFixed(1))} / ${n(goalText)}\u2069 ${t('home.l')}`} plus />

@@ -49,6 +49,10 @@ const LIST = /\s*,\s*|\s*،\s*|\s+(?:and|&)\s+|\s+و(?=ال|ملعق|\d)/i;
 /** measure words in front of a name with no number ("ملعقة صغيرة عسل", "a tsp of honey") */
 const MEASURE = /^(?:(?:a|one)\s+)?(?:tsp|tbsp|teaspoon|tablespoon|pinch|dash)\s+(?:of\s+)?|^(?:ملعقة|ملاعق)\s+(?:صغيرة|كبيرة)\s+|^رشة\s+/i;
 
+/** piece words the meal builder puts before a food's name (EN and AR, every count form) */
+const PIECE_WORD =
+  /^(?:eggs?|slices?|pieces?|loaf|loaves|scoops?|cups?|cans?|bars?|dates?|بيض|بيضة|بيضتان|بيضات|شريحة|شريحتان|شرائح|قطعة|قطعتان|قطع|رغيف|رغيفان|أرغفة|رغيفًا|مكيال|مكيالان|مكاييل|مكيالًا|كوب|كوبان|أكواب|كوبًا|علبة|علبتان|علب|لوح|لوحان|ألواح|لوحًا|تمرة|تمرتان|تمرات)$/i;
+
 const num = (s: string) => (s === "½" ? 0.5 : s === "¼" ? 0.25 : parseFloat(s));
 const unitKey = (u: string) => {
   const x = u.toLowerCase();
@@ -86,6 +90,9 @@ function parseItem(raw: string, out: Entry[]) {
     qty = num(m[1]);
     if (m[2] && UNIT.test(m[2])) {
       unit = unitKey(m[2]);
+      name = m[3];
+    } else if (m[2] && m[3] && PIECE_WORD.test(m[2])) {
+      // "4 eggs Whole egg" (the meal builder writes the piece word, then the food): the food's own name only
       name = m[3];
     } else name = `${m[2] ?? ""} ${m[3]}`;
   }

@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { TextInput, View } from 'react-native';
 
 import { Chip, ChipRow, Choices, Finder, PasteEntry, Sheet, StepPage, Stepper } from '../../components/Build';
+import { DragSwapList } from '../../components/DragSwap';
+import { ExThumb } from '../../components/ExThumb';
 import { Icon } from '../../components/Icon';
 import { live3d, Live3D } from '../../components/Live3D';
 import { NumField } from '../../components/NumField';
@@ -112,6 +114,18 @@ export default function BuildWorkout() {
   };
   // long press a day, then tap another: the two swap places
   const [swapFrom, setSwapFrom] = useState<number | null>(null);
+  // dragging a day onto another (DragSwapList) swaps them too; the page holds still while a day is dragged
+  const [lock, setLock] = useState(false);
+  const dropOn = (i: number, j: number) => {
+    setSwapFrom(null);
+    setOpenSlot(null);
+    setDraft((d) => {
+      const days = [...d.days];
+      [days[i], days[j]] = [days[j], days[i]];
+      return { ...d, days };
+    });
+    success();
+  };
   const swapTo = (j: number) => {
     const i = swapFrom;
     setSwapFrom(null);
@@ -157,8 +171,12 @@ export default function BuildWorkout() {
         <Row gap={10}>
           <Press style={{ flex: 1 }} onPress={() => toggle(e)} accessibilityLabel={exName(e)}>
             <Row gap={10}>
-              <View style={{ width: sc(26), height: sc(26), borderRadius: sc(13), alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.lime : c.panel2 }}>
-                <Icon name={on ? 'check' : 'plus'} size={sc(13)} color={on ? c.onLime : c.fg} />
+              {/* the picture, with the add / added mark on its corner */}
+              <View>
+                <ExThumb id={e.id} size={48} />
+                <View style={{ position: 'absolute', right: -sc(4), bottom: -sc(4), width: sc(20), height: sc(20), borderRadius: sc(10), alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.lime : c.panel2, borderWidth: 2, borderColor: c.panel }}>
+                  <Icon name={on ? 'check' : 'plus'} size={sc(10)} color={on ? c.onLime : c.fg} />
+                </View>
               </View>
               <View style={{ flex: 1 }}>
                 <Txt w={700} size={13}>
@@ -193,6 +211,7 @@ export default function BuildWorkout() {
   const editRow = (e: Exercise, change: (patch: Partial<Exercise>) => void, remove: () => void) => (
     <Card key={e.id} pad={12}>
       <Row between gap={8}>
+        <ExThumb id={e.id} size={36} />
         <Txt w={700} size={13.5} style={{ flex: 1 }}>
           {exName(e)}
         </Txt>
@@ -255,7 +274,7 @@ export default function BuildWorkout() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <StepPage title={target ? target.row.full_name.split(' ')[0] || b('wTitle') : b('wTitle')} step={step} total={TOTAL} question={questions[step - 1]} hint={hints[step - 1]} onBack={back} onNext={next} nextLabel={step === TOTAL ? b('save') : editing ? b('done') : undefined} busy={saving}>
+      <StepPage title={target ? target.row.full_name.split(' ')[0] || b('wTitle') : b('wTitle')} step={step} total={TOTAL} question={questions[step - 1]} hint={hints[step - 1]} onBack={back} onNext={next} nextLabel={step === TOTAL ? b('save') : editing ? b('done') : undefined} busy={saving} still={lock}>
         {step === 1 ? (
           <>
             {target ? null : <PasteEntry kind="workout" />}
@@ -264,11 +283,18 @@ export default function BuildWorkout() {
               <Txt size={11} muted align="center">
                 {swapFrom === null ? b('wSwapHint') : b('wSwapNow', { day: dayName(swapFrom) })}
               </Txt>
-              {draft.days.map((d, i) => (
+              <DragSwapList
+                count={draft.days.length}
+                from={swapFrom}
+                gap={sc(6)}
+                onDragging={setLock}
+                onSwap={dropOn}
+                renderRow={(i, ds) => {
+                  const d = draft.days[i];
+                  return (
                 <Card
-                  key={i}
                   pad={12}
-                  border={swapFrom === i ? c.limeText : undefined}
+                  border={swapFrom === i || ds.target ? c.limeText : undefined}
                   onPress={() => (swapFrom !== null ? swapTo(i) : setOpenSlot(openSlot === i ? null : i))}
                   onLongPress={() => {
                     setOpenSlot(null);
@@ -350,7 +376,9 @@ export default function BuildWorkout() {
                     </View>
                   ) : null}
                 </Card>
-              ))}
+                  );
+                }}
+              />
             </View>
           </>
         ) : null}
@@ -500,11 +528,18 @@ export default function BuildWorkout() {
             <Txt size={11} muted align="center">
               {swapFrom === null ? b('wSwapHint') : b('wSwapNow', { day: dayName(swapFrom) })}
             </Txt>
-            {plan.map((d, i) => (
+            <DragSwapList
+              count={plan.length}
+              from={swapFrom}
+              gap={sc(12)}
+              onDragging={setLock}
+              onSwap={dropOn}
+              renderRow={(i, ds) => {
+                const d = plan[i];
+                return (
               <Card
-                key={d.id}
                 pad={12}
-                border={swapFrom === i ? c.limeText : undefined}
+                border={swapFrom === i || ds.target ? c.limeText : undefined}
                 onPress={
                   swapFrom !== null
                     ? () => swapTo(i)
@@ -547,7 +582,9 @@ export default function BuildWorkout() {
                   </Row>
                 ) : null}
               </Card>
-            ))}
+                );
+              }}
+            />
           </View>
         ) : null}
       </StepPage>

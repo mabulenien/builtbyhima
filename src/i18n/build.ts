@@ -51,7 +51,7 @@ const text = {
   wTitle: ['My workout', 'تمريني'],
   wEditDays: ['Days', 'الأيام'],
   eCardio: ['Cardio', 'الكارديو'],
-  wSwapHint: ['Tip: long press a day to swap it with another.', 'نصيحة: اضغط مطولًا على يوم لتبدّله بيوم آخر.'],
+  wSwapHint: ['Tip: long press a day and drag it onto another to swap them.', 'نصيحة: اضغط مطولًا على يوم واسحبه إلى يوم آخر لتبديلهما.'],
   wSwapNow: ['Tap the day to swap with {day}.', 'اضغط على اليوم الذي تريد تبديله مع {day}.'],
   wSwapHere: ['Swap here', 'بدّل هنا'],
   wSwapCancel: ['Cancel', 'إلغاء'],
