@@ -30,7 +30,18 @@ export type Parsed = {
   warnings: Warn[];
   /** exercises that are not in the 3D list: they are left out (Hima, 30 Nov: plans use only exercises with a 3D demo) */
   custom: string[];
+  /**
+   * Exercises to be checked by the person before saving (the objects inside `days`):
+   * 'check' = matched to an exercise of the list, but not for certain; 'missing' = not matched
+   * (only kept, as a stand-in to be replaced, when read with { keep: true }).
+   */
+  checks: Check[];
+  /** the day's calories as written on a "Target:" line */
+  target?: number;
 };
+export type Check = { ex: Exercise; written: string; status: 'check' | 'missing' };
+/** keep: keep every exercise line (a stand-in for the ones not found) so the person can fix it, instead of leaving it out */
+export type ReadOpts = { keep?: boolean };
 
 const AR = /[؀-ۿ]/;
 const digits = (s: string) => s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
@@ -39,6 +50,11 @@ const digits = (s: string) => s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥�
 function clean(raw: string): { text: string; bullet: boolean } {
   // "3*12" keeps its star (sets x reps); markdown stars and marks go
   let s = digits(raw).replace(/&amp;/gi, '&').replace(/(\d)\s*\*\s*(\d)/g, '$1x$2').replace(/[*_`#>]/g, '').replace(/‏|‎/g, '').trim();
+  // other ways of writing sets and reps, made "4 x 8": "Sets: 4, Reps: 6-8", "12 reps x 3 sets", "x3 sets"
+  s = s
+    .replace(/\bsets?\s*[:=]?\s*(\d{1,2})\s*[,/|&\-–—]?\s*(?:and\s*)?reps?\s*[:=]?\s*(\d{1,3}(?:\s*[-–—]\s*\d{1,3})?)/i, '$1 x $2')
+    .replace(/(\d{1,3}(?:\s*[-–—]\s*\d{1,3})?)\s*reps?\s*(?:x|×|\*|of|,)?\s*(\d{1,2})\s*sets?\b/i, '$2 x $1')
+    .replace(/(?:^|\s)[x×]\s*(\d{1,2})\s*sets?\b/i, ' $1 sets');
   const m = s.match(/^(?:[-•–—·▪◦]|\d{1,2}[.)])\s+(.*)$/);
   const bullet = !!m;
   if (m) s = m[1].trim();
@@ -60,10 +76,14 @@ const num = (s: string | undefined) => (s ? Number(s.replace(/,/g, '')) : NaN);
 
 const STOP = new Set(['the', 'a', 'with', 'on', 'or', 'and', 'of', 'ال', 'على', 'مع', 'او']);
 const words = (s: string) => norm(s).split(' ').filter((w) => w && !STOP.has(w));
-const lib = library.map((e) => ({ e, en: words(e.en), ar: words(e.ar), all: new Set([...words(e.en), ...words(e.ar), ...words(e.alt)]) }));
 /** one letter added, dropped or changed ("lateral" / "latteral", "pushdown" / "pushdwn") */
 function near(a: string, b: string) {
   if (Math.abs(a.length - b.length) > 1) return false;
+  // two letters swapped ("pulldwon" / "pulldown")
+  if (a.length === b.length) {
+    const diff = [...a].map((ch, k) => (ch === b[k] ? -1 : k)).filter((k) => k >= 0);
+    if (diff.length === 2 && diff[1] === diff[0] + 1 && a[diff[0]] === b[diff[1]] && a[diff[1]] === b[diff[0]]) return true;
+  }
   let i = 0, j = 0, miss = 0;
   while (i < a.length && j < b.length) {
     if (a[i] === b[j]) (i++, j++);
@@ -91,6 +111,11 @@ function expand(s: string) {
     .replace(/\bohp\b/gi, 'overhead press')
     .replace(/\brdls?\b/gi, 'romanian deadlift')
     .replace(/\bsldl\b/gi, 'stiff leg deadlift')
+    .replace(/\bbench\s*press(es)?\b/gi, 'bench press')
+    .replace(/\bdead\s*-?\s*lifts?\b/gi, 'deadlift')
+    .replace(/\bskull\s*-?\s*crushers?\b/gi, 'skull crusher')
+    .replace(/\bpec\s*-?\s*dec\b/gi, 'pec deck')
+    .replace(/\bflyes\b/gi, 'fly')
     .replace(/\bext\b\.?/gi, 'extension')
     .replace(/\bpull\s*-?\s*downs?\b/gi, 'pulldown')
     .replace(/\bpush\s*-?\s*downs?\b/gi, 'pushdown')
@@ -103,7 +128,6 @@ function expand(s: string) {
     .replace(/\bez\s*-?\s*bar\b/gi, 'ez-bar');
 }
 
-/** The library exercise this name means, or nothing when it is not clearly one of them. */
 // a plain name means the everyday version of the exercise (most coaches write it this way)
 const PLAIN: Record<string, string> = {
   'leg press': 'lp45',
@@ -118,7 +142,7 @@ const PLAIN: Record<string, string> = {
   'push ups': 'pushup',
   'sit ups': 'declinesitup',
   'step ups': 'boxstepup',
-  'chin ups': 'pullup',
+  'chin ups': 'chinup',
   pushup: 'pushup',
   'chest dip': 'dips',
   dip: 'dips',
@@ -136,7 +160,7 @@ const PLAIN: Record<string, string> = {
   'triceps pushdown': 'pushdown',
   plank: 'plank',
   crunch: 'crunch',
-  'chin up': 'pullup',
+  'chin up': 'chinup', chinup: 'chinup', 'hip adduction': 'adductor', adduction: 'adductor', adductor: 'adductor', 'inner thigh': 'adductor', 'outer thigh': 'abductor',
   'ديدليفت': 'deadlift',
   'بلانك': 'plank',
   'كرانش': 'crunch',
@@ -147,14 +171,76 @@ const PLAIN: Record<string, string> = {
   'بوش اب': 'pushup',
   'متوازي': 'dips',
   'عقلة': 'pullup',
+  // everyday names that mean one exercise (Dec 21: checked with messy client plans)
+  'bench press': 'bench', 'flat bench': 'bench', 'flat bench press': 'bench', bench: 'bench', 'barbell bench': 'bench',
+  squat: 'squat', 'barbell squat': 'squat', skullcrusher: 'skull', 'pec deck': 'pecdeck', 'pec deck fly': 'pecdeck', 'rope push down': 'ropepush', benchpress: 'bench', 'calf raise': 'calf', 'standing calf': 'calf', 'seated calf': 'seated-calf',
+  'leg curl': 'lying-curl', 'cable fly': 'chilo', 'cable flye': 'chilo', 'cable crossover': 'chilo', 'cable cross over': 'chilo',
+  'side lateral': 'dblateral', 'side lateral raise dumbbell': 'dblateral', lateral: 'dblateral', 'dumbbell lateral raise': 'dblateral', 'lateral raise dumbbell': 'dblateral',
+  'military press': 'ohp', 'overhead press': 'ohp', shrug: 'shrug', 'rope pushdown': 'ropepush', 'tricep rope pushdown': 'ropepush', 'tricep pushdown rope': 'ropepush', 'rope tricep pushdown': 'ropepush',
+  'hip thrust': 'hipthrust', 'glute bridge': 'bwglutebridge', 'romanian deadlift': 'rdl', 'pull up': 'pullup', 'pullup': 'pullup', 'lat pulldown': 'lat-pulldown',
+  'seated row': 'cable-row', 'cable row': 'cable-row', 'bicep curl dumbbell': 'dbcurl', 'dumbbell bicep curl': 'dbcurl', 'barbell curl': 'bb-curl',
+  'سكوات': 'squat', 'بنش': 'bench', 'بنش برس': 'bench', 'بنش مستوي': 'bench', 'تجميع دمبل': 'dbfly', 'تفتيح دمبل': 'dbfly', 'فلاي دمبل': 'dbfly',
+  'ضغط كتف دمبل': 'shoulder-press', 'ضغط اكتاف دمبل': 'shoulder-press', 'رفرفه جانبي': 'dblateral', 'رفرفه جانبي دمبل': 'dblateral', 'رفرفه جانبيه': 'dblateral',
+  'رفرفه امامي': 'dbfront', 'رفرفه خلفي': 'reardelt', 'رفرفه خلفي جهاز': 'revdeck', 'سحب ارضي': 'cable-row', 'سحب عالي': 'lat-pulldown',
+  'بايسبس بار': 'bb-curl', 'باي بار': 'bb-curl', 'بايسبس دمبل': 'dbcurl', 'هامر': 'hammer', 'هامر كيرل': 'hammer', 'ترايسبس كابل': 'pushdown', 'فرنساوي': 'skull',
+  'رجل امامي': 'leg-ext', 'رجل خلفي': 'lying-curl', 'سمانه': 'calf', 'سمانه واقف': 'calf', 'هيب ثرست': 'hipthrust', 'ديدلفت': 'deadlift', 'رومانيان ديدليفت': 'rdl',
 };
-const singular = (w: string) => (w.length > 4 && w.endsWith('es') && !w.endsWith('ses') ? w.slice(0, -2) : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
+const singularW = (w: string) => (w.length > 4 && w.endsWith('es') && !w.endsWith('ses') ? w.slice(0, -2) : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
+// names that most often mean this exercise, but not always: picked, and shown to be checked
+const LIKELY: Record<string, string> = {
+  'reverse fly': 'revdeck', 'rear delt fly': 'revdeck', 'rear delt': 'revdeck', 'shoulder press': 'shoulder-press', 'tricep extension': 'rope-ext', 'overhead tricep extension': 'rope-ext',
+  'glute kickback': 'cablekick', 'leg curl machine': 'lying-curl', 'chest fly': 'pecdeck', fly: 'pecdeck', 'chest press': 'machine-press', row: 'cable-row', curl: 'dbcurl', 'bicep curl': 'dbcurl',
+  'wide grip lat pulldown': 'lat-pulldown', 'wide grip pulldown': 'lat-pulldown', 'hamstring curl': 'lying-curl', 'leg raise': 'leg-raise', 'abs crunch': 'crunch', 'russian twists': 'russian', 'tricep dip': 'dips', 'front raise': 'dbfront', 'upright row': 'uprightrow',
+  'تفتيح': 'dbfly', 'تجميع': 'pecdeck', 'كتف': 'shoulder-press', 'رفرفه': 'dblateral', 'تجديف': 'cable-row', 'بايسبس': 'dbcurl', 'ترايسبس': 'pushdown', 'رجل': 'lp45',
+};
+// looked up the way a written name is cleaned ("Tricep push downs" -> "tricep pushdown")
+const keyOf = (k: string) => (AR.test(k) ? norm(k) : words(expand(k)).map(singularW).join(' '));
+const PLAIN_N: Record<string, string> = Object.fromEntries(Object.entries(PLAIN).map(([k, v]) => [keyOf(k), v]));
+const LIKELY_N: Record<string, string> = Object.fromEntries(Object.entries(LIKELY).map(([k, v]) => [keyOf(k), v]));
 
+/** A plain name written with one-letter typos ("ديدلفت", "benchpres"): every word close to the plain name's word. */
+function plainNear(name: { en: string; ar: string }): string | undefined {
+  for (const q of [words(expand(name.en)).map(singularW), words(name.ar)]) {
+    if (!q.length) continue;
+    for (const [k, id] of Object.entries(PLAIN_N)) {
+      const kw = k.split(' ');
+      if (kw.length === q.length && kw.every((w, i) => safeTypo(w, q[i]))) return id;
+    }
+  }
+  return undefined;
+}
+/**
+ * A typo that cannot be another word: a letter missing, added or two swapped ("ديدلفت", "pulldwon").
+ * One letter CHANGED is not trusted: "adduction" is not "abduction".
+ */
+function safeTypo(a: string, b: string) {
+  if (!same(a, b)) return false;
+  if (a === b || a.length !== b.length) return true;
+  const diff = [...a].filter((ch, k) => ch !== b[k]).length;
+  return diff === 2; // two letters swapped
+}
+
+/** How a written exercise name was matched: `sure` only when it can mean nothing else in the list. */
+export type Hit = { e: LibEx; sure: boolean };
+
+const lib = library.map((e) => ({ e, en: words(expand(e.en)), ar: words(e.ar), all: new Set([...words(expand(e.en)), ...words(e.ar), ...words(expand(e.alt))]) }));
+
+/** The library exercise this name means, or nothing when it is not clearly one of them. */
 export function match(name: { en: string; ar: string }): LibEx | undefined {
-  const plain = PLAIN[words(expand(name.en)).map(singular).join(' ')] ?? PLAIN[name.ar.trim().replace(/\s+/g, ' ')];
+  return matchInfo(name)?.e;
+}
+
+/**
+ * The library exercise this name means, and whether that is certain. A name is certain when it is
+ * written exactly, is a common plain name, or names exactly one exercise of the list. Anything else
+ * (a close name, a guess from other names) comes back with sure = false, so it is shown to be checked
+ * and never swapped in silently ("DB row" is not quietly made a cable row).
+ */
+export function matchInfo(name: { en: string; ar: string }): Hit | undefined {
+  const plain = PLAIN_N[words(expand(name.en)).map(singularW).join(' ')] ?? PLAIN_N[norm(name.ar)] ?? plainNear(name);
   if (plain) {
     const e = library.find((x) => x.id === plain);
-    if (e) return e;
+    if (e) return { e, sure: true };
   }
   let best: { e: LibEx; score: number } | undefined;
   for (const q of [expand(name.en), name.ar]) {
@@ -164,7 +250,7 @@ export function match(name: { en: string; ar: string }): LibEx | undefined {
       for (const own of [x.en, x.ar]) {
         if (!own.length) continue;
         const inOwn = qw.filter((w) => own.some((o) => same(o, w))).length;
-        const exact = inOwn === qw.length && qw.length === own.length;
+        const exact = inOwn === qw.length && qw.length === own.length && own.every((o) => qw.some((w) => same(o, w)));
         // every typed word is one of this exercise's words, and it names most of the exercise
         const knownN = qw.filter((w) => [...x.all].some((o) => same(o, w))).length;
         const known = knownN === qw.length;
@@ -185,7 +271,28 @@ export function match(name: { en: string; ar: string }): LibEx | undefined {
       }
     }
   }
-  return best?.e;
+  const likely = LIKELY_N[words(expand(name.en)).map(singularW).join(' ')] ?? LIKELY_N[norm(name.ar)];
+  const guess = likely ? library.find((x) => x.id === likely) : undefined;
+  if (!best) return guess ? { e: guess, sure: false } : undefined;
+  for (const q of [expand(name.en), name.ar]) {
+    const qw = words(q);
+    if (!qw.length) continue;
+    // exact words only (a plural is fine): a typo can make a word look like another one ("lower" / "rower", "abductor" / "adductor")
+    const eq = (o: string, w: string) => o === w || singularW(o) === singularW(w);
+    const has = (list: Iterable<string>) => qw.every((w) => [...list].some((o) => eq(o, w)));
+    // the exercise's own name, word for word
+    const named = lib.find((x) => [x.en, x.ar].some((own) => own.length === qw.length && has(own) && own.every((o) => qw.some((w) => eq(o, w)))));
+    if (named) return { e: named.e, sure: true };
+    // the written words fit exactly one exercise of the list, by its name or its other names ("بنش برس", "Pec deck")
+    const known = lib.filter((x) => has(x.all));
+    if (known.length === 1) return { e: known[0].e, sure: true };
+    // a typo in an exercise's own name ("Leg extentions"), when no other exercise is that close
+    if (!known.length && best.score === 100) {
+      const close = lib.filter((x) => [x.en, x.ar].some((own) => own.length === qw.length && qw.every((w) => own.some((o) => safeTypo(o, w)))));
+      if (close.length === 1 && close[0].e === best.e) return { e: best.e, sure: true };
+    }
+  }
+  return { e: guess ?? best.e, sure: false };
 }
 
 const MUSCLE_WORDS: [Muscle, string][] = [
@@ -207,12 +314,15 @@ function muscleOf(text: string): Muscle | undefined {
 }
 
 // "4 x 8", "4x8-10", "4 × 8 to 10", "3 sets of 12 reps", "3 sets x 8", "4 مجموعات × 10", "3 x 30s" (a hold)
-const SETS = /(\d{1,2})\s*(?:x|×|✕|\*|sets?\s*(?:of|x|×)?|مجموعات?\s*(?:من|في|×|x)?|مجموعه\s*(?:من|في|×|x)?)\s*(\d{1,3}(?:\s*(?:[-–—]|to|الى|إلى)\s*\d{1,3})?)\s*(s\b|sec\b|secs\b|seconds\b|ث\b|ثانيه|ثانية|ثوان)?/i;
+const SETS = /(\d{1,2})\s*(?:x|×|✕|\*|sets?\s*(?:of|x|×)?|مجموعات?\s*(?:من|في|×|x)?|مجموعه\s*(?:من|في|×|x)?)\s*(\d{1,3}(?:\s*(?:[-–—]|to|الى|إلى)\s*\d{1,3})?|failure|fail|amrap|max|للفشل)\s*(s\b|sec\b|secs\b|seconds\b|ث\b|ثانيه|ثانية|ثوان)?/i;
 /** "8 - 10", "8 to 10", "8 إلى 10" -> "8–10"; a hold in seconds gets an "s". */
 const repsText = (m: RegExpMatchArray) => m[2].replace(/\s*(?:[-–—]|to|الى|إلى)\s*/i, '–') + (m[3] ? 's' : '');
+const EACH = /^[\s,\-–—]*(?:reps?\b\s*)?(?:each|per\s+(?:side|leg|arm)|\/\s*(?:side|leg|arm)|e\/s\b|لكل|كل\s+(?:رجل|جهه|جهة|ذراع|يد|جانب|ناحيه|ناحية))/i;
+const EACH_IN = /\b(?:each|per\s+(?:side|leg|arm))\b|لكل\s/i;
+const EACH_ANY = /\b(?:each|per)\s+(?:side|leg|arm)\b|\beach\b|لكل\s+\S+/gi;
 const REST = /(?:rest|راحه|راحة)\s*:?\s*(\d+(?:\.\d+)?)\s*(s|sec|secs|seconds|ث|ثانيه|ثانية|m|min|mins|minutes|د|دقيقه|دقيقة|دقائق)?/i;
 
-function exercise(line: string, inAbs: boolean, used: Set<string>, out: Parsed): Exercise | null {
+function exercise(line: string, inAbs: boolean, used: Set<string>, out: Parsed, keep = false): Exercise | null {
   const parts = line.split('|').map((p) => p.trim()).filter(Boolean);
   if (!parts.length) return null;
   let head = parts[0];
@@ -221,6 +331,8 @@ function exercise(line: string, inAbs: boolean, used: Set<string>, out: Parsed):
   let rest: number | undefined;
   let note: string | undefined;
   let muscle: Muscle | undefined;
+  let each = false;
+  let toMax = false;
   parts.forEach((p, i) => {
     const noteM = p.match(/^(?:note|notes|ملاحظه|ملاحظة)\s*:?\s*(.+)$/i);
     if (noteM) {
@@ -235,7 +347,11 @@ function exercise(line: string, inAbs: boolean, used: Set<string>, out: Parsed):
     const s = p.match(SETS);
     if (s && sets == null) {
       sets = Number(s[1]);
-      reps = repsText(s);
+      // "3 x failure", "3xAMRAP": the usual reps, with a note to go as far as they can
+      if (/\d/.test(s[2])) reps = repsText(s);
+      else toMax = true;
+      // "3x12 each leg", "3 x 10 per side", "3×12 لكل رجل": the reps are for each side
+      if (EACH.test(p.slice((s.index ?? 0) + s[0].length)) || EACH_IN.test(head)) each = true;
       if (i === 0) {
         head = p.slice(0, s.index).replace(/[:,\-–—\s]+$/, '');
         // "4x10 Bench press": the name comes after the sets
@@ -244,37 +360,51 @@ function exercise(line: string, inAbs: boolean, used: Set<string>, out: Parsed):
     }
     if (i > 0 && !r && !s) muscle = muscle ?? muscleOf(p);
   });
-  const name = names(head);
+  const name = names(head.replace(EACH_ANY, ' ').replace(/\s+/g, ' ').trim() || head);
   if (!name.en) return null;
-  const hit = match(name);
+  const info = matchInfo(name);
+  const hit = info?.e;
   let id: string;
+  let status: Check['status'] | null = info && !info.sure ? 'check' : null;
   if (hit && !used.has(hit.id)) id = hit.id;
   else {
-    const base = 'c-' + (norm(name.en).replace(/ /g, '-').slice(0, 40) || 'x');
+    const base = 'x-' + (norm(name.en).replace(/ /g, '-').slice(0, 40) || 'x');
     id = base;
     for (let i = 2; used.has(id); i++) id = `${base}-${i}`;
-    if (!hit) {
-      out.custom.push(name.en);
-      out.warnings.push({ en: `"${name.en}" has no 3D demo, so it was left out. Use an exercise from the app's list.`, ar: `«${name.ar}» بلا عرض ثلاثي الأبعاد فتُرك. استخدم تمريناً من قائمة التطبيق.` });
+    if (!keep) {
+      if (!hit) {
+        out.custom.push(name.en);
+        out.warnings.push({ en: `"${name.en}" has no 3D demo, so it was left out. Use an exercise from the app's list.`, ar: `«${name.ar}» بلا عرض ثلاثي الأبعاد فتُرك. استخدم تمريناً من قائمة التطبيق.` });
+        return null;
+      }
+      out.warnings.push({ en: `"${hit.en}" is written twice in one day. The second one was left out.`, ar: `«${hit.ar}» مكتوب مرتين في اليوم نفسه. تُرك الثاني.` });
       return null;
     }
-    out.warnings.push({ en: `"${hit.en}" is written twice in one day. The second one was left out.`, ar: `«${hit.ar}» مكتوب مرتين في اليوم نفسه. تُرك الثاني.` });
-    return null;
+    // kept as a stand-in with the written name, for the person to replace with an exercise of the list
+    status = 'missing';
   }
+  used.add(id);
+  const stand = status === 'missing';
   used.add(id);
   const ex: Exercise = {
     id,
-    en: hit ? hit.en : name.en,
-    ar: hit ? hit.ar : name.ar,
-    sets: Math.min(10, Math.max(1, sets ?? hit?.sets ?? 3)),
-    reps: reps ?? hit?.reps ?? '12',
-    primary: hit?.primary ?? muscle ?? muscleOf(`${name.en} ${name.ar}`) ?? (inAbs ? 'abs' : 'chest'),
+    en: hit && !stand ? hit.en : name.en,
+    ar: hit && !stand ? hit.ar : name.ar,
+    sets: Math.min(10, Math.max(1, sets ?? (stand ? undefined : hit?.sets) ?? 3)),
+    reps: reps ?? (stand ? undefined : hit?.reps) ?? '12',
+    primary: (stand ? undefined : hit?.primary) ?? muscle ?? muscleOf(`${name.en} ${name.ar}`) ?? (inAbs ? 'abs' : 'chest'),
     rest: Math.min(600, Math.max(15, rest ?? 90)),
     last: [],
   };
-  if (hit?.secondary) ex.secondary = hit.secondary;
-  if (hit?.bodyweight) ex.bodyweight = true;
+  if (!stand && hit?.secondary) ex.secondary = hit.secondary;
+  if (!stand && hit?.bodyweight) ex.bodyweight = true;
   if (note) ex.note = names(note);
+  if (toMax) ex.note = ex.note ? { en: `${ex.note.en} · Every set: as many reps as you can.`, ar: `${ex.note.ar} · كل مجموعة: أكبر عدد ممكن من التكرارات.` } : { en: 'Every set: as many reps as you can.', ar: 'كل مجموعة: أكبر عدد ممكن من التكرارات.' };
+  if (each) ex.note = ex.note ? { en: `${ex.note.en} · Reps for each side.`, ar: `${ex.note.ar} · التكرارات لكل جهة.` } : { en: 'Reps for each side.', ar: 'التكرارات لكل جهة.' };
+  if (status) {
+    out.checks.push({ ex, written: head.trim(), status });
+    if (status === 'check' && !keep) out.warnings.push({ en: `"${name.en}" was read as "${hit!.en}". Check that this is right.`, ar: `«${name.ar}» قُرئ على أنه «${hit!.ar}». تأكد أنه صحيح.` });
+  }
   return ex;
 }
 
@@ -289,7 +419,10 @@ function dayHead(text: string): string | null {
   const m = text.match(DAY);
   if (m) return m[2];
   const w = text.match(DAY_WORD);
-  return w ? (w[1] ?? '') : null;
+  if (w) return w[1] ?? '';
+  // "Wed full body", "Sat legs": a weekday, a space, then words that name a workout day
+  const sp = text.match(/^(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|السبت|الأحد|الاحد|الإثنين|الاثنين|الثلاثاء|الأربعاء|الاربعاء|الخميس|الجمعة|الجمعه)\s+(.+)$/i);
+  return sp && sp[1].length <= 50 && DAY_WORDS.test(norm(sp[1]) + ' ' + sp[1]) && !SETS.test(sp[1]) ? sp[1] : null;
 }
 /** A line of its own that adds to the exercise above it: "Rest 60s", "Note: slow on the way down". */
 const NOTE_LINE = /^(?:note|notes|ملاحظه|ملاحظة|ملاحظات)\s*[:\-–—]?\s*(.+)$/i;
@@ -299,18 +432,35 @@ const CARDIO = /^(?:cardio|كارديو|الكارديو)\s*[:\-–—]?\s*(.*)$
 const ABS = /^(?:abs|core|abs circuit|البطن|بطن|تمارين البطن)\s*:?\s*$/i;
 const RESTDAY = /^(?:rest|rest day|off|راحه|راحة|يوم راحه|يوم راحة)(?![a-z])/i;
 const TARGET = /^(?:target|targets|daily|daily target|total|الهدف|المجموع|الهدف اليومي)\s*[:\-–—]\s*(.*)$/i;
-const MIN = /(\d{1,3})\s*(?:min|mins|minutes|m\b|د\b|دقيقه|دقيقة|دقائق)/i;
+const MIN = /(\d{1,3})\s*(?:minutes|mins|min|m)\b|(\d{1,3})\s*(?:دقيقه|دقيقة|دقائق|د)(?![؀-ۿ])/i;
 // a meal named by its time of day, without "Meal 1:" ("Breakfast:", "Snack 2", "الغداء")
 const MEAL_WORD = /^((?:breakfast|brunch|lunch|dinner|supper|snack(?:\s*\d)?|pre[\s-]?workout(?:\s*meal)?|post[\s-]?workout(?:\s*meal)?|before bed|suhoor|suhur|iftar|الفطار|فطار|الفطور|فطور|الإفطار|الافطار|افطار|إفطار|الغداء|غداء|العشاء|عشاء|سناك|وجبه خفيفه|وجبة خفيفة|السحور|سحور|قبل التمرين|بعد التمرين|قبل النوم))\s*(?:[:\-–—|(]\s*(.*)|$)/i;
 // words that name a workout day ("Push day", "Chest & triceps", "Upper body", "يوم الصدر")
 const DAY_WORDS = /\b(?:day|push|pull|legs?|upper|lower|full\s*body|chest|back|shoulders?|arms|glutes?|delts|hamstrings?|quads?|biceps|triceps|cardio day|rest)\b|يوم|دفع|سحب|رجل|ارجل|أرجل|صدر|ظهر|اكتاف|أكتاف|كتف|ذراع|باي|تراي/i;
 
+/** A short line naming a workout day and not an exercise ("Lower A" is a day even though "lower" is one letter from "rower"). */
+function isDayName(text: string) {
+  const hit = matchInfo(names(text.replace(/\(.*\)/, '')));
+  if (!hit) return true;
+  return !hit.sure && /\b(?:day|upper|lower|push|pull|legs|full\s*body|rest)\b|يوم/i.test(text);
+}
+// a cardio line written without "Cardio:" ("treadmill 25 min", "Zumba class 45 min", "مشي 30 دقيقة")
+const CARDIO_WORDS = /treadmill|walk|walking|jog|jogging|run|running|bike|cycling|spinning|stair\s*master|stairs|stepper|elliptical|cross\s*trainer|swim|swimming|zumba|aerobics|rowing|hiit|skipping|jump\s*rope|مشايه|مشايه|مشي|جري|هرولة|هروله|عجله|دراجه|سباحه|سباحة|درج|نط الحبل|ايروبكس|زومبا|كارديو/i;
+const isCardioLine = (text: string) => MIN.test(text) && !SETS.test(text) && CARDIO_WORDS.test(text);
+
 const CARDIO_AR: Record<string, string> = { walk: 'مشي', walking: 'مشي', 'incline walk': 'مشي بميل', treadmill: 'المشاية', bike: 'الدراجة', cycling: 'الدراجة', stairmaster: 'جهاز الدرج', elliptical: 'الإليبتيكال', 'outdoor walk': 'مشي في الخارج', run: 'جري', running: 'جري', swimming: 'سباحة' };
 
+// "10-15 min", "10 to 15 minutes", "10–15 د": a range of minutes (the longer end is used)
+const minOf = (t: string) => {
+  const m = t.match(MIN);
+  return m ? Number(m[1] ?? m[2]) : 0;
+};
+const MIN_RANGE = /(\d{1,3})\s*(?:[-–—]|to|الى|إلى)\s*(\d{1,3})\s*(?:(?:minutes|mins|min|m)\b|(?:دقيقه|دقيقة|دقائق|د)(?![؀-ۿ]))/i;
 function cardio(text: string): PlanDay['cardio'] {
+  const r = text.match(MIN_RANGE);
   const m = text.match(MIN);
-  const minutes = m ? Number(m[1]) : 0;
-  const what = text.replace(MIN, '').replace(/^[\s|:,\-–—]+|[\s|:,\-–—]+$/g, '').replace(/\s*\|\s*/g, ' · ');
+  const minutes = r ? Math.max(Number(r[1]), Number(r[2])) : m ? Number(m[1] ?? m[2]) : 0;
+  const what = text.replace(r ? MIN_RANGE : MIN, '').replace(/^[\s|:,\-–—]+|[\s|:,\-–—]+$/g, '').replace(/\s*\|\s*/g, ' · ');
   const n = what ? names(what) : { en: 'Cardio · steady pace', ar: 'كارديو · وتيرة ثابتة' };
   if (n.ar === n.en && !AR.test(n.ar)) n.ar = CARDIO_AR[n.en.toLowerCase()] ?? n.ar;
   return { minutes: minutes || 20, en: n.en, ar: n.ar };
@@ -375,6 +525,17 @@ const FOOD_ALIAS: Record<string, string> = {
   vegetables: 'mixed-veg', veggies: 'mixed-veg', veg: 'mixed-veg', 'mixed vegetables': 'mixed-veg', 'green vegetables': 'mixed-veg',
   salad: 'salad', 'green salad': 'salad', bread: 'brown-toast', 'brown bread': 'brown-toast', toast: 'brown-toast',
   رز: 'white-rice', ارز: 'white-rice', 'رز ابيض': 'white-rice', خضار: 'mixed-veg', خضروات: 'mixed-veg', سلطه: 'salad', 'سلطه خضراء': 'salad', توست: 'brown-toast',
+  // the everyday meaning of a plain word in a meal plan
+  chicken: 'chicken-breast', 'grilled chicken': 'chicken-breast', 'chicken breasts': 'chicken-breast', 'boiled chicken': 'chicken-breast', 'chicken fillet': 'chicken-breast',
+  دجاج: 'chicken-breast', فراخ: 'chicken-breast', 'دجاج مشوي': 'chicken-breast', 'صدر دجاج': 'chicken-breast', 'صدور دجاج': 'chicken-breast', 'صدور فراخ': 'chicken-breast', 'فراخ مشويه': 'chicken-breast',
+  egg: 'egg', eggs: 'egg', 'whole eggs': 'egg', 'boiled eggs': 'egg', 'boiled egg': 'egg', بيض: 'egg', بيضه: 'egg', بيضات: 'egg', 'بيض مسلوق': 'egg',
+  'egg whites': 'egg-white', 'بياض بيض': 'egg-white',
+  oats: 'oats', oatmeal: 'oats', شوفان: 'oats', beef: 'lean-beef', steak: 'lean-beef', 'lean beef': 'lean-beef', لحم: 'lean-beef', لحمه: 'lean-beef', 'لحم احمر': 'lean-beef',
+  fish: 'white-fish', سمك: 'white-fish', tuna: 'tuna-can', تونه: 'tuna-can', potatoes: 'potato', potato: 'potato', بطاطس: 'potato', 'sweet potatoes': 'sweet-potato', 'بطاطا': 'sweet-potato',
+  'greek yogurt': 'greek-yogurt', 'زبادي يوناني': 'greek-yogurt', yogurt: 'yogurt', زبادي: 'yogurt', pasta: 'pasta', مكرونه: 'pasta', bananas: 'banana', apples: 'apple', nuts: 'mixed-nuts', مكسرات: 'mixed-nuts',
+  coffee: 'coffee-black', 'black coffee': 'coffee-black', قهوه: 'coffee-black', 'عيش بلدي': 'baladi-bread', عيش: 'baladi-bread', 'خبز بلدي': 'baladi-bread', 'رغيف بلدي': 'baladi-bread',
+  تفاح: 'apple', تفاحه: 'apple', موز: 'banana', موزه: 'banana', برتقال: 'orange', برتقاله: 'orange', تمر: 'dates', بلح: 'dates', 'cottage cheese': 'cottage', 'tuna can': 'tuna-can', 'tuna in water': 'tuna-can', خيار: 'cucumber', طماطم: 'tomato', لوز: 'almonds',
+  'whey protein': 'whey', whey: 'whey', 'protein shake': 'whey', 'scoop whey': 'whey', 'واي بروتين': 'whey', 'brown toast': 'brown-toast', 'toast bread': 'brown-toast', 'توست اسمر': 'brown-toast',
 };
 const UNIT_G = /^(?:g|gm|gms|gr|grams?|جم|جرام|غ|غرام|ml|مل)$/i;
 /** "200g chicken breast", "3 eggs", "Greek yogurt 200g", "2 slices brown bread", "salad": calories and macros */
@@ -419,39 +580,124 @@ const NOT_HEAD = new Set(['green', 'white', 'brown', 'red', 'light', 'lean', 'mi
  * other names has to be a word of the line ("smoky peri-peri sauce" finds nothing).
  */
 export function foodOfLine(line: string): Food | undefined {
-  const name = digits(line)
+  const r = scoreFood(line);
+  // a long line describes a dish or a way of cooking, and a sauce or pickle is not the food it is made of
+  if (!r || r.alias) return r?.f;
+  if (r.words.length > 3 || r.words.some((w) => LINE_NOT_FOOD.has(w))) return undefined;
+  return r.f;
+}
+
+/** The words that name the food in one line of a meal, without amounts and measures. */
+function foodWords(line: string) {
+  return digits(line)
     .replace(/\(.*?\)/g, ' ')
     .replace(/(\d+(?:\.\d+)?)\s*(kg|g|gm|gms|gr|grams?|ml|l)?\b/gi, ' ')
-    .replace(/(^|\s)(?:جم|جرام|غ|غرام|مل|كجم)(?=\s|$)/g, ' ')
-    .replace(/\b(?:slices?|pieces?|pcs?|cups?|tbsp|tsp|scoops?|whole|large|medium|small|of)\b|شرائح|شريحه|شريحة|حبات|حبه|حبة|كوب|ملعقه|ملعقة/gi, ' ')
+    .replace(/(^|\s)(?:جم|جرام|غ|غرام|مل|كجم|كيلو)(?=\s|$)/g, ' ')
+    .replace(/\b(?:slices?|pieces?|pcs?|cups?|tbsp|tsp|tablespoons?|teaspoons?|scoops?|cans?|tins?|bowls?|plates?|handful|whole|large|medium|small|of|x)\b|علبه|علبة|طبق|شرائح|شريحتين|شريحتا|شريحه|شريحة|حبات|حبتين|حبه|حبة|كوب|كوبين|ملعقه|ملعقة|ملاعق|سكوب|مكيال/gi, ' ')
+    .replace(/^[\s\-–—:]+|[\s\-–—:.]+$/g, '')
     .trim();
+}
+
+/**
+ * The best built-in food for one line and how sure that is (4 = the food's whole name is in the line,
+ * 3 = its main word starts the line, 2 = its main word is in the line, 1 = one of its other names;
+ * an everyday word from FOOD_ALIAS counts as 4).
+ */
+function scoreFood(line: string): { f: Food; score: number; alias: boolean; words: string[]; second: number } | undefined {
+  const name = foodWords(line);
   if (!name) return undefined;
-  const alias = FOOD_ALIAS[norm(name)];
-  if (alias) return foodById(alias);
   const all = norm(name).split(' ').filter(Boolean);
-  // a long line describes a dish or a way of cooking, and a sauce or pickle is not the food it is made of
-  if (all.length > 3 || all.some((w) => LINE_NOT_FOOD.has(w))) return undefined;
+  if (!all.length) return undefined;
+  const alias = FOOD_ALIAS[norm(name)];
+  if (alias) {
+    const f = foodById(alias);
+    if (f) return { f, score: 4, alias: true, words: all, second: 0 };
+  }
   const words = new Set(all);
   let best: Food | undefined;
   let top = 0;
-  for (const f of (AR.test(name) ? finder.ar : finder.en)(name, 6)) {
+  let second = 0;
+  for (const f of (AR.test(name) ? finder.ar : finder.en)(name, 8)) {
     let score = 0;
     for (const full of [f.en, f.ar]) {
       const fw = norm(full.replace(/\(.*?\)/g, ' ')).split(' ').filter(Boolean);
       const head = fw.find((w) => !NOT_HEAD.has(w));
-      if (fw.length && fw.every((w) => words.has(w))) score = Math.max(score, 4);
-      else if (head && head === all[0]) score = Math.max(score, 3);
-      else if (head && words.has(head)) score = Math.max(score, 2);
+      // a letter missing, added or swapped is a typo; a letter changed may be another food ("green" / "greek")
+      const inLine = (w: string) => words.has(w) || all.some((a) => safeTypo(a, w));
+      if (fw.length && fw.every(inLine)) score = Math.max(score, 4);
+      else if (head && safeTypo(head, all[0])) score = Math.max(score, 3);
+      else if (head && inLine(head)) score = Math.max(score, 2);
+      // the food's own word, not its first one ("kofta" is "Beef kofta"): a guess, to be checked
+      else if (fw.some((w) => w.length >= 4 && !NOT_HEAD.has(w) && words.has(w))) score = Math.max(score, 2);
     }
-    // other names count only when the line is just the food ("دجاج", "berries")
+    // other names count only when the line is just the food ("دجاج", "berries"); "^word" = the plain word means this food
+    const alt = f.alt.split(/\s+/);
+    if (alt.some((a) => a.startsWith('^') && norm(a.slice(1)) === norm(name))) score = Math.max(score, 4);
     if (!score && all.length <= 2 && norm(f.alt.replace(/[\^_]/g, ' ')).split(' ').some((w) => w.length >= 3 && words.has(w))) score = 1;
-    if (score > top) [best, top] = [f, score];
+    if (score > top) [best, top, second] = [f, score, top];
+    else if (score > second) second = score;
   }
-  return best;
+  return best ? { f: best, score: top, alias: false, words: all, second } : undefined;
 }
 
-export function readPlan(message: string): Parsed {
-  const out: Parsed = { days: null, meals: null, warnings: [], custom: [] };
+/** One food line of a pasted meal, matched to the food list. */
+export type FoodLine = {
+  /** the line as written ("200 g chicken") */
+  written: string;
+  food?: Food;
+  qty: number;
+  /** ok: certain; check: a close food, to be confirmed; missing: no food of the list */
+  status: 'ok' | 'check' | 'missing';
+  /** no amount was written in a way that fits this food: the usual serving was used */
+  guessAmount: boolean;
+};
+
+/** How much of a food one line means: "200 g" of rice, "3" eggs, "2 slices" of toast, "1 kg"… */
+function amountOf(line: string, f: Food): { qty: number; guess: boolean } {
+  const t = digits(line).replace(/(\d),(\d)/g, '$1.$2');
+  const q = t.match(/(\d+(?:\.\d+)?)\s*(kg|كجم|كيلو|g|gm|gms|gr|grams?|ml|l|liters?|litres?|جم|جرام|غ|غرام|مل|لتر)?(?![a-z])/i);
+  // "half", "نص" / "نصف"
+  const half = /\bhalf\b|(^|\s)(?:نص|نصف)(\s|$)/i.test(t);
+  if (!q) return half && f.unit === 'pc' ? { qty: 0.5, guess: false } : { qty: f.serving, guess: !/^\D*$/.test(t) || f.unit !== 'pc' };
+  const v = Number(q[1]);
+  const unit = (q[2] ?? '').toLowerCase();
+  if (!v) return { qty: f.serving, guess: true };
+  if (/^(kg|كجم|كيلو)$/.test(unit)) return f.unit === 'pc' ? { qty: f.serving, guess: true } : { qty: v * 1000, guess: false };
+  if (/^(l|liters?|litres?|لتر)$/.test(unit)) return f.unit === 'ml' ? { qty: v * 1000, guess: false } : { qty: f.serving, guess: true };
+  if (unit) return f.unit === 'pc' ? { qty: f.serving, guess: true } : { qty: v, guess: false };
+  // a bare number: pieces of a food counted in pieces, grams when it is big, else servings
+  if (f.unit === 'pc') return { qty: Math.min(v, 50), guess: false };
+  if (v >= 15) return { qty: v, guess: false };
+  // "10 almonds", "1 cup rice": not grams, so the usual serving, to be checked
+  return { qty: f.serving, guess: true };
+}
+
+/** The foods of one pasted meal ("200 g chicken, 150 g rice · salad"), each matched to the food list. */
+export function mealFoods(items: string): FoodLine[] {
+  const out: FoodLine[] = [];
+  const pieces = items.split(/[·,،+\n;؛]|\band\b|\bwith\b|\s(?:و|مع)\s|\sو(?=\d)/i).flatMap((p) => {
+    // "خيار وطماطم": "و" joined to the next word is "and" when both halves are foods
+    if (!/\sو[؀-ۿ]{2,}/.test(p)) return [p];
+    const parts = p.split(/\s(?=و[؀-ۿ]{2,})/).map((x, i) => (i ? x.replace(/^و/, '') : x));
+    return parts.every((x) => (scoreFood(x)?.score ?? 0) >= 3) ? parts : [p];
+  });
+  for (const raw of pieces) {
+    const written = raw.replace(/^[\s\-–—•*:]+|[\s.]+$/g, '').trim();
+    if (!written || !/[a-z؀-ۿ]/i.test(written)) continue;
+    const r = scoreFood(written);
+    if (!r || r.score < 1) {
+      out.push({ written, qty: 0, status: 'missing', guessAmount: false });
+      continue;
+    }
+    const sure = r.alias || (r.score >= 4 && r.words.length <= 4 && !r.words.some((w) => LINE_NOT_FOOD.has(w))) || (r.score === 3 && r.second < 3 && r.words.length <= 2);
+    const a = amountOf(written, r.f);
+    out.push({ written, food: r.f, qty: a.qty, status: sure ? 'ok' : 'check', guessAmount: a.guess });
+  }
+  return out;
+}
+
+export function readPlan(message: string, opts: ReadOpts = {}): Parsed {
+  const out: Parsed = { days: null, meals: null, warnings: [], custom: [], checks: [] };
   const days: PlanDay[] = [];
   const meals: Meal[] = [];
   const given = new Map<PlanDay, number>(); // minutes written for a day
@@ -463,10 +709,15 @@ export function readPlan(message: string): Parsed {
   let inAbs = false;
   let used = new Set<string>();
   const skipped: string[] = [];
+  const autoMeals = new Set<Meal>();
 
   for (const raw of message.split(/\r?\n/)) {
     const { text, bullet } = clean(raw);
-    if (!text || /^[-=_\s]+$/.test(text)) continue;
+    if (!text || /^[-=_\s]+$/.test(text)) {
+      // a blank line ends a meal that was made from loose food lines, so the next lines make the next meal
+      if (meal && autoMeals.has(meal)) meal = null;
+      continue;
+    }
     const bare = text.replace(/[:\s]+$/, '');
     if (/^(?:bbh plan|plan)$/i.test(bare)) continue;
     if (/^(?:workout|workouts|workout plan|training|training plan|التمرين|التمارين|خطه التمرين|خطة التمرين|برنامج التمرين)$/i.test(bare)) {
@@ -485,15 +736,17 @@ export function readPlan(message: string): Parsed {
       inAbs = false;
       used = new Set();
       const parts = dh.split('|').map((p) => p.trim()).filter(Boolean);
-      // "Push Day (Chest, Shoulders, Triceps)" -> "Push Day"
-      const head = (parts[0] ?? '').replace(/\s*\(.*$/, '').replace(/[:\-–—\s]+$/, '').trim() || (parts[0] ?? '').trim();
-      const isRest = RESTDAY.test(head) || !head;
-      const n = isRest ? { en: 'Rest day', ar: 'يوم راحة' } : names(head);
-      const d: PlanDay = { id: `d${days.length + 1}`, en: n.en, ar: n.ar, minutes: 0, rest: isRest && !!head ? true : undefined, exercises: [], abs: [], cardio: { minutes: 0, en: '', ar: '' } };
+      // "(Mon): Push", "Push (Mon)", "Push Day (Chest, Shoulders)" -> "Push" / "Push Day"; a weekday in brackets says which day it is
+      const first = (parts[0] ?? '').replace(/\([^)]*\)?/g, ' ').replace(/^[\s:\-–—.)]+|[\s:\-–—]+$/g, '').replace(/\s+/g, ' ').trim();
+      const head = first || ((parts[0] ?? '').replace(/[()]/g, ' ').trim() && weekdayOf(parts[0] ?? '') == null ? (parts[0] ?? '').replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim() : '');
+      const isRest = RESTDAY.test(head);
+      // a header with no name ("Day 3", "Day 3 (Mon)"): "Day 3" while it has exercises, a rest day when it has none
+      const n = isRest ? { en: 'Rest day', ar: 'يوم راحة' } : head ? names(head) : { en: `Day ${days.length + 1}`, ar: `اليوم ${days.length + 1}` };
+      const d: PlanDay = { id: `d${days.length + 1}`, en: n.en, ar: n.ar, minutes: 0, rest: isRest ? true : undefined, exercises: [], abs: [], cardio: { minutes: 0, en: '', ar: '' } };
       for (const p of parts.slice(1)) {
         const cm = p.match(CARDIO);
         if (cm) d.cardio = cardio(cm[1]);
-        else if (MIN.test(p)) given.set(d, Number(p.match(MIN)![1]));
+        else if (MIN.test(p)) given.set(d, minOf(p));
       }
       days.push(d);
       day = d;
@@ -513,11 +766,15 @@ export function readPlan(message: string): Parsed {
       day = null;
       const parts = mm[2].split('|').map((p) => p.trim()).filter(Boolean);
       const time = parts.find((p) => /^\d{1,2}[:.]\d{2}\s*(?:am|pm|ص|م)?$/i.test(p));
-      const head = parts[0] && parts[0] !== time && !/\d\s*(?:kcal|cal|سعر)/i.test(parts[0]) ? parts[0] : '';
+      let head = parts[0] && parts[0] !== time && !/\d\s*(?:kcal|cal|سعر)/i.test(parts[0]) ? parts[0] : '';
+      // "Meal 1: oats 60g, milk 250ml": the foods, not the meal's name
+      const foodsHere = head && !MEAL_NAMES.some(([re]) => re.test(head)) && (/\d\s*(?:g|gm|gr|grams?|ml|kg|جم|جرام|مل)\b|[,،+·]/i.test(head) || mealFoods(head).some((l) => l.status === 'ok')) ? head : '';
+      if (foodsHere) head = '';
       const n = head ? names(head) : { en: `Meal ${mm[1]}`, ar: `الوجبة ${mm[1]}` };
-      const m = macros(parts.slice(head ? 1 : 0).join(' | '));
+      const m = macros(parts.slice(head || foodsHere ? 1 : 0).join(' | '));
       meal = { id: `m${meals.length + 1}`, time: time ?? String(meals.length + 1), en: n.en, ar: n.ar, kcal: m.kcal ?? 0, protein: m.protein ?? 0, carbs: m.carbs ?? 0, fat: m.fat ?? 0, itemsEn: '', itemsAr: '' };
-      if (m.kcal == null) out.warnings.push({ en: `${n.en}: no calories written.`, ar: `${n.ar}: لم تُكتب السعرات.` });
+      if (foodsHere) meal[AR.test(foodsHere) ? 'itemsAr' : 'itemsEn'] = foodsHere;
+      if (m.kcal == null && !foodsHere) out.warnings.push({ en: `${n.en}: no calories written.`, ar: `${n.ar}: لم تُكتب السعرات.` });
       meals.push(meal);
       continue;
     }
@@ -527,11 +784,18 @@ export function readPlan(message: string): Parsed {
     if (mw) {
       mode = 'meals';
       day = null;
-      const rest = (mw[2] ?? '').replace(/\)\s*$/, '').trim();
+      let rest = (mw[2] ?? '').replace(/\)\s*$/, '').trim();
+      // "Breakfast (8am)", "Lunch - 2:30 pm": the time it is eaten, not a food
+      const tm0 = rest.match(/^(?:at\s*)?(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm|ص|م)?)\s*\)?\s*[:\-–—|]?\s*(.*)$/i);
+      let when: string | undefined;
+      if (tm0 && (/[:.]\d{2}|am|pm|ص|م/i.test(tm0[1]))) {
+        when = tm0[1].replace(/\s+/g, '');
+        rest = tm0[2].trim();
+      }
       const n = mealName(mw[1]);
       const m = macros(rest);
       const hasNums = m.kcal != null || m.protein != null;
-      meal = { id: `m${meals.length + 1}`, time: String(meals.length + 1), en: cap(n.en), ar: n.ar, kcal: m.kcal ?? 0, protein: m.protein ?? 0, carbs: m.carbs ?? 0, fat: m.fat ?? 0, itemsEn: '', itemsAr: '' };
+      meal = { id: `m${meals.length + 1}`, time: when ?? String(meals.length + 1), en: cap(n.en), ar: n.ar, kcal: m.kcal ?? 0, protein: m.protein ?? 0, carbs: m.carbs ?? 0, fat: m.fat ?? 0, itemsEn: '', itemsAr: '' };
       // "Lunch: 200 g chicken, rice": the foods written on the same line
       if (rest && !hasNums) meal[AR.test(rest) ? 'itemsAr' : 'itemsEn'] = rest;
       meals.push(meal);
@@ -548,7 +812,7 @@ export function readPlan(message: string): Parsed {
     // free-written plans: a short line that names a workout day ("Push Day (Chest, Shoulders)", "Leg day",
     // "Upper body") starts a day even without "Day 1:"; any line naming one of our exercises is an exercise
     if (mode !== 'meals' && !bullet && !SETS.test(text) && !ABS.test(text) && !CARDIO.test(text) && !NOTE_LINE.test(text) && !REST_LINE.test(text)
-        && text.length <= 60 && DAY_WORDS.test(norm(text) + ' ' + text) && !match(names(text.replace(/\(.*\)/, '')))) {
+        && text.length <= 60 && DAY_WORDS.test(norm(text) + ' ' + text) && isDayName(text)) {
       day = startDay(text);
       mode = 'workout';
       continue;
@@ -565,8 +829,8 @@ export function readPlan(message: string): Parsed {
         continue;
       }
       const cm = text.match(CARDIO);
-      if (cm) {
-        day.cardio = cardio(cm[1]);
+      if (cm || isCardioLine(text)) {
+        day.cardio = cardio(cm ? cm[1] : text);
         continue;
       }
       // a rest or a note written on its own line belongs to the exercise just above it
@@ -585,7 +849,7 @@ export function readPlan(message: string): Parsed {
         continue;
       }
       if (bullet || SETS.test(text) || !!match(names(text.split('|')[0]))) {
-        const ex = exercise(text, inAbs, used, out);
+        const ex = exercise(text, inAbs, used, out, !!opts.keep);
         if (ex) {
           (inAbs ? day.abs : day.exercises).push(ex);
           day.rest = undefined;
@@ -594,6 +858,12 @@ export function readPlan(message: string): Parsed {
       }
     }
 
+    // foods written under MEALS before any meal name: they make a meal of their own
+    if (mode === 'meals' && !meal && /[a-z؀-ۿ]/i.test(text)) {
+      meal = { id: `m${meals.length + 1}`, time: String(meals.length + 1), en: `Meal ${meals.length + 1}`, ar: `الوجبة ${meals.length + 1}`, kcal: 0, protein: 0, carbs: 0, fat: 0, itemsEn: '', itemsAr: '' };
+      autoMeals.add(meal);
+      meals.push(meal);
+    }
     if (mode === 'meals' && meal) {
       const lm = text.match(/^(en|english|ar|arabic|عربي|انجليزي|إنجليزي)\s*[:\-–—]\s*(.+)$/i);
       const body = lm ? lm[2] : text;
@@ -629,7 +899,8 @@ export function readPlan(message: string): Parsed {
     list.forEach((d, i) => {
       const empty = !d.exercises.length && !d.abs.length;
       if (empty) {
-        if (!d.rest && d.en !== 'Rest day') out.warnings.push({ en: `Day ${i + 1} (${d.en}) has no exercises. It was made a rest day.`, ar: `اليوم ${i + 1} (${d.ar}) بلا تمارين. جُعل يوم راحة.` });
+        if (/^Day \d+$/.test(d.en)) Object.assign(d, { en: 'Rest day', ar: 'يوم راحة' });
+        else if (!d.rest && d.en !== 'Rest day') out.warnings.push({ en: `Day ${i + 1} (${d.en}) has no exercises. It was made a rest day.`, ar: `اليوم ${i + 1} (${d.ar}) بلا تمارين. جُعل يوم راحة.` });
         d.rest = true;
         d.minutes = d.cardio.minutes;
       } else {
@@ -669,6 +940,7 @@ export function readPlan(message: string): Parsed {
       out.warnings.push({ en: `The meals add up to ${sum('kcal')} kcal but the target says ${target.kcal}.`, ar: `مجموع الوجبات ${sum('kcal')} سعرة، والهدف المكتوب ${target.kcal}.` });
     }
     out.meals = { ...total, water: target?.water ?? 3000, meals };
+    if (target?.kcal) out.target = target.kcal;
   }
 
   if (skipped.length && (out.days || out.meals)) {

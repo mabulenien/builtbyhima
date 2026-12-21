@@ -201,6 +201,7 @@ export function Finder<T>({
   joined,
   page,
   pageKey,
+  initial,
 }: {
   placeholder: string;
   find: (q: string) => T[];
@@ -220,11 +221,13 @@ export function Finder<T>({
   page?: number;
   /** changes when the caller's group changes, so the list starts from the top again */
   pageKey?: string;
+  /** text already in the search box when it opens */
+  initial?: string;
 }) {
   const { c, lang } = useApp();
   const b = useB();
   const d = useDir();
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(initial ?? '');
   const typed = q.trim().length > 0;
   const items = useMemo(() => {
     const found = find(typed ? q : '');
@@ -339,6 +342,34 @@ export function BuildEntry({ kind }: { kind: 'workout' | 'meals' }) {
         </View>
         <View style={{ transform: d.mirror }}>
           <Icon name="chev" size={sc(15)} color={c.muted} />
+        </View>
+      </View>
+    </Press>
+  );
+}
+
+/** "Have a plan already? Paste it": opens the paste screen for the person's own workout or meals. */
+export function PasteEntry({ kind }: { kind: 'workout' | 'meals' }) {
+  const { c } = useApp();
+  const b = useB();
+  const d = useDir();
+  const title = kind === 'workout' ? b('pEntryW') : b('pEntryM');
+  return (
+    <Press onPress={() => router.push(`/build/paste?kind=${kind}` as never)} accessibilityLabel={title}>
+      <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10), borderRadius: sc(16), borderWidth: 1, borderStyle: 'dashed', borderColor: c.limeText, paddingVertical: sc(10), paddingHorizontal: sc(12), marginBottom: sc(4) }}>
+        <View style={{ width: sc(30), height: sc(30), borderRadius: sc(15), backgroundColor: c.limeSoft, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="plus" size={sc(14)} color={c.limeText} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Txt w={800} size={13}>
+            {title}
+          </Txt>
+          <Txt size={11} muted>
+            {b('pEntryD')}
+          </Txt>
+        </View>
+        <View style={{ transform: d.mirror }}>
+          <Icon name="chev" size={sc(14)} color={c.muted} />
         </View>
       </View>
     </Press>

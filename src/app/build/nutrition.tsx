@@ -3,7 +3,7 @@ import { goBack } from '../../data/nav';
 import React, { useEffect, useMemo, useState } from 'react';
 import { TextInput, View } from 'react-native';
 
-import { Chip, ChipRow, Choices, Finder, Sheet, StepPage, Stepper } from '../../components/Build';
+import { Chip, ChipRow, Choices, Finder, PasteEntry, Sheet, StepPage, Stepper } from '../../components/Build';
 import { FoodThumb } from '../../components/FoodThumb';
 import { Icon } from '../../components/Icon';
 import { LabelScanner } from '../../components/LabelScanner';
@@ -14,6 +14,7 @@ import { Bar, Btn, Card, Pill, Press, Row, success } from '../../components/ui';
 import { macrosFor, needs, type Pace, type Target } from '../../data/calories';
 import { type Food, type FoodCat, amountText, foodById, foodFinder, macros, stepFor } from '../../data/foods';
 import { grouped, type Meal } from '../../data/sample';
+import { takePastedMeals } from '../../data/pasteHold';
 import { type BuildKey, useB } from '../../i18n/build';
 import { useApp, useDir } from '../../state/app';
 import { editTarget, useCoach } from '../../state/coach';
@@ -57,7 +58,9 @@ export default function BuildNutrition() {
   const coach = useCoach();
   const ar = lang === 'ar';
   // the coach opened this for one of his clients: use that client's numbers and save it to them
-  const { client } = useLocalSearchParams<{ client?: string }>();
+  const { client, pasted: pastedParam } = useLocalSearchParams<{ client?: string; pasted?: string }>();
+  // just pasted and checked (build/paste): start from those meals, on the summary, ready to edit and save
+  const [pasted] = useState(() => (!client && pastedParam ? takePastedMeals() : null));
   const [forClient] = useState(() => (client && editTarget.current?.row.id === client ? editTarget.current : null));
   // opened for a client without that client's plan loaded: leave, so nothing is saved over it
   useEffect(() => {
@@ -69,7 +72,7 @@ export default function BuildNutrition() {
 
   // the person's own saved meals (if they built them before) come back for editing
   const saved = forClient ? forClient.meals : !coached && data.profile ? data.planMeals : null;
-  const savedMeals = saved?.meals.every((m) => Array.isArray(m.foods)) ? saved.meals : null;
+  const savedMeals = pasted ? pasted.meals : saved?.meals.every((m) => Array.isArray(m.foods)) ? saved.meals : null;
 
   const [slots, setSlots] = useState<MealSlot[]>(() => savedMeals?.map(slotOf) ?? DEFAULT_SLOTS);
   const count = slots.length;
@@ -80,7 +83,7 @@ export default function BuildNutrition() {
   const [weight, setWeight] = useState(forClient ? (forClient.row.last_weight ?? forClient.row.start_weight_kg ?? 80) : app.weight);
   const [height, setHeight] = useState(forClient ? (forClient.row.height_cm ?? 170) : app.height);
   const [trainDays, setTrainDays] = useState(() => (forClient ? (forClient.days ?? []) : data.planDays).filter((x) => !x.rest).length || 4);
-  const [kcal, setKcal] = useState<number | null>(savedMeals && saved ? saved.kcal : null);
+  const [kcal, setKcal] = useState<number | null>(pasted ? pasted.kcal : savedMeals && saved ? saved.kcal : null);
   const [meals, setMeals] = useState<Item[][]>(() => savedMeals?.map((m) => m.foods ?? []) ?? []);
   // editing a saved plan: open on the summary; each part opens from there and Done brings you back
   const editing = !!savedMeals;
@@ -341,6 +344,7 @@ export default function BuildNutrition() {
       <StepPage title={forClient ? forClient.row.full_name.split(' ')[0] || b('mTitle') : b('mTitle')} step={step} total={TOTAL} question={question} hint={hint} onBack={back} onNext={next} nextLabel={onReview ? b('save') : editing ? b('done') : undefined} busy={saving}>
         {step === 1 ? (
           <View style={{ gap: sc(6) }}>
+            {forClient ? null : <PasteEntry kind="meals" />}
             {slots.map((sl, i) => (
               <Card key={i} pad={12} onPress={() => setOpenSlot(openSlot === i ? null : i)}>
                 <Row between gap={8}>
@@ -537,6 +541,11 @@ export default function BuildNutrition() {
                     {label}
                   </Pill>
                 ))}
+                {forClient ? null : (
+                  <Pill icon="plus" onPress={() => router.push('/build/paste?kind=meals' as never)}>
+                    {b('pTitleM')}
+                  </Pill>
+                )}
               </View>
             ) : null}
             {leftBar}

@@ -266,6 +266,19 @@ export function exerciseFinder(lang: 'en' | 'ar', only: 'weights' | 'abs') {
   return (q: string, limit?: number) => search(list, q, limit);
 }
 
+/** The whole exercise list, ready to search (to replace a pasted exercise with one of the list). */
+export function exerciseFinderAll(lang: 'en' | 'ar') {
+  const list = index(
+    library,
+    (e) => (lang === 'ar' ? `${e.ar} ${e.en}` : `${e.en} ${e.ar}`),
+    (e) => {
+      const g = GROUPS.find((x) => x.id === e.group)!;
+      return `${e.alt} ${g.en} ${g.ar} ${g.words}`;
+    },
+  );
+  return (q: string, limit?: number) => search(list, q, limit);
+}
+
 // ---------- suggested weeks ----------
 
 export type DayKind =

@@ -3,7 +3,7 @@ import { goBack } from '../../data/nav';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { TextInput, View } from 'react-native';
 
-import { Chip, ChipRow, Choices, Finder, Sheet, StepPage, Stepper } from '../../components/Build';
+import { Chip, ChipRow, Choices, Finder, PasteEntry, Sheet, StepPage, Stepper } from '../../components/Build';
 import { Icon } from '../../components/Icon';
 import { live3d, Live3D } from '../../components/Live3D';
 import { NumField } from '../../components/NumField';
@@ -26,6 +26,7 @@ import {
   toExercise,
 } from '../../data/library';
 import type { Exercise } from '../../data/plan';
+import { takePastedWorkout } from '../../data/pasteHold';
 import { useB } from '../../i18n/build';
 import { useApp, useDir } from '../../state/app';
 import { editTarget, useCoach } from '../../state/coach';
@@ -50,7 +51,9 @@ export default function BuildWorkout() {
   const coach = useCoach();
   const ar = lang === 'ar';
   // the coach opened this for one of his clients: start from that client's plan and save it to them
-  const { client } = useLocalSearchParams<{ client?: string }>();
+  const { client, pasted: pastedParam } = useLocalSearchParams<{ client?: string; pasted?: string }>();
+  // just pasted and checked (build/paste): start from that week, on the summary, ready to edit and save
+  const [pasted] = useState(() => (!client && pastedParam ? takePastedWorkout() : null));
   const [target] = useState(() => (client && editTarget.current?.row.id === client ? editTarget.current : null));
   // opened for a client without that client's plan loaded: leave, so nothing is saved over it
   useEffect(() => {
@@ -59,9 +62,9 @@ export default function BuildWorkout() {
   }, []);
 
   // start from the person's own saved plan when there is one, otherwise from a suggestion
-  const [draft, setDraft] = useState<Draft>(() => (target ? (target.days ? planToDraft(target.days) : null) : !coached && data.profile ? planToDraft(data.planDays) : null) ?? suggestedDraft(4, target?.row.goal ?? goal));
+  const [draft, setDraft] = useState<Draft>(() => (pasted ? planToDraft(pasted) : null) ?? (target ? (target.days ? planToDraft(target.days) : null) : !coached && data.profile ? planToDraft(data.planDays) : null) ?? suggestedDraft(4, target?.row.goal ?? goal));
   // editing a saved plan: open on the summary; each part opens from there and Done brings you back
-  const editing = target ? !!target.days : !coached && !!data.profile && !data.workoutWaiting;
+  const editing = !!pasted || (target ? !!target.days : !coached && !!data.profile && !data.workoutWaiting);
   const [step, setStep] = useState(() => (editing ? TOTAL : 1));
   const [openSlot, setOpenSlot0] = useState<number | null>(null);
   // the day picker: search first, then a few common day types (the rest under "More")
@@ -255,6 +258,7 @@ export default function BuildWorkout() {
       <StepPage title={target ? target.row.full_name.split(' ')[0] || b('wTitle') : b('wTitle')} step={step} total={TOTAL} question={questions[step - 1]} hint={hints[step - 1]} onBack={back} onNext={next} nextLabel={step === TOTAL ? b('save') : editing ? b('done') : undefined} busy={saving}>
         {step === 1 ? (
           <>
+            {target ? null : <PasteEntry kind="workout" />}
             <Choices value={count} onChange={changeCount} options={[2, 3, 4, 5, 6].map((v) => ({ value: v, label: n(v) }))} />
             <View style={{ gap: sc(6) }}>
               <Txt size={11} muted align="center">
@@ -486,6 +490,11 @@ export default function BuildWorkout() {
                     {label}
                   </Pill>
                 ))}
+                {target ? null : (
+                  <Pill icon="plus" onPress={() => router.push('/build/paste?kind=workout' as never)}>
+                    {b('pTitleW')}
+                  </Pill>
+                )}
               </View>
             ) : null}
             <Txt size={11} muted align="center">
