@@ -1,8 +1,9 @@
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, TextInput, View } from 'react-native';
 
+import { CheckinHistory } from '../components/CheckinHistory';
 import { Icon } from '../components/Icon';
 import { Figure, FIGURE_BG } from '../components/Figure';
 import { NumField } from '../components/NumField';
@@ -40,6 +41,21 @@ export default function CheckIn() {
   const [neck, setNeck] = useState<number | null>(todays?.neck_cm != null ? Number(todays.neck_cm) : null);
   const [hips, setHips] = useState<number | null>(todays?.hips_cm != null ? Number(todays.hips_cm) : null);
   const [photos, setPhotos] = useState<Partial<Record<PhotoPos, string>>>({});
+  // today's check-in already has photos: they show in the tiles (a new one replaces it; none taken keeps them)
+  const [saved, setSaved] = useState<Partial<Record<PhotoPos, string>>>({});
+  const tf = todays?.photo_front;
+  const ts = todays?.photo_side;
+  const tb = todays?.photo_back;
+  const { photoUrl } = data;
+  useEffect(() => {
+    let live = true;
+    Promise.all([tf, ts, tb].map((x) => (x ? photoUrl(x) : Promise.resolve(null)))).then(([a, b, c2]) => {
+      if (live) setSaved({ front: a ?? undefined, side: b ?? undefined, back: c2 ?? undefined });
+    });
+    return () => {
+      live = false;
+    };
+  }, [tf, ts, tb, photoUrl]);
   const [scores, setScores] = useState({ energy: 3, sleep: 3, hunger: 3, stress: 3 });
   const [busy, setBusy] = useState(false);
   // measurements typed outside 20–200 cm: shown under the box, and the check-in waits until they are fixed
@@ -126,7 +142,7 @@ export default function CheckIn() {
   };
 
   const photoTile = (key: 'front' | 'side' | 'back', label: StringKey) => {
-    const uri = photos[key];
+    const uri = photos[key] ?? saved[key];
     const on = !!uri;
     return (
       <Press
@@ -136,7 +152,7 @@ export default function CheckIn() {
         // tap takes (or retakes) the photo; holding a photo removes it
         onPress={() => takePhoto(key)}
         onLongPress={
-          on
+          photos[key]
             ? () => {
                 setPhotos((p) => ({ ...p, [key]: undefined }));
                 showToast(t('ci.photoRemove'));
@@ -213,6 +229,9 @@ export default function CheckIn() {
           {coached ? t('ci.week', { n: data.program.week }) : ''}
         </Txt>
       </Row>
+
+      {/* the last check-in stays on show until the next one, with every past check-in by date */}
+      <CheckinHistory />
 
       <Rise i={0}>
         <Row gap={8} align="stretch">
