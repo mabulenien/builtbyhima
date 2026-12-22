@@ -372,7 +372,7 @@ export default function Auth() {
           </View>
         ) : (
           <View style={{ gap: sc(10) }}>
-            <Btn title={t(signup ? 'auth.create' : 'auth.login')} onPress={submit} />
+            {/* Apple first: one tap, nothing to type (Dec 22 review) */}
             {appleOk && AppleAuthentication ? (
               <AppleAuthentication.AppleAuthenticationButton
                 buttonType={signup ? AppleAuthentication.AppleAuthenticationButtonType.SIGN_UP : AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
@@ -382,6 +382,7 @@ export default function Auth() {
                 onPress={apple}
               />
             ) : null}
+            <Btn title={t(signup ? 'auth.create' : 'auth.login')} onPress={submit} />
           </View>
         )
       }
@@ -493,6 +494,18 @@ export default function Auth() {
               {t(coached ? 'auth.privacyCoached' : 'auth.privacySelf')}
             </Txt>
           </Row>
+          {/* Apple review: the terms and privacy policy are one tap away before the account is made */}
+          <Txt size={11.5} muted style={{ marginTop: sc(10), lineHeight: sc(17) }}>
+            {t('auth.agree')}{' '}
+            <Txt size={11.5} w={700} lime onPress={() => router.push('/legal?tab=terms' as never)} accessibilityRole="link">
+              {t('auth.terms')}
+            </Txt>{' '}
+            {t('auth.and')}{' '}
+            <Txt size={11.5} w={700} lime onPress={() => router.push('/legal' as never)} accessibilityRole="link">
+              {t('auth.privacy')}
+            </Txt>
+            .
+          </Txt>
         </Rise>
       ) : null}
 

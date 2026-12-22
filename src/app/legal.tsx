@@ -74,17 +74,17 @@ const PRIVACY: Part[] = [
     ],
   },
   {
-    h: ['Barcode lookups', 'البحث بالباركود'],
+    h: ['Food labels and InBody sheets', 'ملصقات الطعام وأوراق InBody'],
     p: [
-      'When you scan a food barcode, only the barcode number is sent to Open Food Facts, a free public food database, to find the product. Nothing about you is sent with it. InBody sheets are read on your phone; only the numbers are saved.',
-      'عند مسح باركود طعام، يُرسل رقم الباركود فقط إلى Open Food Facts، وهي قاعدة بيانات أطعمة عامة ومجانية، للعثور على المنتج. لا يُرسل معه أي شيء عنك. تُقرأ ورقة InBody على هاتفك، وتُحفظ الأرقام فقط.',
+      'Nutrition Facts labels and InBody sheets are read on your phone. The photo is not uploaded; only the numbers you keep are saved.',
+      'تُقرأ ملصقات القيم الغذائية وأوراق InBody على هاتفك. لا تُرفع الصورة، وتُحفظ فقط الأرقام التي تختار الاحتفاظ بها.',
     ],
   },
   {
     h: ['Payments', 'الدفع'],
     p: [
-      'Subscriptions are paid through Apple. We receive the subscription details (which plan, when it renews or ends), never your card. To keep the free week to one per person, we keep your email and a code for your phone, also after you delete your account.',
-      'يتم دفع الاشتراكات عبر Apple. نستلم تفاصيل الاشتراك (أي باقة ومتى تتجدّد أو تنتهي) فقط، ولا نرى بطاقتك أبداً. ولكي يبقى الأسبوع المجاني مرة واحدة لكل شخص، نحتفظ ببريدك ورمز لهاتفك، حتى بعد حذف حسابك.',
+      'Subscriptions are paid through Apple. We receive the subscription details (which plan, when it renews or ends), never your card.',
+      'يتم دفع الاشتراكات عبر Apple. نستلم تفاصيل الاشتراك (أي باقة ومتى تتجدّد أو تنتهي) فقط، ولا نرى بطاقتك أبداً.',
     ],
   },
   {

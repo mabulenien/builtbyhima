@@ -185,8 +185,8 @@ export function Btn({
     if (!glow) return;
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(pulse, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.ease), useNativeDriver: false }),
-        Animated.timing(pulse, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.ease), useNativeDriver: false }),
+        Animated.timing(pulse, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
       ]),
     );
     const t = setTimeout(() => loop.start(), 1500);
@@ -198,6 +198,26 @@ export function Btn({
   const fg = ghost ? c.fg : c.onLime;
   return (
     <Press onPress={onPress} style={style}>
+      {glow ? (
+        // the breathing light is its own layer whose opacity runs on the native side (no JS work every frame)
+        <Animated.View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: 0,
+            bottom: 0,
+            left: 0,
+            right: 0,
+            borderRadius: 999,
+            backgroundColor: c.lime,
+            shadowColor: c.lime,
+            shadowOffset: { width: 0, height: 0 },
+            shadowOpacity: 0.55,
+            shadowRadius: 10,
+            opacity: pulse,
+          }}
+        />
+      ) : null}
       <Animated.View
         style={{
           borderRadius: 999,
@@ -211,14 +231,6 @@ export function Btn({
           justifyContent: 'center',
           gap: sc(7),
           alignSelf: small && !stretch ? d.alignStart : 'stretch',
-          ...(glow
-            ? {
-                shadowColor: c.lime,
-                shadowOffset: { width: 0, height: 0 },
-                shadowOpacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0, 0.55] }) as unknown as number,
-                shadowRadius: 10,
-              }
-            : null),
         }}
       >
         {icon ? <Icon name={icon} size={sc(small ? 14 : 16)} color={fg} strokeWidth={2} /> : null}
@@ -295,7 +307,7 @@ export function Bar({ value, color, height = 6, delay = 400 }: { value: number; 
       duration: dur(1100),
       delay: dur(delay),
       easing: Easing.bezier(0.2, 0.8, 0.2, 1),
-      useNativeDriver: false,
+      useNativeDriver: true,
     }).start();
   }, [value, anim, delay]);
   return (
@@ -305,7 +317,9 @@ export function Bar({ value, color, height = 6, delay = 400 }: { value: number; 
           height: '100%',
           borderRadius: 4,
           backgroundColor: color ?? c.lime,
-          width: anim.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }),
+          width: '100%',
+          transformOrigin: flip ? 'right' : 'left',
+          transform: [{ scaleX: anim }],
         }}
       />
     </View>
@@ -368,7 +382,7 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
   const { c, rtl, lang } = useUI();
   const anim = useRef(new Animated.Value(on ? 1 : 0)).current;
   useEffect(() => {
-    Animated.timing(anim, { toValue: on ? 1 : 0, duration: 180, useNativeDriver: false }).start();
+    Animated.timing(anim, { toValue: on ? 1 : 0, duration: 180, useNativeDriver: true }).start();
   }, [on, anim]);
   const w = sc(40);
   const h = sc(24);
@@ -385,7 +399,8 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
         <Animated.View
           style={{
             position: 'absolute',
-            left: anim.interpolate({ inputRange: [0, 1], outputRange: [2, w - k - 2] }),
+            left: 2,
+            transform: [{ translateX: anim.interpolate({ inputRange: [0, 1], outputRange: [0, w - k - 4] }) }],
             width: k,
             height: k,
             borderRadius: k / 2,

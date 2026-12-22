@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
-import { ActivityIndicator, Alert, Image, Linking, Platform, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Image, Linking, Platform, ScrollView, View } from 'react-native';
 
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
@@ -253,7 +253,9 @@ export default function Pro() {
   // waiting for an account that is already active elsewhere: look again every 30 s
   useEffect(() => {
     if (!gated) return;
-    const id = setInterval(() => refresh().catch(() => {}), 30_000);
+    const id = setInterval(() => {
+      if (AppState.currentState === 'active') refresh().catch(() => {});
+    }, 30_000);
     return () => clearInterval(id);
   }, [gated, refresh]);
 

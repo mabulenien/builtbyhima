@@ -1,4 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, View } from 'react-native';
@@ -31,6 +32,17 @@ export default function Welcome() {
   const headLine = sc(headSize) * (rtl ? 1.5 : 1.15);
   // a double tap must open the next page once, not twice
   const busy = useRef(false);
+  // signed out because the account was opened on another phone: say so here until they tap OK
+  const [outWhy, setOutWhy] = useState(false);
+  useEffect(() => {
+    AsyncStorage.getItem('bbh:outWhy')
+      .then((v) => setOutWhy(v === 'other'))
+      .catch(() => {});
+  }, []);
+  const okOut = () => {
+    setOutWhy(false);
+    AsyncStorage.removeItem('bbh:outWhy').catch(() => {});
+  };
   const go = (href: string) => {
     if (busy.current) return;
     busy.current = true;
@@ -56,6 +68,18 @@ export default function Welcome() {
       </View>
 
       <View style={{ paddingHorizontal: sc(24), gap: sc(10), marginTop: sc(6) }}>
+        {outWhy ? (
+          <View accessibilityLiveRegion="polite" style={{ borderRadius: sc(16), padding: sc(14), backgroundColor: 'rgba(243,244,239,0.08)', borderWidth: 1, borderColor: 'rgba(252,147,31,0.55)', gap: sc(8) }}>
+            <Txt size={13} color={OFFWHITE} style={{ lineHeight: sc(19) }}>
+              {t('misc.otherDevice')}
+            </Txt>
+            <Press onPress={okOut} style={{ alignSelf: 'flex-start', minHeight: 36, justifyContent: 'center' }}>
+              <Txt size={13} w={800} color={LIME}>
+                {t('common.done')}
+              </Txt>
+            </Press>
+          </View>
+        ) : null}
         <Rise i={0}>
           <Txt v="display" size={headSize} color={OFFWHITE} style={{ lineHeight: headLine, paddingTop: sc(4) }}>
             {t('welcome.h1')}{' '}

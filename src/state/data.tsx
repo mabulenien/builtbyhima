@@ -540,6 +540,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     prevUid.current = uid;
     if (uid) {
       AsyncStorage.setItem(OWNER, uid).catch(() => {});
+      AsyncStorage.removeItem('bbh:outWhy').catch(() => {});
       return;
     }
     // Only when the login is really gone from the phone: a real sign-out (or a refused refresh) empties the
@@ -1021,6 +1022,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       if ((await checkThisDevice().catch(() => 'offline' as const)) === 'other' && live) {
         await AsyncStorage.multiRemove([`${CACHE}:${uid}`, 'bbh:set-drafts', 'bbh:supps']).catch(() => {});
         await forgetPushToken();
+        // kept until they read it on the welcome page (a toast vanished before most people saw why they were out)
+        await AsyncStorage.setItem('bbh:outWhy', 'other').catch(() => {});
         await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
         setSession(null);
         showToast(tRef.current('misc.otherDevice'));

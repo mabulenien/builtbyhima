@@ -3,8 +3,8 @@
 // has its button; done steps are ticked. While looking around before paying it shows too (nothing ticked),
 // and its buttons open the plans page, like every other feature.
 import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { AppState, View } from 'react-native';
 
 import { supabase } from '../lib/supabase';
 import { useApp, useDir, useUI } from '../state/app';
@@ -36,6 +36,8 @@ const T = {
 /** Coach with Hima: has the client answered (any message of their own) and sent a photo yet? */
 function useMyChat(on: boolean, me?: string) {
   const [st, setSt] = useState({ answered: false, photo: false });
+  const doneRef = useRef(false);
+  doneRef.current = st.answered && st.photo;
   useEffect(() => {
     if (!on || !me) return;
     let live = true;
@@ -51,7 +53,10 @@ function useMyChat(on: boolean, me?: string) {
           setSt({ answered: data.some((m: { kind?: string }) => m.kind !== 'photo'), photo: data.some((m: { kind?: string }) => m.kind === 'photo') });
         });
     look();
-    const id = setInterval(look, 30000);
+    // only while the app is on screen, and no more once both steps are done (Dec 22 smoothness)
+    const id = setInterval(() => {
+      if (AppState.currentState === 'active' && !doneRef.current) look();
+    }, 30000);
     return () => {
       live = false;
       clearInterval(id);
