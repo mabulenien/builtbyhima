@@ -603,11 +603,16 @@ function Review({ draft, setDraft, typed, found, onSave, onCancel }: { draft: Sc
       style={{ fontFamily: 'Oswald_600SemiBold', fontSize: sc(18), color: c.fg, width: sc(86), textAlign: 'center', paddingVertical: sc(6), borderRadius: sc(10), borderWidth: 1, borderColor: (found != null && value == null) || (value != null && Number.isNaN(value)) ? c.orange : c.line, backgroundColor: c.panel2 }}
     />
   );
+  // the one button that stays on top of the keyboard
+  const main = (
+    <Btn icon="check" title={L('save')} onPress={onSave} />
+  );
   return (
     <Screen
+      typingFooter={main}
       footer={
         <View style={{ paddingHorizontal: sc(18), gap: sc(8) }}>
-          <Btn icon="check" title={L('save')} onPress={onSave} />
+          {main}
           <Btn ghost title={L('cancel')} onPress={onCancel} />
         </View>
       }

@@ -268,19 +268,24 @@ function Editor({ initial, onSave, onCancel, onRemove, mine }: { initial: Supp; 
     />
   );
   const okTime = (t: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+  // the one button that stays on top of the keyboard
+  const main = (
+    <Btn
+      icon="check"
+      title={L('save')}
+      onPress={() => {
+        if (!it.name.trim()) return showToast(L('needName'));
+        if (!it.times.every(okTime)) return showToast(L('badTime'));
+        onSave({ ...it, name: it.name.trim(), dose: it.dose.trim() });
+      }}
+    />
+  );
   return (
     <Screen
+      typingFooter={main}
       footer={
         <View style={{ paddingHorizontal: sc(18), gap: sc(8) }}>
-          <Btn
-            icon="check"
-            title={L('save')}
-            onPress={() => {
-              if (!it.name.trim()) return showToast(L('needName'));
-              if (!it.times.every(okTime)) return showToast(L('badTime'));
-              onSave({ ...it, name: it.name.trim(), dose: it.dose.trim() });
-            }}
-          />
+          {main}
           {onRemove ? <Btn ghost icon="trash" title={L('remove')} onPress={onRemove} /> : <Btn ghost title={L('cancel')} onPress={onCancel} />}
         </View>
       }

@@ -20,6 +20,7 @@ export function Screen({
   gap = 10,
   style,
   footer,
+  typingFooter,
   scrollRef,
   onScrollY,
 }: {
@@ -31,6 +32,8 @@ export function Screen({
   style?: StyleProp<ViewStyle>;
   /** pinned at the bottom, above the home indicator (e.g. the main button) */
   footer?: React.ReactNode;
+  /** what sits on top of the keyboard while typing, when the footer holds more than the main button */
+  typingFooter?: React.ReactNode;
   /** to scroll the page from the screen (e.g. the active set into view) */
   scrollRef?: React.RefObject<React.ComponentRef<typeof ScrollView> | null>;
   /** the scroll position (null = unchanged) and the visible height, as they change */
@@ -90,7 +93,7 @@ export function Screen({
       )}
       {footer && !inBar ? <View style={[{ paddingHorizontal: sc(18), paddingTop: sc(8), paddingBottom: insets.bottom + sc(12) }, desk && { width: '100%', maxWidth: 820, alignSelf: 'center' }]}>{footer}</View> : null}
     </KeyboardAvoidingView>
-      {scroll ? keys.bar(footer) : null}
+      {scroll ? keys.bar(typingFooter ?? footer) : null}
     </View>
   );
 }

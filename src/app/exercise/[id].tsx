@@ -396,6 +396,7 @@ export default function ExerciseScreen() {
         if (y != null) view.current.y = y;
         view.current.h = h;
       }}
+      typingFooter={<Btn title={isLast ? t('ex.finish') : t('ex.next')} ghost={active !== -1} onPress={next} />}
       footer={
         <View style={{ gap: sc(10) }}>
           {rest > 0 || best ? (

@@ -967,34 +967,39 @@ function Join({
       </Txt>
     </View>
   );
+  // the one button that stays on top of the keyboard
+  const main = (
+    <Btn
+      glow={!editing}
+      icon={editing ? "check" : "users"}
+      title={L(editing ? "save" : "join")}
+      onPress={async () => {
+        if (cm.demo) return showToast(L("signIn"));
+        const nm = name.trim();
+        if (nm.length < 2 || nm.length > 24)
+          return showToast(L("shortName"));
+        if (!cleanCaption(nm))
+          return showToast(lang === "ar" ? "اختر اسمًا آخر للعرض." : "Please pick another display name.");
+        const err = await cm.join({
+          display_name: nm,
+          share_progress: sp,
+          share_health: sh,
+        });
+        if (err)
+          return showToast(
+            L(err === "not_signed_in" ? "signIn" : "failed"),
+          );
+        success();
+        onDone();
+      }}
+    />
+  );
   return (
     <Screen
+      typingFooter={main}
       footer={
         <View style={{ paddingHorizontal: sc(18), gap: sc(8) }}>
-          <Btn
-            glow={!editing}
-            icon={editing ? "check" : "users"}
-            title={L(editing ? "save" : "join")}
-            onPress={async () => {
-              if (cm.demo) return showToast(L("signIn"));
-              const nm = name.trim();
-              if (nm.length < 2 || nm.length > 24)
-                return showToast(L("shortName"));
-              if (!cleanCaption(nm))
-                return showToast(lang === "ar" ? "اختر اسمًا آخر للعرض." : "Please pick another display name.");
-              const err = await cm.join({
-                display_name: nm,
-                share_progress: sp,
-                share_health: sh,
-              });
-              if (err)
-                return showToast(
-                  L(err === "not_signed_in" ? "signIn" : "failed"),
-                );
-              success();
-              onDone();
-            }}
-          />
+          {main}
           {editing ? (
             <Btn
               ghost
