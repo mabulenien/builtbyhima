@@ -99,19 +99,20 @@ export default function CoachImport() {
           <Txt size={12.5} muted style={{ lineHeight: sc(19) }}>
             {k('importHow')}
           </Txt>
-          <TextInput
-            value={text}
-            onChangeText={setText}
-            placeholder={k('importPh')}
-            placeholderTextColor={c.muted}
-            multiline
-            onScroll={swipeAway}
-            autoCorrect={false}
-            autoCapitalize="none"
-            accessibilityLabel={k('importTitle')}
-            textAlignVertical="top"
-            style={{ color: c.fg, fontFamily: ar ? 'Cairo_400Regular' : 'Inter_400Regular', fontSize: sc(13), minHeight: sc(300), maxHeight: sc(420), paddingVertical: sc(12), paddingHorizontal: sc(12), borderRadius: sc(16), borderWidth: 1, borderColor: c.cardBorder, backgroundColor: c.panel }}
-          />
+          <View {...swipeAway}>
+            <TextInput
+              value={text}
+              onChangeText={setText}
+              placeholder={k('importPh')}
+              placeholderTextColor={c.muted}
+              multiline
+              autoCorrect={false}
+              autoCapitalize="none"
+              accessibilityLabel={k('importTitle')}
+              textAlignVertical="top"
+              style={{ color: c.fg, fontFamily: ar ? 'Cairo_400Regular' : 'Inter_400Regular', fontSize: sc(13), minHeight: sc(300), maxHeight: sc(420), paddingVertical: sc(12), paddingHorizontal: sc(12), borderRadius: sc(16), borderWidth: 1, borderColor: c.cardBorder, backgroundColor: c.panel }}
+            />
+          </View>
           <Btn title={k('importRead')} style={{ opacity: text.trim() ? 1 : 0.45 }} onPress={() => (text.trim() ? go() : undefined)} />
           <Row gap={8}>
             <Btn ghost small stretch style={{ flex: 1 }} title={k('importExample')} onPress={() => setText(PLAN_EXAMPLE)} />

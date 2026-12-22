@@ -5,10 +5,11 @@ appId: com.builtbyhima.app
 - tapOn: "T-signin"
 - waitForAnimationToEnd
 - takeScreenshot: 4-signin-start
-- tapOn: {text: ".*[Ee]mail.*", index: 0}
+- tapOn: {text: "Email", index: 1}
+- extendedWaitUntil: {visible: "Hide the keyboard", timeout: 8000}
 - waitForAnimationToEnd
 - takeScreenshot: 4-signin-email
-- tapOn: {text: "Password.*", index: 0}
+- tapOn: {text: "Password", index: 1}
 - extendedWaitUntil: {visible: "Hide the keyboard", timeout: 8000}
 - waitForAnimationToEnd
 - takeScreenshot: 4-signin-password

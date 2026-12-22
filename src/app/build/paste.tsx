@@ -402,19 +402,20 @@ export default function PastePlan() {
       >
         {step === 1 ? (
           <>
-            <TextInput
-              value={text}
-              onChangeText={setText}
-              placeholder={meals ? b('pPhM') : b('pPhW')}
-              placeholderTextColor={c.muted}
-              multiline
-              onScroll={swipeAway}
-              autoCorrect={false}
-              autoCapitalize="none"
-              accessibilityLabel={b('pPasteQ')}
-              textAlignVertical="top"
-              style={{ color: c.fg, fontFamily: ar ? 'Cairo_400Regular' : 'Inter_400Regular', fontSize: sc(13.5), minHeight: sc(280), maxHeight: sc(420), paddingVertical: sc(12), paddingHorizontal: sc(12), borderRadius: sc(16), borderWidth: 1, borderColor: c.cardBorder, backgroundColor: c.panel, textAlign: d.start }}
-            />
+            <View {...swipeAway}>
+              <TextInput
+                value={text}
+                onChangeText={setText}
+                placeholder={meals ? b('pPhM') : b('pPhW')}
+                placeholderTextColor={c.muted}
+                multiline
+                autoCorrect={false}
+                autoCapitalize="none"
+                accessibilityLabel={b('pPasteQ')}
+                textAlignVertical="top"
+                style={{ color: c.fg, fontFamily: ar ? 'Cairo_400Regular' : 'Inter_400Regular', fontSize: sc(13.5), minHeight: sc(280), maxHeight: sc(420), paddingVertical: sc(12), paddingHorizontal: sc(12), borderRadius: sc(16), borderWidth: 1, borderColor: c.cardBorder, backgroundColor: c.panel, textAlign: d.start }}
+              />
+            </View>
             <Row gap={8}>
               <Btn ghost small stretch style={{ flex: 1 }} title={b('pExample')} onPress={() => setText(meals ? (ar ? EXAMPLE_M_AR : EXAMPLE_M) : ar ? EXAMPLE_W_AR : EXAMPLE_W)} />
               {text ? <Btn ghost small stretch style={{ flex: 1 }} title={b('pClear')} onPress={() => setText('')} /> : null}

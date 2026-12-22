@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Dimensions, Easing, Keyboard, type LayoutChangeEvent, Platform, type ScrollView, TextInput, View } from 'react-native';
+import { Animated, Dimensions, Easing, type GestureResponderEvent, Keyboard, type LayoutChangeEvent, Platform, type ScrollView, TextInput, View } from 'react-native';
 
 import { useUI } from '../state/app';
 import { sc } from '../theme/scale';
@@ -87,17 +87,21 @@ export function useKeyboardBar(scrollRef: React.RefObject<React.ComponentRef<typ
   return { rootRef, onScrollY, typing: !!up, space: up ? height : 0, bar };
 }
 
-/** For a long text box that scrolls inside itself: swiping down in it puts the keyboard away too. */
+/**
+ * For a long text box: it takes the finger itself, so the page never feels the swipe. Spread the result on the
+ * view around the box: a quick swipe down puts the keyboard away (a slow drag still moves the text or the cursor).
+ */
 export function useSwipeAway() {
-  const last = useRef(0);
-  const down = useRef(0);
-  return (e: { nativeEvent: { contentOffset: { y: number } } }) => {
-    const at = e.nativeEvent.contentOffset.y;
-    down.current = at < last.current ? down.current + last.current - at : 0;
-    last.current = at;
-    if (down.current > sc(40)) {
-      down.current = 0;
-      Keyboard.dismiss();
-    }
+  const from = useRef<{ y: number; t: number } | null>(null);
+  return {
+    onTouchStart: (e: GestureResponderEvent) => {
+      from.current = { y: e.nativeEvent.pageY, t: Date.now() };
+    },
+    onTouchMove: (e: GestureResponderEvent) => {
+      const f = from.current;
+      if (!f || e.nativeEvent.pageY - f.y < sc(50)) return;
+      from.current = null;
+      if (Date.now() - f.t < 500) Keyboard.dismiss();
+    },
   };
 }

@@ -26,6 +26,9 @@ sub('src/app/(tabs)/_layout.tsx', [
 sub('src/app/build/nutrition.tsx', [['!coached && data.profile ? data.planMeals : null', '!coached && (globalThis as { edit?: boolean }).edit ? data.planMeals : null']]);
 sub('src/app/build/paste.tsx', [["const [text, setText] = useState('');", "const [text, setText] = useState((globalThis as { seed?: string }).seed ?? '');"]]);
 
+// no store on a simulator: the buy button answers with the message a person gets when the store can't be reached
+sub('src/app/pro.tsx', [['    if (!session) return needAccount(false);\n', "    if (!session) return showToast(L('storeOff'));\n"]]);
+
 const PLAN = `Breakfast
 3 eggs
 2 slices brown toast
@@ -70,6 +73,7 @@ export default function Menu() {
     ['T-questions', go('/onboarding')],
     ['T-checkin', go('/checkin')],
     ['T-supplements', go('/supplements')],
+    ['T-plans', go('/pro?tab=hima')],
     ['T-community', go('/community')],
   ];
   return (

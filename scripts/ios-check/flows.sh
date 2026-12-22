@@ -17,8 +17,12 @@ xcrun simctl install "$UDID" "$APP"
 export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DRIVER_STARTUP_TIMEOUT=180000
 command -v maestro >/dev/null || { curl -fsSL https://get.maestro.mobile.dev | bash; export PATH="$PATH:$HOME/.maestro/bin"; }
 bad=0
+rm -rf "$HOME/.maestro/tests"
 for f in "$HERE"/flows/*.yaml; do
   n="$(basename "$f" .yaml)"
   (cd "$OUT" && maestro --device "$UDID" test "$f") || { echo "FAILED $n"; bad=1; xcrun simctl io "$UDID" screenshot "$OUT/FAILED-$n.png"; }
 done
+# newer Maestro versions keep the pictures in their own folder
+find "$HOME/.maestro/tests" "$OUT" -name "[0-9]*.png" -exec cp -n {} "$OUT/" \; 2>/dev/null || true
+ls "$OUT"
 exit $bad

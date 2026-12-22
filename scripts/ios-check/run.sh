@@ -16,6 +16,18 @@ const fs = require("fs"); const a = JSON.parse(fs.readFileSync("app.json"));
 a.expo.plugins = a.expo.plugins.filter((p) => !/apple-targets|withWatchVersion/.test(JSON.stringify(p)));
 fs.writeFileSync("app.json", JSON.stringify(a, null, 2));'
 npm ci --no-audit --no-fund
+if [ -n "${REUSE:-}" ]; then
+  # the native app of an earlier run, with today's code inside
+  ID="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=ios-check&per_page=1" -q '.artifacts[0].id')"
+  gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ID/zip" > prev.zip
+  unzip -oq prev.zip app.tgz -d prev && tar xzf prev/app.tgz -C prev
+  APP="$(ls -d prev/*.app)"
+  npx expo export:embed --platform ios --dev false --minify true --entry-file node_modules/expo-router/entry.js \
+    --bundle-output "$APP/main.jsbundle" --assets-dest "$APP" --unstable-transform-profile hermes --bytecode --reset-cache
+  codesign --force --sign - "$APP"
+  cp prev/app.tgz "$OUT/app.tgz"
+  exec "$ROOT/scripts/ios-check/flows.sh" "$APP" "$OUT"
+fi
 npx expo prebuild -p ios --no-install
 (cd ios && pod install)
 WS="$(ls -d ios/*.xcworkspace)"

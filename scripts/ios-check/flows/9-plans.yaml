@@ -1,0 +1,10 @@
+appId: com.builtbyhima.app
+---
+- launchApp
+- extendedWaitUntil: {visible: "T-paste", timeout: 60000}
+- tapOn: "T-plans"
+- waitForAnimationToEnd
+- takeScreenshot: 9-plans-start
+- scrollUntilVisible: {element: "Start with Hima", direction: DOWN}
+- tapOn: "Start with Hima"
+- takeScreenshot: 9-plans-message

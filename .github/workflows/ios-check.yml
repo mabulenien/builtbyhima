@@ -1,14 +1,18 @@
 # Checks typing (keyboard and buttons) on an iPhone simulator and keeps the screenshots.
 # Runs on a push to a claude/* branch whose last commit message contains [ioscheck], or by hand.
+# "[iosflows]" instead reuses the app of the last run and only puts the newest code in it (much faster; no native change).
 # Uses no EAS build, publishes nothing.
 name: iPhone check
 on:
   push:
     branches: ['claude/**']
   workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
 jobs:
   check:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ioscheck]')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ioscheck]') || contains(github.event.head_commit.message, '[iosflows]')
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -17,6 +21,9 @@ jobs:
         with:
           node-version: 22
       - run: scripts/ios-check/run.sh "$RUNNER_TEMP/out"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REUSE: ${{ contains(github.event.head_commit.message, '[iosflows]') && '1' || '' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
