@@ -156,6 +156,7 @@ export const files3d: Record<string, [number, string]> = {
   'rotary': [require('../../assets/3d/rotary.bbh'), 'char-0351e68b'],
   'row': [require('../../assets/3d/row.bbh'), 'char-0351e68b'],
   'rower': [require('../../assets/3d/rower.bbh'), 'char-0351e68b'],
+  'run': [require('../../assets/3d/run.bbh'), 'char-0351e68b'],
   'russian': [require('../../assets/3d/russian.bbh'), 'char-0351e68b'],
   'salpd': [require('../../assets/3d/salpd.bbh'), 'char-0351e68b'],
   'sapd': [require('../../assets/3d/sapd.bbh'), 'char-0351e68b'],

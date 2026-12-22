@@ -362,4 +362,5 @@ export const exPhotos: Record<string, [number, number]> = {
   'wristroller': [20, 7],
   'ytw': [20, 8],
   'zottman': [20, 9],
+  'run': [20, 10],
 };

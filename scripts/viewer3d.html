@@ -100,6 +100,165 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
     resize(); setAzimuth(currentAz, false);
   }
 
+  // ---- Human layer -------------------------------------------------------------------------------------------
+  // The exercise files only move the limbs (the trunk, head and fingers are still), which reads as a robot. On top of
+  // the file's motion this adds what a real body does, every frame: breathing matched to the rep, a lift that is quicker
+  // than the lowering, reps that are never exactly the same, living neck/spine/fingers, and legs that trail when hanging. Hands are put back on their exact file positions
+  // with a small arm correction, so every contact the files were checked for (bar, floor, pads) stays untouched.
+  function ids(s) { var o = {}; s.split(' ').forEach(function (k) { o[k] = 1; }); return o; }
+  var HANG = ids('pullup chinup ngpullup');
+  // steady or explosive moves keep the file's own timing (cardio cycles, jumps, swings)
+  var OWN_TIME = ids('run treadmill farmerwalk suitcase sled stair elliptical bike jumprope ropes climber bicycle flutter burpee jumpsquat kbswing kbclean kbsnatch pushpress ropepush');
+  // where the load's height does not tell which half is the effort (1: the way out, -1: the way back, 0: neither)
+  var LIFT = { abductor: 1, rower: 1, skierg: 1, landminepress: 1, legraise: 1, revhyper: 1, pallof: 1, crunch: 1, birddog: 1, hollow: 0, russian: 0, sideplank: 0 };
+  function makeLife(root, clip, id) {
+    var bones = {}; root.traverse(function (o) { if (o.isBone) bones[o.name] = o; });
+    var need = ['Hips', 'Spine02', 'Spine01', 'Spine', 'neck', 'Head', 'headfront', 'LeftShoulder', 'RightShoulder', 'LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm', 'LeftHand', 'RightHand', 'LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg', 'LeftFoot', 'RightFoot'];
+    for (var i = 0; i < need.length; i++) if (!bones[need[i]]) return null;
+    var B0 = bones, dur = clip.duration, V = THREE.Vector3, Q = THREE.Quaternion;
+    var fingers = []; Object.keys(bones).forEach(function (n) { if (/Hand(Index|Middle|Ring|Pinky|Thumb)[123]$/.test(n)) fingers.push({ b: bones[n], rest: bones[n].quaternion.clone(), k: /Index/.test(n) ? 0 : /Middle/.test(n) ? 1 : /Ring/.test(n) ? 2 : /Pinky/.test(n) ? 3 : 4, left: n.indexOf('Left') === 0 }); });
+    // what moves with the load: the weight stack if there is one, otherwise everything that is not the body
+    var props = [], stack = [], BODY = /^(Hips|Spine|neck|Head|head|Left|Right|Armature)/;
+    root.traverse(function (o) { if ((o.isBone && !BODY.test(o.name)) || (o.isMesh && !o.isSkinnedMesh && o.visible)) { props.push(o); if (/stack|_sel|_top/i.test(o.name)) stack.push(o); } });
+    if (stack.length) props = stack;
+    function midY(m) { return m.isBone ? v.setFromMatrixPosition(m.matrixWorld).y : box.setFromObject(m).getCenter(v).y; }
+    function wp(o, v) { return v.setFromMatrixPosition(o.matrixWorld); }
+
+    // --- read the clip once: is it a there-and-back rep, where is the turn, and which half lifts the load?
+    var N = 48, keys = ['LeftHand', 'RightHand', 'LeftFoot', 'RightFoot', 'Hips', 'Head'], P = [], E = [], box = new THREE.Box3(), v = new V();
+    for (i = 0; i <= N; i++) {
+      mixer.setTime(Math.min(dur * i / N, dur - 1e-4)); root.updateMatrixWorld(true);
+      P.push(keys.map(function (k) { return wp(bones[k], new V()); }));
+      E.push(props.map(midY).concat([wp(bones.Hips, v).y * 2]));
+    }
+    function dist(a, b) { return a.reduce(function (s, p, k) { return s + p.distanceTo(b[k]); }, 0); }
+    var far = 0, turn = 0; P.forEach(function (p, k) { var d = dist(p, P[0]); if (d > far) { far = d; turn = k; } });
+    var off = 0;   // a rep comes back the way it went
+    for (i = turn; i <= N; i++) { var near = Infinity; for (var j = 0; j <= turn; j++) near = Math.min(near, dist(P[i], P[j])); off = Math.max(off, near); }
+    var rep = !OWN_TIME[id] && far > 0.06 && turn > N * 0.15 && turn < N * 0.85 && off < 0.2 * far;
+    // the end of the hold at the far point, so the hold itself is never sped up
+    var t1 = turn, t2 = turn; while (t1 > 0 && dist(P[t1 - 1], P[turn]) < 0.03 * far) t1--; while (t2 < N && dist(P[t2 + 1], P[turn]) < 0.03 * far) t2++;
+    var A = t1 / N * dur, C = t2 / N * dur, lift = 0;
+    if (rep) {
+      var rise = 0, moved = 0;
+      E[0].forEach(function (y, k) { var lo = Infinity, hi = -Infinity; E.forEach(function (e) { lo = Math.min(lo, e[k]); hi = Math.max(hi, e[k]); }); if (hi - lo > 0.02) { rise += E[turn][k] - y; moved++; } });
+      lift = LIFT[id] !== undefined ? LIFT[id] : moved && Math.abs(rise) > 0.01 ? (rise > 0 ? 1 : -1) : 0;   // 1: the way out is the lift (curl, pull-up), -1: the way back is (push-up, squat, bench)
+    }
+    // real length of the two moving parts: the lift takes about 0.8 of the file's time, the lowering about 1.25
+    var a = A * (lift === 1 ? 0.8 : lift === -1 ? 1.25 : 1), c = (dur - C) * (lift === 1 ? 1.25 : lift === -1 ? 0.8 : 1), hold = C - A, len = a + hold + c;
+
+    var hanging = !!HANG[id], t = 0, u = 0, breath = 0, effort = 0, prevHipY = null, vHip = 0, sw = 0, swV = 0, rate = 1;
+    function noise(k, f) { return (Math.sin(t * f * 1.0 + k * 1.7) + 0.6 * Math.sin(t * f * 1.83 + k * 4.1) + 0.4 * Math.sin(t * f * 2.71 + k * 0.9)) / 2; }
+    function ease(x) { return x * x * (3 - 2 * x); }
+
+    var up = new V(), F = new V(), R = new V(), ax = new V(), q = new Q(), qp = new Q(), qa = new Q(), x = new V(), y = new V(), z = new V();
+    function turnBone(b, axis, ang) {   // rotate a bone by an angle about a world axis
+      if (Math.abs(ang) < 1e-6) return;
+      b.parent.getWorldQuaternion(qp); q.setFromAxisAngle(axis, ang);
+      b.quaternion.premultiply(qa.copy(qp).invert().multiply(q).multiply(qp)); b.updateMatrixWorld(true);
+    }
+    var D = Math.PI / 180, pins = [['LeftArm', 'LeftForeArm', 'LeftHand'], ['RightArm', 'RightForeArm', 'RightHand']];
+    pins = pins.map(function (p, k) { var arm = p[0].indexOf('Arm') > 0; return { root: arm ? bones[p[0].replace('Arm', 'Shoulder')] : null, up: bones[p[0]], lo: bones[p[1]], end: bones[p[2]], at: new V(), pos: new V(), rot: new Q(), hinge: new V(), sin: 0 }; });
+    var P1 = new V(), P2 = new V(), P3 = new V(), n1 = new V();
+    function keep(p) { p.up.getWorldPosition(p.at); p.end.getWorldPosition(p.pos); p.end.getWorldQuaternion(p.rot); }
+    function swing(b, from, to) {                  // shortest world turn that takes direction `from` to `to`
+      q.setFromUnitVectors(from.normalize(), to.normalize()); b.parent.getWorldQuaternion(qp);
+      b.quaternion.premultiply(qa.copy(qp).invert().multiply(q).multiply(qp)); b.updateMatrixWorld(true);
+    }
+    // the elbow/knee axis, read where the joint is clearly bent: a straight limb has no axis of its own and would flip about
+    for (i = 0; i <= N; i++) {
+      mixer.setTime(Math.min(dur * i / N, dur - 1e-4)); root.updateMatrixWorld(true);
+      pins.forEach(function (p) {
+        wp(p.lo, P2); x.setFromMatrixPosition(p.up.matrixWorld).sub(P2).normalize(); y.setFromMatrixPosition(p.end.matrixWorld).sub(P2).normalize(); n1.crossVectors(x, y);
+        if (n1.length() > p.sin) { p.sin = n1.length(); p.hinge.copy(n1).normalize().applyQuaternion(p.up.getWorldQuaternion(q).invert()); }
+      });
+    }
+    function put(p) {
+      wp(p.up, P1); wp(p.lo, P2); wp(p.end, P3);
+      var l1 = P1.distanceTo(P2), l2 = P2.distanceTo(P3), reach = p.at.distanceTo(p.pos) / (l1 + l2);
+      if (p.root) {   // a straight arm has no slack: the shoulder joint stays where the file has it, a bent one lets it move
+        var w = ease(Math.max(0, Math.min(1, (reach - 0.86) / 0.1)));
+        wp(p.root, z); x.copy(P1).sub(z); y.copy(P1).lerp(p.at, w).sub(z); swing(p.root, x, y);
+        wp(p.up, P1); wp(p.lo, P2); wp(p.end, P3);
+      }
+      // two-bone reach: set the elbow/knee angle, then point the limb at its hand/foot
+      var d = Math.min(P1.distanceTo(p.pos), (l1 + l2) * 0.9999);
+      x.copy(P1).sub(P2).normalize(); y.copy(P3).sub(P2).normalize(); n1.crossVectors(x, y); z.copy(p.hinge).applyQuaternion(p.up.getWorldQuaternion(q));
+      var side = n1.dot(z) < 0 ? -1 : 1, open = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2))));   // side -1: the file has the joint a touch past straight
+      n1.multiplyScalar(side).addScaledVector(z, 0.12).normalize();
+      turnBone(p.lo, n1, side * (open - Math.acos(Math.max(-1, Math.min(1, x.dot(y))))));
+      wp(p.end, P3); swing(p.up, x.copy(P3).sub(P1), y.copy(p.pos).sub(P1));
+      p.end.parent.getWorldQuaternion(qp); p.end.quaternion.copy(qp.invert().multiply(p.rot)); p.end.updateMatrixWorld(true);
+    }
+    // three.js only rewrites a channel when its value changes, so the file's own pose is put back before every frame
+    var clean = Object.keys(bones).map(function (n) { return { b: bones[n], q: bones[n].quaternion.clone(), p: bones[n].position.clone() }; });
+    function filePose(ct) {
+      clean.forEach(function (k) { k.b.quaternion.copy(k.q); k.b.position.copy(k.p); });
+      mixer.setTime(ct);
+      clean.forEach(function (k) { k.q.copy(k.b.quaternion); k.p.copy(k.b.position); });
+      root.updateMatrixWorld(true);
+    }
+    function clipTime() {
+      if (u < a) return A * (u / a || 0);
+      if (u < a + hold) return A + (u - a);
+      return C + (dur - C) * ((u - a - hold) / c || 0);
+    }
+    function apply(dt) {
+      var ct = Math.min(rep ? clipTime() : u, dur - 1e-4); filePose(ct);
+      // breath and effort follow the rep: in on the way down, out (and a harder grip) on the lift; a calm breath otherwise
+      if (lift) {
+        var pA = Math.min(1, u / a), pC = Math.max(0, Math.min(1, (u - a - hold) / c)), out = lift === 1 ? pA : pC, inn = lift === 1 ? pC : pA;
+        effort = Math.sin(Math.PI * out); breath = lift === 1 ? 1 - ease(pA) + ease(pC) : ease(pA) - ease(pC);
+      } else { effort = 0; breath = 0.5 - 0.5 * Math.cos(t * (id === 'run' ? 3.9 : 1.75)); }
+      wp(bones.neck, up).sub(wp(bones.Hips, x)).normalize();
+      wp(bones.headfront, F).sub(wp(bones.Head, y)); F.addScaledVector(up, -F.dot(up)).normalize();
+      R.crossVectors(F, up).normalize();             // his right-hand side; + angle about R = lean back
+      pins.forEach(keep);
+
+      if (hanging) {   // the legs trail behind the pull and swing a little, like a real hanging body
+        var hy = wp(bones.Hips, x).y;
+        if (dt > 0) {
+          var h = Math.min(dt, 0.05);
+          if (prevHipY !== null) { var vn = (hy - prevHipY) / dt, ac = Math.max(-3, Math.min(3, (vn - vHip) / dt)); vHip = vn; swV += (ac * 70 - sw * 38 - swV * 5) * h; sw = Math.max(-6, Math.min(6, sw + swV * h)); }
+          prevHipY = hy;
+        } else { sw = swV = vHip = 0; prevHipY = null; }
+        var bend = 10 + 8 * effort;
+        ['Left', 'Right'].forEach(function (n, k) { turnBone(bones[n + 'UpLeg'], R, (sw * 1.0 + bend * 0.35 + (k ? 1.2 : -1.2)) * D); turnBone(bones[n + 'Leg'], R, -(bend + sw * 1.4) * D); });
+      }
+
+      var lying = Math.abs(up.y) < 0.5 ? 0.45 : 1, br = breath - 0.5;
+      turnBone(bones.Spine01, R, (br * 1.5 * lying + noise(1, 0.55) * 0.5) * D);
+      turnBone(bones.Spine, R, (br * 1.8 * lying - effort * 0.9) * D);
+      turnBone(bones.Spine, F, noise(2, 0.45) * 0.45 * D);
+      ['Left', 'Right'].forEach(function (n) {   // collarbones rise with the breath
+        var sh = bones[n + 'Shoulder']; wp(bones[n + 'Arm'], x).sub(wp(sh, y)); ax.crossVectors(x, up).normalize(); turnBone(sh, ax, br * 2.2 * D);
+      });
+      turnBone(bones.neck, R, (-br * 1.6 * lying + noise(3, 0.7) * 0.9 - effort * 1.2) * D);
+      turnBone(bones.Head, up, noise(4, 0.5) * 1.6 * D); turnBone(bones.Head, F, noise(5, 0.6) * 0.8 * D);
+      pins.forEach(put);
+
+      // fingers: the grip tightens on the lift, and each finger keeps its own tiny movement (flat hands on the floor stay flat)
+      fingers.forEach(function (f) {
+        q.copy(f.rest).invert().multiply(f.b.quaternion); if (q.w < 0) { q.x = -q.x; q.y = -q.y; q.z = -q.z; q.w = -q.w; }
+        var ang = 2 * Math.acos(Math.min(1, q.w)); if (ang < 0.17) return;
+        var ex = effort * 0.03 * ang + noise(6 + f.k + (f.left ? 9 : 0), 0.9) * (ang < 0.9 ? 0.02 : 0.004);
+        x.set(q.x, q.y, q.z).normalize(); f.b.quaternion.multiply(q.setFromAxisAngle(x, ex)); f.b.updateMatrixWorld(true);
+      });
+    }
+    return {
+      info: { rep: rep, lift: lift, len: len, dur: dur, turn: turn / N, hanging: hanging },
+      update: function (dt) {
+        dt *= mixer.timeScale || 1; t += dt; u += dt * rate; var L = rep ? len : dur;
+        if (u >= L) { u -= L * Math.floor(u / L); rate = rep ? 0.95 + 0.1 * Math.random() : 1; }   // no two reps take exactly the same time
+        apply(dt);
+      },
+      seek: function (ct) {   // ct = time in the exercise file
+        ct = Math.max(0, Math.min(dur - 1e-4, ct)); u = !rep ? ct : ct < A ? a * ct / (A || 1) : ct < C ? a + ct - A : a + hold + c * (ct - C) / ((dur - C) || 1); apply(0);
+      },
+    };
+  }
+
+  var LIFE = null;
   function onLoad(gltf) {
     var meshes = []; gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse(function (o) { if (o.isMesh) meshes.push(o); });
@@ -118,7 +277,7 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
     });
     current = gltf.scene; scene.add(current);
     if (B.pose) { startPose(gltf.scene); }
-    else if (gltf.animations && gltf.animations.length) { mixer = new THREE.AnimationMixer(gltf.scene); mixer.clipAction(gltf.animations[0]).play(); mixer.timeScale = B.hero ? 0.6 : 1; }
+    else if (gltf.animations && gltf.animations.length) { mixer = new THREE.AnimationMixer(gltf.scene); mixer.clipAction(gltf.animations[0]).play(); mixer.timeScale = B.hero ? 0.6 : 1; try { LIFE = makeLife(gltf.scene, gltf.animations[0], B.id); } catch (e) { LIFE = null; } mixer.setTime(0); }
     fitCamera(gltf);
     statusEl.hidden = true; requestAnimationFrame(function () { document.body.classList.add('in'); });
   }
@@ -168,7 +327,7 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
   function setPlaying(p) { playing = p; playBtn.innerHTML = p ? ICON_PAUSE : ICON_PLAY; playBtn.setAttribute('aria-label', p ? 'Pause' : 'Play'); }
   playBtn.addEventListener('click', function () { setPlaying(!playing); });
   setPlaying(!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches));
-  window.__bbh = { seek: function (t) { setPlaying(false); if (mixer) mixer.setTime(t); }, ready: function () { return !!current; } };
+  window.__bbh = { seek: function (t) { setPlaying(false); if (LIFE) LIFE.seek(t); else if (mixer) mixer.setTime(t); }, life: function () { return LIFE; }, ready: function () { return !!current; } };
 
   var chips = Array.prototype.slice.call(document.querySelectorAll('.chip'));
   function press(el) { chips.forEach(function (c) { c.setAttribute('aria-pressed', c === el ? 'true' : 'false'); }); }
@@ -178,7 +337,7 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
   (function loop() {
     requestAnimationFrame(loop);
     var dt = Math.min(clock.getDelta(), 0.05);
-    if (mixer && playing) mixer.update(dt);
+    if (mixer && playing) { if (LIFE) LIFE.update(dt); else mixer.update(dt); }
     if (poseTick) { var pt = clock.elapsedTime; poseTick(pt); if (B.hero) setAzimuth(currentAz + 9 * Math.sin(pt * 0.35), false); }
     controls.update();
     renderer.render(scene, camera);

@@ -207,6 +207,7 @@ const rows: Row[] = [
   ['lpsingle', 'Single-leg leg press', 'مكبس الأرجل برجل واحدة', 'quads', 'quads', 3, '10', 'single leg press ليج برس رجل واحدة', { secondary: 'glutes', file: 'lpsingle' }],
   ['ropehammer', 'Rope hammer curl', 'ثني المطرقة بالحبل', 'biceps', 'arms', 3, '12', 'rope hammer curl هامر حبل', { file: 'ropehammer' }],
   ['treadmill', 'Incline treadmill walk (minutes)', 'المشي المائل على المشاية (بالدقائق)', 'full', 'glutes', 1, '20', 'incline treadmill walk مشاية كارديو', { secondary: 'calves', bodyweight: true, file: 'treadmill' }],
+  ['run', 'Treadmill run (minutes)', 'الجري على المشاية (بالدقائق)', 'full', 'quads', 1, '15', 'treadmill run running jog جري ركض مشاية كارديو', { secondary: 'calves', bodyweight: true, file: 'run' }],
   ['declinesitup', 'Decline sit-up', 'الجلوس على مقعد منحدر', 'abs', 'abs', 3, '12', 'decline sit up سيت اب', { bodyweight: true, file: 'declinesitup' }],
   ['copenhagen', 'Copenhagen plank (seconds)', 'بلانك كوبنهاجن (بالثواني)', 'abs', 'quads', 3, '20', 'copenhagen plank adductor كوبنهاجن', { secondary: 'abs', bodyweight: true, file: 'copenhagen' }],
   ['abductor', 'Hip abductor machine', 'جهاز إبعاد الفخذين', 'glutes', 'glutes', 3, '15', 'hip abductor machine outer thigh ابعاد خارجي', { file: 'abductor' }],
