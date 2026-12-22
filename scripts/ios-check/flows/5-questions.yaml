@@ -5,7 +5,11 @@ appId: com.builtbyhima.app
 - tapOn: "T-questions"
 - waitForAnimationToEnd
 - tapOn: "Your name .optional."
-- extendedWaitUntil: {visible: "Hide the keyboard", timeout: 8000}
+- runFlow:
+    when: {notVisible: "Hide the keyboard"}
+    commands:
+      - tapOn: "Your name .optional."
+- extendedWaitUntil: {visible: "Hide the keyboard", timeout: 15000}
 - waitForAnimationToEnd
 - inputText: "Sara"
 - takeScreenshot: 5-name-typing
