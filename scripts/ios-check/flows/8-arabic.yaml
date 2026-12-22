@@ -1,0 +1,13 @@
+appId: com.builtbyhima.app
+---
+- launchApp
+- extendedWaitUntil: {visible: "T-paste", timeout: 60000}
+- tapOn: "T-arabic"
+- waitForAnimationToEnd
+- tapOn: {point: "50%,40%"}
+- extendedWaitUntil: {visible: "إخفاء لوحة المفاتيح", timeout: 8000}
+- waitForAnimationToEnd
+- takeScreenshot: 8-arabic-typing
+- tapOn: "اقرأ خطتي"
+- waitForAnimationToEnd
+- takeScreenshot: 8-arabic-read

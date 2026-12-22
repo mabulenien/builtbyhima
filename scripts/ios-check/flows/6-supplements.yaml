@@ -1,0 +1,10 @@
+appId: com.builtbyhima.app
+---
+- launchApp
+- extendedWaitUntil: {visible: "T-paste", timeout: 60000}
+- tapOn: "T-supplements"
+- waitForAnimationToEnd
+- takeScreenshot: 6-supp-start
+- tapOn: {text: "Add.*", index: 0}
+- waitForAnimationToEnd
+- takeScreenshot: 6-supp-form

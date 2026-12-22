@@ -18,6 +18,7 @@
 import type { Muscle } from '../components/Mannequin';
 import type { MealPlan } from '../state/data';
 import { foodById, foodFinder, macros as foodMacros, type Food } from './foods';
+import { sameAs } from './foodSwap';
 import { GROUPS, library, type LibEx } from './library';
 import type { Exercise, PlanDay } from './plan';
 import type { Meal } from './sample';
@@ -571,6 +572,7 @@ function estimate(items: string) {
   return { kcal: Math.round(t.kcal), protein: Math.round(t.protein), carbs: Math.round(t.carbs), fat: Math.round(t.fat) };
 }
 
+const COOKED = /\b(?:cooked|grilled|boiled|steamed|baked|roasted|fresh)\b|مطبوخة|مطبوخه|مطبوخ|مسلوقة|مسلوقه|مسلوق|مشوية|مشويه|مشوي/gi;
 const LINE_NOT_FOOD = new Set(['sauce', 'pickle', 'pickles', 'pickled', 'dressing', 'صلصه', 'مخلل', 'مخللات', 'تتبيله']);
 // words that describe a food rather than name it ("green" apple, "white" rice)
 const NOT_HEAD = new Set(['green', 'white', 'brown', 'red', 'light', 'lean', 'mixed', 'sweet', 'plain', 'whole', 'low', 'full', 'dark', 'milk']);
@@ -608,7 +610,9 @@ function scoreFood(line: string): { f: Food; score: number; alias: boolean; word
   if (!name) return undefined;
   const all = norm(name).split(' ').filter(Boolean);
   if (!all.length) return undefined;
-  const alias = FOOD_ALIAS[norm(name)];
+  // "cooked rice", "grilled fish": the everyday food, however it is cooked
+  const plain = norm(name.replace(COOKED, ' ')).trim();
+  const alias = FOOD_ALIAS[norm(name)] ?? FOOD_ALIAS[plain];
   if (alias) {
     const f = foodById(alias);
     if (f) return { f, score: 4, alias: true, words: all, second: 0 };
@@ -650,7 +654,12 @@ export type FoodLine = {
   status: 'ok' | 'check' | 'missing';
   /** no amount was written in a way that fits this food: the usual serving was used */
   guessAmount: boolean;
+  /** "chicken, fish or beef": this one is eaten in place of the food before it, not with it */
+  or?: boolean;
 };
+
+// one cup of a food that is weighed in grams
+const CUP: [RegExp, number][] = [[/rice|basmati/, 160], [/^pasta$/, 140], [/^oats$/, 80], [/^quinoa$/, 185], [/yogurt/, 245], [/^mixed-veg$/, 130]];
 
 /** How much of a food one line means: "200 g" of rice, "3" eggs, "2 slices" of toast, "1 kg"… */
 function amountOf(line: string, f: Food): { qty: number; guess: boolean } {
@@ -668,30 +677,89 @@ function amountOf(line: string, f: Food): { qty: number; guess: boolean } {
   // a bare number: pieces of a food counted in pieces, grams when it is big, else servings
   if (f.unit === 'pc') return { qty: Math.min(v, 50), guess: false };
   if (v >= 15) return { qty: v, guess: false };
-  // "10 almonds", "1 cup rice": not grams, so the usual serving, to be checked
+  const cup = f.unit === 'g' && /\bcups?\b|كوب|اكواب|أكواب/i.test(t) ? CUP.find(([re]) => re.test(f.id)) : undefined;
+  if (cup) return { qty: Math.round((v * cup[1]) / 10) * 10, guess: false };
+  // "10 almonds": not grams, so the usual serving, to be checked
   return { qty: f.serving, guess: true };
 }
 
 /** The foods of one pasted meal ("200 g chicken, 150 g rice · salad"), each matched to the food list. */
 export function mealFoods(items: string): FoodLine[] {
   const out: FoodLine[] = [];
-  const pieces = items.split(/[·,،+\n;؛]|\band\b|\bwith\b|\s(?:و|مع)\s|\sو(?=\d)/i).flatMap((p) => {
-    // "خيار وطماطم": "و" joined to the next word is "and" when both halves are foods
-    if (!/\sو[؀-ۿ]{2,}/.test(p)) return [p];
-    const parts = p.split(/\s(?=و[؀-ۿ]{2,})/).map((x, i) => (i ? x.replace(/^و/, '') : x));
-    return parts.every((x) => (scoreFood(x)?.score ?? 0) >= 3) ? parts : [p];
-  });
-  for (const raw of pieces) {
-    const written = raw.replace(/^[\s\-–—•*:]+|[\s.]+$/g, '').trim();
-    if (!written || !/[a-z؀-ۿ]/i.test(written)) continue;
-    const r = scoreFood(written);
-    if (!r || r.score < 1) {
-      out.push({ written, qty: 0, status: 'missing', guessAmount: false });
-      continue;
+  let line = 0;
+  let lastLine = -1;
+  for (const one of items.split(/[·\n;؛]/)) {
+    line++;
+    // "chicken/fish" is "chicken or fish"; an "or" inside brackets ("boiled or baked") describes one food
+    const text = one.replace(/([a-z؀-ۿ]{3,}\)?)\s*\/\s*(?=[a-z؀-ۿ]{3,})/gi, '$1 or ').replace(/\([^)]*\)/g, (x) => x.replace(/ (or|أو|او) /gi, '\u0001$1\u0001'));
+    const cut = text.split(/([,،]?\s*(?:^|\s)(?:or|أو|او)\s+|[,،+]|\band\b|\bwith\b|\s(?:و|مع)\s|\sو(?=\d))/i);
+    // [text, joined to the one before by "or", by a comma]
+    const parts: { t: string; or: boolean; comma: boolean }[] = [];
+    let or = false;
+    let comma = false;
+    cut.forEach((x, i) => {
+      if (i % 2) {
+        // "rice, or potatoes": the comma and the "or" come one after the other
+        const isOr = /(?:^|\s)(?:or|أو|او)\s/i.test(` ${x}`);
+        or = or || isOr;
+        comma = !isOr && /[,،]/.test(x);
+        return;
+      }
+      const t = x.replace(/\u0001/g, ' ').trim();
+      if (!t) return;
+      const before = parts[parts.length - 1];
+      // "grilled or boiled chicken", "brown or white rice": one food, two ways to have it
+      if (or && before && norm(before.t).split(' ').every((w) => NOT_HEAD.has(w) || !w.replace(COOKED, ''))) before.t = t;
+      else parts.push({ t, or, comma });
+      or = false;
+      comma = false;
+    });
+    const rows = parts
+      .flatMap((p) => {
+        // "خيار وطماطم": "و" joined to the next word is "and" when both halves are foods
+        if (!/\sو[؀-ۿ]{2,}/.test(p.t)) return [p];
+        const halves = p.t.split(/\s(?=و[؀-ۿ]{2,})/).map((x, i) => (i ? x.replace(/^و/, '') : x));
+        return halves.every((x) => (scoreFood(x)?.score ?? 0) >= 3) ? halves.map((t, i) => ({ t, or: i ? false : p.or, comma: false })) : [p];
+      })
+      .flatMap((p) => {
+        const SAME = /^(?:an?\s+|the\s+)?(?:similar|same|equal|equivalent)\s+(?:portion|amount|serving|size|quantity)\s+(?:of\s+)?|^(?:نفس الكمية|كمية مماثلة|نفس كمية)\s+(?:من\s+)?/i;
+        const written = p.t.replace(/^[\s\-–—•*:]+|[\s.]+$/g, '').replace(SAME, '').trim();
+        return written && /[a-z؀-ۿ]/i.test(written) ? [{ ...p, written, number: /\d/.test(digits(written)), r: scoreFood(written) }] : [];
+      });
+    // "chicken, fish or beef 180 g": the foods before the comma are choices too, when they are the same kind
+    // of food and none has its own amount ("200 g chicken, rice or pasta" stays chicken + a choice)
+    for (let i = rows.length - 1; i > 0; i--)
+      if (rows[i].or) for (let k = i - 1; k > 0 && rows[k].comma && !rows[k].or; k--) {
+        const cat = rows[k].r?.f.cat;
+        if (rows[k].number || rows[k - 1].number || !cat || rows[k - 1].r?.f.cat !== cat) break;
+        rows[k].or = true;
+      }
+    for (const { written, r, or: isOr } of rows) {
+      // "or pasta" on a line of its own belongs to the food above it
+      const swap = isOr && out.length > 0 && (lastLine === line || lastLine === line - 1);
+      lastLine = line;
+      if (!r || r.score < 1) {
+        out.push({ written, qty: 0, status: 'missing', guessAmount: false, ...(swap ? { or: true } : {}) });
+        continue;
+      }
+      const sure = r.alias || (r.score >= 4 && r.words.length <= 4 && !r.words.some((w) => LINE_NOT_FOOD.has(w))) || (r.score === 3 && r.second < 3 && r.words.length <= 2);
+      const a = amountOf(written, r.f);
+      out.push({ written, food: r.f, qty: a.qty, status: sure ? 'ok' : 'check', guessAmount: a.guess, ...(swap ? { or: true } : {}) });
     }
-    const sure = r.alias || (r.score >= 4 && r.words.length <= 4 && !r.words.some((w) => LINE_NOT_FOOD.has(w))) || (r.score === 3 && r.second < 3 && r.words.length <= 2);
-    const a = amountOf(written, r.f);
-    out.push({ written, food: r.f, qty: a.qty, status: sure ? 'ok' : 'check', guessAmount: a.guess });
+  }
+  // choices with no amount of their own: the grams written once for all of them, else about the same food value
+  for (let i = 0; i < out.length; i++) {
+    if (out[i].or) continue;
+    let end = i + 1;
+    while (end < out.length && out[end].or) end++;
+    const group = out.slice(i, end).filter((x) => x.food);
+    const said = group.find((x) => !x.guessAmount && /\d/.test(digits(x.written)));
+    if (end - i < 2 || !said?.food) continue;
+    for (const x of group) {
+      if (!x.guessAmount && /\d/.test(digits(x.written))) continue;
+      x.qty = said.food.cat === 'protein' && x.food!.cat === 'protein' && said.food.unit === 'g' && x.food!.unit === 'g' ? said.qty : sameAs(said.food, said.qty, x.food!);
+      x.guessAmount = false;
+    }
   }
   return out;
 }

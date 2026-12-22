@@ -5,10 +5,12 @@ import { TextInput, View } from 'react-native';
 import { Finder, Sheet, StepPage } from '../../components/Build';
 import { FoodThumb } from '../../components/FoodThumb';
 import { Icon } from '../../components/Icon';
+import { useSwipeAway } from '../../components/KeyboardBar';
 import { Label, Txt } from '../../components/Txt';
 import { Btn, Card, Press, Row, success, tap } from '../../components/ui';
 import { type Food, amountText, foodFinder } from '../../data/foods';
 import { exerciseFinderAll, type LibEx, toExercise } from '../../data/library';
+import { fits, type MealItem, sameAs } from '../../data/foodSwap';
 import { goBack } from '../../data/nav';
 import { putPastedMeals, putPastedWorkout } from '../../data/pasteHold';
 import type { Exercise, PlanDay } from '../../data/plan';
@@ -26,7 +28,7 @@ import { sc } from '../../theme/scale';
 
 type Status = 'ok' | 'check' | 'missing';
 type ExRow = { uid: string; day: number; abs: boolean; ex: Exercise; written: string; status: Status };
-type FoodRow = { uid: string; meal: number; written: string; food?: Food; qty: number; status: Status; guess: boolean };
+type FoodRow = { uid: string; meal: number; written: string; food?: Food; qty: number; status: Status; guess: boolean; /** eaten in place of the food above it, not with it */ or?: boolean };
 type MealHead = { en: string; ar: string };
 
 const EXAMPLE_W = `Day 1 (Mon): Push
@@ -85,6 +87,7 @@ export default function PastePlan() {
   const d = useDir();
   const ar = lang === 'ar';
 
+  const swipeAway = useSwipeAway();
   const [text, setText] = useState('');
   const [step, setStep] = useState(1);
   // the workout as read: the week (names, cardio, rest days) and one row per exercise
@@ -96,6 +99,7 @@ export default function PastePlan() {
   const [target, setTarget] = useState<number | null>(null);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [picking, setPicking] = useState<string | null>(null); // the uid of the row being replaced
+  const [swapFor, setSwapFor] = useState<string | null>(null); // the uid of the food a swap is being added to
 
   const findEx = useMemo(() => exerciseFinderAll(lang), [lang]);
   const findFood = useMemo(() => foodFinder(myFoods, lang), [myFoods, lang]);
@@ -111,7 +115,7 @@ export default function PastePlan() {
       const list = r.meals?.meals ?? [];
       const rows: FoodRow[] = [];
       list.forEach((m, mi) => {
-        for (const l of mealFoods(m.itemsEn || m.itemsAr)) rows.push({ uid: uid(), meal: mi, written: l.written, food: l.food, qty: l.qty, status: l.status, guess: l.guessAmount });
+        for (const l of mealFoods(m.itemsEn || m.itemsAr)) rows.push({ uid: uid(), meal: mi, written: l.written, food: l.food, qty: l.qty, status: l.status, guess: l.guessAmount, or: l.or && rows[rows.length - 1]?.meal === mi });
       });
       if (!rows.length) return showToast(b('pNothingM'));
       setHeads(list.map((m) => ({ en: m.en, ar: m.ar })));
@@ -153,7 +157,44 @@ export default function PastePlan() {
     success();
   };
   const confirmFood = (u: string) => setFoodRows((x) => x.map((r) => (r.uid === u ? { ...r, status: 'ok' } : r)));
-  const removeFood = (u: string) => setFoodRows((x) => x.filter((r) => r.uid !== u));
+  const removeFood = (u: string) =>
+    setFoodRows((x) => {
+      const i = x.findIndex((r) => r.uid === u);
+      // the first choice goes: the next one takes its place
+      return x.map((r, k) => (k === i + 1 && !x[i].or && r.or ? { ...r, or: false } : r)).filter((r) => r.uid !== u);
+    });
+  /** a food with its swaps: the row and the "or" rows right after it */
+  const groupOf = (rows: FoodRow[], u: string) => {
+    const i = rows.findIndex((r) => r.uid === u);
+    let end = i + 1;
+    while (end < rows.length && rows[end].or && rows[end].meal === rows[i].meal) end++;
+    return { i, end, list: rows.slice(i, end) };
+  };
+  const itemsOf = (rows: FoodRow[]) => {
+    const out: MealItem[] = [];
+    for (const r of rows) {
+      if (!r.food) continue;
+      const it = { id: r.food.id, qty: r.qty };
+      const last = out[out.length - 1];
+      if (r.or && last) {
+        // the same food written twice is not a choice
+        if (last.id !== it.id && !last.alts?.some((a) => a.id === it.id)) last.alts = [...(last.alts ?? []), it];
+      } else out.push(it);
+    }
+    return out;
+  };
+  const addSwap = (f: Food) => {
+    const main = foodRows.find((r) => r.uid === swapFor);
+    if (!main?.food) return setSwapFor(null);
+    const { end, list } = groupOf(foodRows, main.uid);
+    if (list.some((r) => r.food?.id === f.id)) return showToast(b('pTwice', { x: ar ? f.ar : f.en }));
+    const row: FoodRow = { uid: uid(), meal: main.meal, written: ar ? f.ar : f.en, food: f, qty: sameAs(main.food, main.qty, f), status: 'ok', guess: false, or: true };
+    const next = [...foodRows.slice(0, end), row, ...foodRows.slice(end)];
+    if (!fits(itemsOf(next.filter((r) => r.meal === main.meal)))) return showToast(b('sMax'));
+    setFoodRows(next);
+    setSwapFor(null);
+    success();
+  };
   const pickFood = (f: Food) => {
     const row = foodRows.find((r) => r.uid === picking);
     if (!row) return setPicking(null);
@@ -172,9 +213,10 @@ export default function PastePlan() {
     if (open2 > 0) return showToast(b('pFixFirst', { n: n(open2) }));
     if (meals) {
       const list = heads
-        .map((h, mi) => ({ ...h, foods: foodRows.filter((r) => r.meal === mi && r.food).map((r) => ({ id: r.food!.id, qty: r.qty })) }))
+        .map((h, mi) => ({ ...h, foods: itemsOf(foodRows.filter((r) => r.meal === mi)) }))
         .filter((m) => m.foods.length > 0);
       if (!list.length) return showToast(b('pNoneLeft'));
+      if (list.some((m) => !fits(m.foods))) return showToast(b('sMax'));
       putPastedMeals(list, target);
       router.replace('/build/nutrition?pasted=1' as never);
     } else {
@@ -330,6 +372,18 @@ export default function PastePlan() {
     );
   };
 
+  const foodPick = (f: Food, onPress: () => void) => (
+    <Press onPress={onPress} accessibilityLabel={ar ? f.ar : f.en}>
+      <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10), paddingVertical: sc(10), paddingHorizontal: sc(14) }}>
+        <FoodThumb id={f.id} size={40} box />
+        <Txt w={700} size={13.5} style={{ flex: 1 }}>
+          {ar ? f.ar : f.en}
+        </Txt>
+        <Icon name="plus" size={sc(14)} color={c.limeText} />
+      </View>
+    </Press>
+  );
+
   const pickRow = picking ? (meals ? foodRows.find((r) => r.uid === picking) : exRows.find((r) => r.uid === picking)) : undefined;
   const trainDays = new Set(exRows.map((r) => r.day)).size;
   const summary = meals ? b('pFoundM', { n: n(foodRows.length), m: n(new Set(foodRows.map((r) => r.meal)).size) }) : b('pFoundW', { n: n(exRows.length), d: n(trainDays) });
@@ -354,6 +408,7 @@ export default function PastePlan() {
               placeholder={meals ? b('pPhM') : b('pPhW')}
               placeholderTextColor={c.muted}
               multiline
+              onScroll={swipeAway}
               autoCorrect={false}
               autoCapitalize="none"
               accessibilityLabel={b('pPasteQ')}
@@ -385,7 +440,56 @@ export default function PastePlan() {
                       <Txt w={800} size={14.5} style={{ marginBottom: sc(4) }}>
                         {ar ? h.ar : h.en}
                       </Txt>
-                      {rows.map(foodRow)}
+                      {rows.filter((r) => !r.or).map((r) => {
+                        const { list } = groupOf(rows, r.uid);
+                        const add = r.food ? (
+                          <Press onPress={() => setSwapFor(r.uid)} accessibilityLabel={`${b('sAdd')} ${ar ? r.food.ar : r.food.en}`} hitSlop={6}>
+                            <Row gap={5} style={{ paddingVertical: sc(4), paddingHorizontal: sc(2) }}>
+                              <Icon name="swap" size={sc(12)} color={c.limeText} />
+                              <Txt size={11} w={700} color={c.limeText}>
+                                {b('sAdd')}
+                              </Txt>
+                            </Row>
+                          </Press>
+                        ) : null;
+                        if (list.length === 1)
+                          return (
+                            <View key={r.uid}>
+                              {foodRow(r)}
+                              {r.status === 'ok' ? <View style={{ alignItems: d.alignStart, marginBottom: sc(4) }}>{add}</View> : null}
+                            </View>
+                          );
+                        // one food with its swaps: only one of them is eaten
+                        return (
+                          <View key={r.uid} style={{ marginVertical: sc(5), paddingVertical: sc(8), paddingHorizontal: sc(10), borderRadius: sc(16), borderWidth: 1, borderColor: c.limeText }}>
+                            <Row gap={6}>
+                              <Icon name="swap" size={sc(13)} color={c.limeText} />
+                              <Txt size={11} w={800} color={c.limeText}>
+                                {b('sOneOf')}
+                              </Txt>
+                            </Row>
+                            {list.map((x, k) => (
+                              <View key={x.uid}>
+                                {k ? (
+                                  <Row gap={8}>
+                                    <Txt size={11} w={800} muted>
+                                      {b('sOr')}
+                                    </Txt>
+                                    <View style={{ flex: 1, height: 1, backgroundColor: c.line }} />
+                                    <Press onPress={() => setFoodRows((all) => all.map((y) => (y.uid === x.uid ? { ...y, or: false } : y)))} accessibilityLabel={`${b('sBoth')} ${x.written}`} hitSlop={8}>
+                                      <Txt size={10.5} muted>
+                                        {b('sBoth')}
+                                      </Txt>
+                                    </Press>
+                                  </Row>
+                                ) : null}
+                                {foodRow(x)}
+                              </View>
+                            ))}
+                            <View style={{ alignItems: d.alignStart }}>{add}</View>
+                          </View>
+                        );
+                      })}
                     </Card>
                   );
                 })
@@ -444,6 +548,14 @@ export default function PastePlan() {
         )}
       </StepPage>
 
+      {swapFor ? (
+        <Sheet title={b('sPick', { x: (() => { const f = foodRows.find((r) => r.uid === swapFor)?.food; return f ? (ar ? f.ar : f.en) : ''; })() })} onClose={() => setSwapFor(null)}>
+          <Txt size={12} muted>
+            {b('sHint')}
+          </Txt>
+          <Finder key={swapFor} placeholder={b('mSearchFood')} find={findFood} filter={(f: Food) => f.cat === foodRows.find((r) => r.uid === swapFor)?.food?.cat} keyOf={(f: Food) => f.id} joined page={8} row={(f: Food) => foodPick(f, () => addSwap(f))} />
+        </Sheet>
+      ) : null}
       {pickRow ? (
         <Sheet title={meals ? b('pPickFood') : b('pPickEx')} onClose={() => setPicking(null)}>
           <Txt size={12} muted>
@@ -458,17 +570,7 @@ export default function PastePlan() {
               keyOf={(f: Food) => f.id}
               joined
               page={8}
-              row={(f: Food) => (
-                <Press onPress={() => pickFood(f)} accessibilityLabel={ar ? f.ar : f.en}>
-                  <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10), paddingVertical: sc(10), paddingHorizontal: sc(14) }}>
-                    <FoodThumb id={f.id} size={40} box />
-                    <Txt w={700} size={13.5} style={{ flex: 1 }}>
-                      {ar ? f.ar : f.en}
-                    </Txt>
-                    <Icon name="plus" size={sc(14)} color={c.limeText} />
-                  </View>
-                </Press>
-              )}
+              row={(f: Food) => foodPick(f, () => pickFood(f))}
             />
           ) : (
             <Finder

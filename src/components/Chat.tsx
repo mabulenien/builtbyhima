@@ -190,7 +190,7 @@ export function Chat({
         }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
+        keyboardDismissMode="on-drag"
       >
         {locked || (ready && msgs.length === 0) ? (
           <View

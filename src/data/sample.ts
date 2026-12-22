@@ -21,7 +21,7 @@ export type Meal = MealDish & {
   /** label in the round box: the meal number or a time */
   time: string;
   /** self-built meals: the foods and amounts picked, so the meal can be edited again */
-  foods?: { id: string; qty: number }[];
+  foods?: { id: string; qty: number; /** swaps for this food (src/data/foodSwap.ts) */ alts?: { id: string; qty: number }[] }[];
   /** a meal that changes through the week: each option lists its days (0 = Saturday … 6 = Friday) */
   options?: (MealDish & { days: number[] })[];
 };

@@ -229,6 +229,15 @@ const text = {
   pRestDay: ['Rest day', 'يوم راحة'],
   pCardio: ['Cardio {m} min', 'كارديو {m} دقيقة'],
   pAbs: ['Abs', 'البطن'],
+  // swaps inside a meal: chicken, or fish, or beef
+  sOneOf: ['Pick one each day', 'اختر واحداً كل يوم'],
+  sOr: ['or', 'أو'],
+  sAdd: ['Add a swap', 'إضافة بديل'],
+  sBoth: ['Not a swap, eat both', 'ليس بديلاً، كلاهما في الوجبة'],
+  sPick: ['Swap for {x}', 'بديل {x}'],
+  sHint: ['About the same amount is set for you.', 'نضبط لك كمية مقاربة تلقائياً.'],
+  sMax: ['That is the most swaps for one meal.', 'هذا أقصى عدد من البدائل لوجبة واحدة.'],
+  sHas: ['with swaps', 'مع بدائل'],
 } as const;
 
 export type BuildKey = keyof typeof text;

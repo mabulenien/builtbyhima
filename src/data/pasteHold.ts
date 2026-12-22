@@ -1,9 +1,10 @@
 // A pasted plan on its way from "Paste my plan" (src/app/build/paste.tsx) to the builder that opens next.
 // The builder takes it once when it opens; nothing here is saved anywhere.
 
+import type { MealItem } from './foodSwap';
 import type { PlanDay } from './plan';
 
-export type PastedMeal = { en: string; ar: string; foods: { id: string; qty: number }[] };
+export type PastedMeal = { en: string; ar: string; foods: MealItem[] };
 
 const hold: { days: PlanDay[] | null; meals: PastedMeal[] | null; kcal: number | null } = { days: null, meals: null, kcal: null };
 

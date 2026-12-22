@@ -1,0 +1,19 @@
+appId: com.builtbyhima.app
+---
+- launchApp
+- extendedWaitUntil: {visible: "T-paste", timeout: 60000}
+- tapOn: "T-plan"
+- tapOn: "Read my plan"
+- waitForAnimationToEnd
+- tapOn: {text: "Add a swap Whole egg"}
+- waitForAnimationToEnd
+- tapOn: "Search or scan a food"
+- extendedWaitUntil: {visible: "Hide the keyboard", timeout: 8000}
+- waitForAnimationToEnd
+- inputText: "che"
+- waitForAnimationToEnd
+- takeScreenshot: 3-search-typing
+- swipe: {start: "50%,45%", end: "50%,58%", duration: 250}
+- waitForAnimationToEnd
+- assertNotVisible: "Hide the keyboard"
+- takeScreenshot: 3-search-swiped

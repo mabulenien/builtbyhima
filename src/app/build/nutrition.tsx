@@ -13,6 +13,7 @@ import { Label, Txt } from '../../components/Txt';
 import { Bar, Btn, Card, Pill, Press, Row, success } from '../../components/ui';
 import { macrosFor, needs, type Pace, type Target } from '../../data/calories';
 import { type Food, type FoodCat, amountText, foodById, foodFinder, macros, stepFor } from '../../data/foods';
+import { fits, hasSwaps, type MealItem, MAX_ALTS, sameAs, swapOptions } from '../../data/foodSwap';
 import { grouped, type Meal } from '../../data/sample';
 import { takePastedMeals } from '../../data/pasteHold';
 import { type BuildKey, useB } from '../../i18n/build';
@@ -24,7 +25,7 @@ import { sc } from '../../theme/scale';
 // "Coach yourself" · build my meals. How many meals -> target -> calories (suggested, can be changed)
 // -> each meal in turn, picking foods and amounts -> review.
 
-type Item = { id: string; qty: number };
+type Item = MealItem;
 const CATS: FoodCat[] = ['protein', 'carbs', 'fats', 'dairy', 'fruit', 'veg', 'dishes', 'snacks', 'drinks'];
 const round = (v: number) => Math.round(v);
 // example meal names to pick from (the person can also type their own)
@@ -89,6 +90,7 @@ export default function BuildNutrition() {
   const editing = !!savedMeals;
   const [step, setStep] = useState(() => (savedMeals ? 3 + savedMeals.length + 1 : 1));
   const [picking, setPicking] = useState(false);
+  const [swapFor, setSwapFor] = useState<string | null>(null); // the food a swap is being picked for
   const [cat, setCat] = useState<FoodCat | 'all'>('all');
   const [own, setOwn] = useState<{ name: string; kcal: number; protein: number; carbs: number; fat: number; code?: string; serving?: number | null } | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -153,6 +155,18 @@ export default function BuildNutrition() {
     });
   const addFood = (f: Food) => {
     const cur = items(mealIx);
+    if (swapFor) {
+      const main = cur.find((x) => x.id === swapFor);
+      const mf = food(swapFor);
+      if (!main || !mf) return setSwapFor(null);
+      if (f.id === main.id || main.alts?.some((a) => a.id === f.id)) return showToast(b('pTwice', { x: name(f) }));
+      const next = cur.map((x) => (x.id === main.id ? { ...x, alts: [...(x.alts ?? []), { id: f.id, qty: sameAs(mf, x.qty, f) }] } : x));
+      if (!fits(next)) return showToast(b('sMax'));
+      setItems(mealIx, next);
+      setSwapFor(null);
+      setPicking(false);
+      return success();
+    }
     if (cur.some((x) => x.id === f.id)) setItems(mealIx, cur.filter((x) => x.id !== f.id));
     else {
       setItems(mealIx, [...cur, { id: f.id, qty: f.serving }]);
@@ -177,7 +191,13 @@ export default function BuildNutrition() {
   // ---------- save ----------
   const buildPlan = () => {
     const list: Meal[] = Array.from({ length: count }, (_, i) => {
-      const its = items(i).filter((it) => food(it.id));
+      const its: Item[] = items(i)
+        .filter((it) => food(it.id))
+        .map((it) => {
+          const alts = it.alts?.filter((a) => food(a.id));
+          return alts?.length ? { id: it.id, qty: it.qty, alts } : { id: it.id, qty: it.qty };
+        });
+      const options = swapOptions(its, { en: slotName(slots[i], i, 'en'), ar: slotName(slots[i], i, 'ar') }, food);
       const t = sumItems(its);
       const line = (l: 'en' | 'ar') => its.map((it) => `${amountText(food(it.id)!, it.qty, l)} ${l === 'ar' ? food(it.id)!.ar : food(it.id)!.en}`).join(' · ');
       return {
@@ -192,6 +212,7 @@ export default function BuildNutrition() {
         itemsEn: line('en'),
         itemsAr: line('ar'),
         foods: its,
+        ...(options ? { options } : {}),
       };
     });
     return { kcal: dayKcal, protein: goalMacros.protein, carbs: goalMacros.carbs, fat: goalMacros.fat, water: app.waterGoal || 3000, meals: list };
@@ -280,8 +301,11 @@ export default function BuildNutrition() {
   );
 
   const foodRow = (f: Food) => {
-    const on = items(mealIx).some((x) => x.id === f.id);
-    const m = macros(f, f.serving);
+    const cur = items(mealIx);
+    const swapped = swapFor ? cur.find((x) => x.id === swapFor) : undefined;
+    const on = swapped ? swapped.id === f.id || !!swapped.alts?.some((a) => a.id === f.id) : cur.some((x) => x.id === f.id);
+    const qty = swapped && food(swapped.id) && swapped.id !== f.id ? sameAs(food(swapped.id)!, swapped.qty, f) : f.serving;
+    const m = macros(f, qty);
     return (
       <Press onPress={() => addFood(f)} accessibilityLabel={name(f)}>
         <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10), paddingVertical: sc(10), paddingHorizontal: sc(14) }}>
@@ -291,7 +315,7 @@ export default function BuildNutrition() {
               {name(f)}
             </Txt>
             <Txt size={11} muted>
-              {amount(f, f.serving)} · {n(round(m.kcal))} {b('kcal')} · {b('protein')} {n(round(m.protein))} {b('g')}
+              {amount(f, qty)} · {n(round(m.kcal))} {b('kcal')} · {b('protein')} {n(round(m.protein))} {b('g')}
             </Txt>
           </View>
           <View style={{ width: sc(28), height: sc(28), borderRadius: sc(14), alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.lime : c.panel2 }}>
@@ -474,6 +498,7 @@ export default function BuildNutrition() {
               onPress={() => {
                 setCat('all');
                 setOwn(null);
+                setSwapFor(null);
                 setPicking(true);
               }}
               accessibilityLabel={b('mSearchFood')}
@@ -497,7 +522,8 @@ export default function BuildNutrition() {
                 if (!f) return null;
                 const m = macros(f, it.qty);
                 const by = stepFor(f);
-                const change = (qty: number) => setItems(mealIx, items(mealIx).map((x) => (x.id === it.id ? { ...x, qty } : x)));
+                const change = (qty: number) => setItems(mealIx, items(mealIx).map((x) => (x.id === it.id ? { ...x, qty, alts: x.alts?.map((a) => (food(a.id) ? { ...a, qty: sameAs(f, qty, food(a.id)!) } : a)) } : x)));
+                const dropAlt = (id: string) => setItems(mealIx, items(mealIx).map((x) => (x.id === it.id ? { ...x, alts: x.alts?.filter((a) => a.id !== id) } : x)));
                 return (
                   <Card key={it.id} pad={12}>
                     <Row between gap={8}>
@@ -519,6 +545,48 @@ export default function BuildNutrition() {
                     <View style={{ marginTop: sc(10), alignItems: d.alignStart }}>
                       <Stepper wide label={name(f)} text={amount(f, it.qty)} onMinus={() => change(Math.max(by, it.qty - by))} onPlus={() => change(Math.min(f.unit === 'pc' ? 30 : 2000, it.qty + by))} />
                     </View>
+                    {it.alts?.map((a) => {
+                      const af = food(a.id);
+                      if (!af) return null;
+                      return (
+                        <Row key={a.id} gap={8} style={{ marginTop: sc(8), paddingTop: sc(8), borderTopWidth: 1, borderTopColor: c.line }}>
+                          <Txt size={11} w={800} color={c.limeText}>
+                            {b('sOr')}
+                          </Txt>
+                          <FoodThumb id={af.id} size={32} />
+                          <Txt w={700} size={12.5} style={{ flex: 1 }}>
+                            {name(af)}
+                          </Txt>
+                          <Txt size={11} muted>
+                            {amount(af, a.qty)}
+                          </Txt>
+                          <Press onPress={() => dropAlt(a.id)} accessibilityLabel={`${b('remove')} ${name(af)}`} hitSlop={8}>
+                            <Icon name="close" size={sc(12)} color={c.muted} />
+                          </Press>
+                        </Row>
+                      );
+                    })}
+                    {(it.alts?.length ?? 0) < MAX_ALTS ? (
+                      <View style={{ marginTop: sc(8), alignItems: d.alignStart }}>
+                        <Press
+                          onPress={() => {
+                            setCat(f.cat === 'mine' ? 'all' : f.cat);
+                            setOwn(null);
+                            setSwapFor(it.id);
+                            setPicking(true);
+                          }}
+                          accessibilityLabel={`${b('sAdd')} ${name(f)}`}
+                          hitSlop={6}
+                        >
+                          <Row gap={5}>
+                            <Icon name="swap" size={sc(13)} color={c.limeText} />
+                            <Txt size={11.5} w={700} color={c.limeText}>
+                              {b('sAdd')}
+                            </Txt>
+                          </Row>
+                        </Press>
+                      </View>
+                    ) : null}
                   </Card>
                 );
               })}
@@ -560,6 +628,11 @@ export default function BuildNutrition() {
                     <Row between>
                       <Txt w={800} size={14}>
                         {mealName(i)}
+                        {hasSwaps(items(i)) ? (
+                          <Txt size={11} w={700} color={c.limeText}>
+                            {`  ${b('sHas')}`}
+                          </Txt>
+                        ) : null}
                       </Txt>
                       <Txt size={11} muted>
                         {n(grouped(t.kcal))} {b('kcal')} · {b('protein')} {n(round(t.protein))} {b('g')}
@@ -567,7 +640,7 @@ export default function BuildNutrition() {
                     </Row>
                     <Txt size={11.5} muted style={{ marginTop: sc(6), lineHeight: sc(18) }}>
                       {items(i)
-                        .map((it) => (food(it.id) ? `${amount(food(it.id)!, it.qty)} ${name(food(it.id)!)}` : ''))
+                        .map((it) => (food(it.id) ? [it, ...(it.alts ?? [])].filter((x) => food(x.id)).map((x) => `${amount(food(x.id)!, x.qty)} ${name(food(x.id)!)}`).join(` ${b('sOr')} `) : ''))
                         .filter(Boolean)
                         .join(' · ')}
                     </Txt>
@@ -580,7 +653,18 @@ export default function BuildNutrition() {
       </StepPage>
 
       {picking && onMeal ? (
-        <Sheet title={`${b('mAddFood')} · ${mealName(mealIx)}`} onClose={() => setPicking(false)}>
+        <Sheet
+          title={swapFor && food(swapFor) ? b('sPick', { x: name(food(swapFor)!) }) : `${b('mAddFood')} · ${mealName(mealIx)}`}
+          onClose={() => {
+            setPicking(false);
+            setSwapFor(null);
+          }}
+        >
+          {swapFor ? (
+            <Txt size={12} muted>
+              {b('sHint')}
+            </Txt>
+          ) : null}
           {own ? (
             <Card>
               <View style={{ gap: sc(10) }}>
@@ -622,7 +706,7 @@ export default function BuildNutrition() {
               keyOf={(f) => f.id}
               row={foodRow}
               filter={(f) => (cat === 'all' ? true : f.cat === cat)}
-              trailing={scanButton}
+              trailing={swapFor ? undefined : scanButton}
               joined
               page={6}
               pageKey={cat}
@@ -637,7 +721,7 @@ export default function BuildNutrition() {
               }
             />
           )}
-          {own ? null : ownButton()}
+          {own || swapFor ? null : ownButton()}
         </Sheet>
       ) : null}
       {scanning && picking && onMeal ? <LabelScanner onRead={onLabel} onClose={() => setScanning(false)} /> : null}

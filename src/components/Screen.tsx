@@ -1,31 +1,16 @@
 import { BlurView } from 'expo-blur';
 import { useIsFocused } from 'expo-router';
-import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleProp, useWindowDimensions, View, ViewStyle } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Animated, KeyboardAvoidingView, Platform, ScrollView, StyleProp, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { onScrollBy, onScrollTop } from '../lib/scrollTop';
 import { useUI, useToast } from '../state/app';
 import { sc } from '../theme/scale';
+import { useKeyboardBar } from './KeyboardBar';
 import { Txt } from './Txt';
 
 export const TAB_SPACE = 98;
-
-/** True while the on-screen keyboard is up. */
-export function useKeyboardOpen() {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (Platform.OS === 'web') return;
-    const ios = Platform.OS === 'ios';
-    const a = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => setOpen(true));
-    const b = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setOpen(false));
-    return () => {
-      a.remove();
-      b.remove();
-    };
-  }, []);
-  return open;
-}
 
 /** Page container: safe area, background, side padding, optional scrolling. */
 export function Screen({
@@ -67,10 +52,10 @@ export function Screen({
     if (!focused || !scroll) return;
     return onScrollBy((dy) => ref.current?.scrollTo({ y: Math.max(0, yRef.current + dy), animated: true }));
   }, [focused, scroll, ref]);
-  // While the keyboard is up, the main button stops being pinned (it would sit on top of the
-  // boxes) and moves to the end of the page instead, and the page scrolls to the box being typed in.
-  const typing = useKeyboardOpen();
-  const inline = !!footer && scroll && typing;
+  // While the keyboard is up, the main button moves to the bar on top of the keyboard, and the page
+  // scrolls to the box being typed in.
+  const keys = useKeyboardBar(ref);
+  const inBar = !!footer && scroll && keys.typing;
   // on a computer browser the page stays a comfortable reading width in the middle
   const { width } = useWindowDimensions();
   const desk: ViewStyle | null = Platform.OS === 'web' && width >= 900 ? { width: '100%', maxWidth: 820, alignSelf: 'center', paddingTop: sc(24) } : null;
@@ -78,11 +63,12 @@ export function Screen({
   const content = (
     <View style={[{ paddingHorizontal: sc(18), paddingTop: sc(6), gap: sc(gap), paddingBottom: bottom }, !scroll && { flex: 1 }, desk, style]}>
       {children}
-      {inline ? <View style={{ paddingTop: sc(6) }}>{footer}</View> : null}
+      {scroll && keys.space ? <View style={{ height: keys.space }} /> : null}
     </View>
   );
   return (
-    <KeyboardAvoidingView enabled={!scroll} behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
+    <View ref={keys.rootRef} style={{ flex: 1, backgroundColor: c.bg }}>
+    <KeyboardAvoidingView enabled={!scroll} behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, paddingTop: insets.top }}>
       {scroll ? (
         <ScrollView
           ref={ref}
@@ -90,19 +76,22 @@ export function Screen({
           scrollsToTop={focused}
           onScroll={(e) => {
             yRef.current = e.nativeEvent.contentOffset.y;
+            keys.onScrollY(yRef.current);
             onScrollY?.(e.nativeEvent.contentOffset.y, e.nativeEvent.layoutMeasurement.height);
           }}
           onLayout={onScrollY ? (e) => onScrollY(null, e.nativeEvent.layout.height) : undefined}
           scrollEventThrottle={64}
           style={{ flex: 1 }}
-          showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
+          showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
           {content}
         </ScrollView>
       ) : (
         content
       )}
-      {footer && !inline ? <View style={[{ paddingHorizontal: sc(18), paddingTop: sc(8), paddingBottom: insets.bottom + sc(12) }, desk && { width: '100%', maxWidth: 820, alignSelf: 'center' }]}>{footer}</View> : null}
+      {footer && !inBar ? <View style={[{ paddingHorizontal: sc(18), paddingTop: sc(8), paddingBottom: insets.bottom + sc(12) }, desk && { width: '100%', maxWidth: 820, alignSelf: 'center' }]}>{footer}</View> : null}
     </KeyboardAvoidingView>
+      {scroll ? keys.bar(footer) : null}
+    </View>
   );
 }
 

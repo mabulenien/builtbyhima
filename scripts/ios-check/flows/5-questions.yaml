@@ -1,0 +1,16 @@
+appId: com.builtbyhima.app
+---
+- launchApp
+- extendedWaitUntil: {visible: "T-paste", timeout: 60000}
+- tapOn: "T-questions"
+- waitForAnimationToEnd
+- tapOn: "Your name .optional."
+- extendedWaitUntil: {visible: "Hide the keyboard", timeout: 8000}
+- waitForAnimationToEnd
+- inputText: "Sara"
+- takeScreenshot: 5-name-typing
+- assertVisible: "Continue"
+- swipe: {start: "50%,45%", end: "50%,58%", duration: 250}
+- waitForAnimationToEnd
+- assertNotVisible: "Hide the keyboard"
+- takeScreenshot: 5-name-swiped

@@ -142,7 +142,7 @@ export function DashPage({ children, gap = 14 }: { children: React.ReactNode; ga
     );
   }
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ paddingTop: insets.top + 28, paddingBottom: 48, paddingHorizontal: 36 }}>
+    <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ paddingTop: insets.top + 28, paddingBottom: 48, paddingHorizontal: 36 }}>
       <View style={{ width: '100%', maxWidth: 1360, alignSelf: 'center', gap: gap + 6 }}>{children}</View>
     </ScrollView>
   );

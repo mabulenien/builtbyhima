@@ -2,6 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { TextInput, View } from 'react-native';
 
+import { useSwipeAway } from '../../components/KeyboardBar';
 import { Screen } from '../../components/Screen';
 import { Label, Txt } from '../../components/Txt';
 import { Btn, Card, CheckDot, Divider, IconBtn, Pill, Press, Rise, Row, success } from '../../components/ui';
@@ -20,6 +21,7 @@ export default function CoachImport() {
   const k = useK();
   const coach = useCoach();
   const row = coach.client(clientId);
+  const swipeAway = useSwipeAway();
   const [text, setText] = useState('');
   const [read, setRead] = useState<Parsed | null>(null);
   const [useW, setUseW] = useState(true);
@@ -103,6 +105,7 @@ export default function CoachImport() {
             placeholder={k('importPh')}
             placeholderTextColor={c.muted}
             multiline
+            onScroll={swipeAway}
             autoCorrect={false}
             autoCapitalize="none"
             accessibilityLabel={k('importTitle')}

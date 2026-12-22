@@ -91,6 +91,20 @@ console.log(`Food lines: ${fsure}/${FD.filter((x) => x[1] !== '-').length} match
 // a line with two foods joined by "و" / "and" is two lines
 const two = mealFoods('خيار وطماطم, rice and chicken');
 if (two.map((l) => l.food?.id).join() !== 'cucumber,tomato,white-rice,chicken-breast') fail(`split: ${two.map((l) => l.food?.id).join()}`);
+// "or" = a swap for the food before it, never one more food on the plate: [text, foods ("|" = or), amounts]
+for (const [t, want, qty] of [
+  ['Grilled chicken, fish or lean beef (180 g cooked)', 'chicken-breast|white-fish|lean-beef', '180|180|180'],
+  ['1.5 cups cooked rice, or a similar portion of potatoes or pasta', 'white-rice|potato|pasta', '240|360|200'],
+  ['200 g chicken, rice or pasta', 'chicken-breast,white-rice|pasta', null], ['3 eggs, toast or baladi bread', 'egg,brown-toast|baladi-bread', null],
+  ['200 g chicken/fish with 150 g rice', 'chicken-breast|white-fish,white-rice', '200|200,150'], ['potato (boiled or baked) 200 g', 'potato', '200'],
+  ['grilled or boiled chicken 200g', 'chicken-breast', '200'], ['2 eggs · or 100 g cottage cheese', 'egg|cottage', '2|100'], ['salad, chicken or fish 150 g', 'salad,chicken-breast|white-fish', null],
+  ['200 جم دجاج أو سمك، 150 جم رز أو مكرونة', 'chicken-breast|white-fish,white-rice|pasta', '200|200,150|120'],
+]) {
+  const l = mealFoods(t);
+  const join = (f) => l.map((x, i) => (i ? (x.or ? '|' : ',') : '') + f(x)).join('');
+  if (join((x) => x.food?.id) !== want) fail(`"${t}": ${join((x) => x.food?.id)}, should be ${want}`);
+  else if (qty && join((x) => x.qty) !== qty) fail(`"${t}": amounts ${join((x) => x.qty)}, should be ${qty}`);
+}
 // something that is not a food is never matched for certain
 for (const w of ['smoky peri-peri sauce', 'pickles', 'gym', 'سلطة الطحينة بالزبادي والليمون والثوم']) if (mealFoods(w).some((l) => l.status === 'ok' && !/tahini|salad|yogurt/.test(l.food?.id ?? ''))) fail(`"${w}" matched for certain`);
 

@@ -1,6 +1,6 @@
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Image, Modal, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -14,6 +14,7 @@ import { Spot } from "../../components/Tour";
 import { Label, Txt } from "../../components/Txt";
 import {
   Bar,
+  Btn,
   Card,
   CheckDot,
   Pill,
@@ -21,8 +22,11 @@ import {
   Rise,
   Ring,
   Row,
+  tap,
   thud,
 } from "../../components/ui";
+import { amountText, foodById } from "../../data/foods";
+import { choicesOf, comboCount, hasSwaps, indexOf, type MealItem, picksOf } from "../../data/foodSwap";
 import { alternatives, grouped, ramadanNames, type MealDish } from "../../data/sample";
 import { useApp, useDir } from "../../state/app";
 import { useData } from "../../state/data";
@@ -153,6 +157,9 @@ export default function Food() {
   };
 
   const swapMeal = meals.find((m) => m.id === swapFor);
+  // a meal the person built with swaps ("chicken, or fish"): each food is chosen on its own
+  const builtFoods = planMeals.meals.find((r) => r.id === swapFor)?.foods;
+  const swapFoods = builtFoods && hasSwaps(builtFoods) && swapMeal?.alts.length === comboCount(builtFoods) ? builtFoods : undefined;
 
   if (mealsWaiting)
     return (
@@ -447,6 +454,8 @@ export default function Food() {
 
       <SwapSheet
         meal={swapMeal}
+        foods={swapFoods}
+        current={(swapFor && mealSwap[swapFor]) || 0}
         onClose={() => setSwapFor(null)}
         onPick={(i) => {
           if (!swapMeal) return;
@@ -742,17 +751,28 @@ function ActionTile({
 
 function SwapSheet({
   meal,
+  foods,
+  current,
   onClose,
   onPick,
 }: {
   meal?: Dish & { id: string; alts: Dish[] };
+  /** a meal built with swaps: its foods, each with its choices */
+  foods?: MealItem[];
+  /** the version of the meal chosen for today (0 = as planned) */
+  current: number;
   onClose: () => void;
   onPick: (i: number) => void;
 }) {
-  const { c, lang, coached } = useApp();
+  const { c, lang, coached, myFoods, n } = useApp();
   const d = useDir();
   const insets = useSafeAreaInsets();
   const ar = lang === "ar";
+  // choosing changes only this sheet; Done saves it
+  const [picks, setPicks] = useState<number[] | null>(null);
+  useEffect(() => setPicks(null), [meal?.id]);
+  const now = foods ? (picks ?? picksOf(foods, current)) : [];
+  const dish = foods && meal ? meal.alts[indexOf(foods, now)] : undefined;
   return (
     <Modal
       visible={!!meal}
@@ -793,7 +813,9 @@ function SwapSheet({
             }}
           />
           <Txt v="display" size={20} style={{ textAlign: d.start }}>
-            {ar ? "اختر وجبة أخرى" : "Pick another dish"}
+            {foods
+              ? ar ? "ماذا ستأكل اليوم؟" : "What are you eating today?"
+              : ar ? "اختر وجبة أخرى" : "Pick another dish"}
           </Txt>
           <Txt size={12} muted>
             {coached
@@ -804,6 +826,55 @@ function SwapSheet({
                 ? "كلها من خطتك وبنفس الهدف تقريباً. التبديل لليوم فقط."
                 : "All from your meal plan, about the same targets. The swap is for today only."}
           </Txt>
+          {foods && dish ? (
+            <>
+              <ScrollView scrollsToTop={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: sc(14) }}>
+                {foods.map((it, fi) =>
+                  it.alts?.length ? (
+                    <View key={it.id} style={{ gap: sc(6) }}>
+                      {choicesOf(it).map((x, k) => {
+                        const f = foodById(x.id, myFoods);
+                        if (!f) return null;
+                        const on = now[fi] === k;
+                        return (
+                          <Press
+                            key={x.id}
+                            onPress={() => {
+                              tap();
+                              setPicks(now.map((p, i) => (i === fi ? k : p)));
+                            }}
+                            accessibilityLabel={ar ? f.ar : f.en}
+                            state={{ selected: on }}
+                          >
+                            <Card highlight={on} pad={10}>
+                              <Row gap={10}>
+                                <FoodThumb id={f.id} size={36} box />
+                                <View style={{ flex: 1 }}>
+                                  <Txt w={800} size={13.5}>
+                                    {ar ? f.ar : f.en}
+                                  </Txt>
+                                  <Txt size={11} muted>
+                                    {amountText(f, x.qty, lang, (v) => n(v))}
+                                  </Txt>
+                                </View>
+                                {on ? <Icon name="check" size={sc(17)} color={c.limeText} strokeWidth={2.6} /> : null}
+                              </Row>
+                            </Card>
+                          </Press>
+                        );
+                      })}
+                    </View>
+                  ) : null,
+                )}
+              </ScrollView>
+              <Txt size={12} w={700} color={c.limeText} align="center">
+                {ar
+                  ? `${n(grouped(dish.kcal))} سعرة · بروتين ${n(dish.protein)} جم · نشويات ${n(dish.carbs)} جم · دهون ${n(dish.fat)} جم`
+                  : `${grouped(dish.kcal)} kcal · P ${dish.protein}g · C ${dish.carbs}g · F ${dish.fat}g`}
+              </Txt>
+              <Btn title={ar ? "تم" : "Done"} onPress={() => onPick(indexOf(foods, now))} />
+            </>
+          ) : (
           <ScrollView scrollsToTop={false} contentContainerStyle={{ gap: sc(8) }}>
             {meal?.alts.map((a, i) => {
               const current = a.en === meal.en;
@@ -840,6 +911,7 @@ function SwapSheet({
               );
             })}
           </ScrollView>
+          )}
         </View>
       </View>
     </Modal>

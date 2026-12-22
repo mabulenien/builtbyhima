@@ -1320,19 +1320,19 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const ws = [start, ...cis.map((c) => c.weight_kg)];
     if (ws.length < 2) ws.push(app.lastCheckin?.weight ?? start);
 
-    // a coached client counts from the package; a self-coached person (or one whose package is
-    // long over) from the day the account started, with no package end to count down to
     const onPackage = !!(p?.coached && p.package_start && p.package_weeks);
-    // on their own: from the first check-in, else the day their own plan started, else today
-    // (never from account creation: a person who only built a plan today is in week 1)
-    const begin = (onPackage ? p!.package_start : null) ?? cis[0]?.checkin_date ?? restartAt ?? (!data.noWorkout ? data.startDate : null) ?? ymd(new Date());
+    // Day 1 is the day of the first check-in (owner, Dec 22), for Hima clients and people on their own: until it is
+    // logged they stay on Day 1. A renewed package (check-ins from before it) counts from its own start.
+    // The paid package itself still ends on its own dates (daysLeft below, and access).
+    const firstIn = cis[0]?.checkin_date;
+    const begin = !firstIn ? ymd(new Date()) : onPackage && p!.package_start! > firstIn ? p!.package_start! : firstIn;
     const passed = Math.max(0, daysSince(begin));
     // a paid package runs on its own dates; a self-coached program pauses for comeback breaks
     const wPassed = onPackage ? passed : Math.max(0, passed - (app.pausedDays ?? 0));
     const total = onPackage ? p!.package_weeks! : Math.max(12, Math.floor(wPassed / 7) + 1);
     // an exact last day from Hima counts down to that day (the weeks hold the length rounded up)
     const exactEnd = onPackage ? ((p as { package_end?: string | null }).package_end ?? null) : null;
-    const daysLeft = !onPackage ? 0 : exactEnd ? Math.max(0, -daysSince(exactEnd)) : Math.max(0, total * 7 - passed);
+    const daysLeft = !onPackage ? 0 : exactEnd ? Math.max(0, -daysSince(exactEnd)) : Math.max(0, total * 7 - Math.max(0, daysSince(p!.package_start!)));
     const program = { week: Math.min(total, Math.floor(wPassed / 7) + 1), total, daysLeft, begin };
 
     // streak: training days in a row, walking back from today over calendar days, in plan order.

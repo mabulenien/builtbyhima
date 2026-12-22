@@ -1,0 +1,14 @@
+appId: com.builtbyhima.app
+---
+- launchApp
+- extendedWaitUntil: {visible: "T-paste", timeout: 60000}
+- tapOn: "T-plan"
+- waitForAnimationToEnd
+- tapOn: {point: "50%,40%"}
+- extendedWaitUntil: {visible: "Hide the keyboard", timeout: 8000}
+- waitForAnimationToEnd
+- takeScreenshot: 2-long-typing
+- swipe: {start: "50%,30%", end: "50%,50%", duration: 250}
+- waitForAnimationToEnd
+- takeScreenshot: 2-long-swiped
+- assertNotVisible: "Hide the keyboard"

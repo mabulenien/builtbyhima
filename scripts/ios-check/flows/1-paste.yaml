@@ -1,0 +1,22 @@
+appId: com.builtbyhima.app
+---
+- launchApp
+- extendedWaitUntil: {visible: "T-paste", timeout: 60000}
+- tapOn: "T-paste"
+- tapOn: "Paste your plan"
+- extendedWaitUntil: {visible: "Hide the keyboard", timeout: 8000}
+- waitForAnimationToEnd
+- inputText: "Lunch: 200 g chicken or fish, 150 g rice"
+- takeScreenshot: 1-paste-typing
+- assertVisible: "Read my plan"
+- tapOn: "Hide the keyboard"
+- waitForAnimationToEnd
+- assertNotVisible: "Hide the keyboard"
+- takeScreenshot: 1-paste-hidden
+- tapOn: {text: "Paste your plan", index: 1}
+- extendedWaitUntil: {visible: "Hide the keyboard", timeout: 8000}
+- waitForAnimationToEnd
+- tapOn: "Read my plan"
+- waitForAnimationToEnd
+- assertVisible: "Pick one each day"
+- takeScreenshot: 1-paste-read
