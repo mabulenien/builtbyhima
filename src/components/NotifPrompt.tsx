@@ -1,7 +1,6 @@
 // The soft "Turn on reminders?" card. Apple asks that the notification permission is not shown
 // at first open or right after sign-up, only at a moment where it is useful. This card shows only
 // while the permission was never asked, and the system prompt comes only after the person taps it.
-import { Visual } from './Visual';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useEffect, useState } from 'react';
 import { AppState, Platform, View } from 'react-native';
@@ -10,6 +9,7 @@ import { askNotifications, notificationStatus } from '../data/supplements';
 import { useL } from '../i18n/local';
 import { useApp } from '../state/app';
 import { sc } from '../theme/scale';
+import { Icon } from './Icon';
 import { Txt } from './Txt';
 import { Btn, Card, Row } from './ui';
 
@@ -57,8 +57,8 @@ export function NotifPrompt({ afterWorkout }: { afterWorkout?: boolean }) {
   if (!show) return null;
   return (
     <Card>
-      <Row gap={12} align="center">
-        <Visual name="notifications" ratio={4 / 5} radius={14} style={{ width: sc(84) }} />
+      <Row gap={8} align="flex-start">
+        <Icon name="bell" size={sc(16)} color={c.limeText} />
         <View style={{ flex: 1 }}>
           <Txt w={800} size={14}>
             {L('title')}

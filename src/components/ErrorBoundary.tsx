@@ -4,7 +4,7 @@
 import { router } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import React from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { logCrash } from '../lib/crashGuard';
 
@@ -64,7 +64,6 @@ export function PageError({ error, retry }: { error: Error; retry: () => Promise
   }, [error]);
   return (
     <View style={{ flex: 1, backgroundColor: '#030A0D', alignItems: 'center', justifyContent: 'center', padding: 28 }}>
-      <Image source={require('../../assets/visuals/error.jpg')} accessible={false} style={{ width: 200, height: 200, borderRadius: 20, marginBottom: 22 }} />
       <Text style={{ color: '#F2F2EC', fontSize: 18, fontWeight: '700', textAlign: 'center' }}>{"This page didn't open"}</Text>
       <Text style={{ color: '#F2F2EC', fontSize: 18, fontWeight: '700', textAlign: 'center', marginTop: 6 }}>لم تُفتح هذه الصفحة</Text>
       <Text style={{ color: '#A9ADA6', fontSize: 13, textAlign: 'center', marginTop: 14 }}>{"Your saved data is safe. We've noted the problem."}</Text>

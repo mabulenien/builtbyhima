@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Visual } from '../components/Visual';
 import { TextInput, View } from 'react-native';
 
 import { Icon } from '../components/Icon';
@@ -79,10 +78,6 @@ export default function Water() {
       <Rise i={0}>
         <Card>
           <View style={{ alignItems: 'center', gap: sc(8), paddingVertical: sc(6) }}>
-            {/* nothing drunk yet today: the picture instead of an empty ring */}
-            {waterMl === 0 ? (
-              <Visual name="water-empty" ratio={4 / 5} radius={18} style={{ width: sc(150) }} />
-            ) : (
             <Ring size={sc(150)} stroke={sc(14)} value={Math.min(1, waterMl / waterGoal)} color={c.blue}>
               <Txt v="num" latin size={34} align="center">
                 {n(litres(waterMl))}
@@ -91,7 +86,6 @@ export default function Water() {
                 {t('water.of', { n: litres(waterGoal) })}
               </Txt>
             </Ring>
-            )}
             <Txt size={12} w={700} color={left === 0 ? c.limeText : c.muted} align="center">
               {left === 0 ? t('water.reached') : t('water.left', { n: litres(left) })}
             </Txt>

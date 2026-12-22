@@ -1,6 +1,4 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Visual } from '../components/Visual';
-import type { VisualName } from '../data/visuals';
 import { goBack } from '../data/nav';
 import React, { useEffect, useRef, useState } from 'react';
 import { Keyboard, TextInput, View } from 'react-native';
@@ -195,14 +193,12 @@ export default function Onboarding() {
               title={t(`ob.goal.${g}` as StringKey)}
               sub={t(`ob.goal.${g}.d` as StringKey)}
               check
-              img={`goal-${g}` as VisualName}
-              sex={v.sex}
             />
           ))}
 
         {step === 3 && (
           <>
-            <Choice on={!!picked.how && v.coached} onPress={() => (pick('how'), put({ coached: true }))} title={t('ob.how.hima')} sub={t('ob.how.hima.d')} check img="how-hima" sex={v.sex} imgW={120} />
+            <Choice on={!!picked.how && v.coached} onPress={() => (pick('how'), put({ coached: true }))} title={t('ob.how.hima')} sub={t('ob.how.hima.d')} check />
             <Choice
               on={!!picked.how && !v.coached}
               onPress={() => (himaLocked ? lockedMsg() : (pick('how'), put({ coached: false })))}
@@ -210,9 +206,6 @@ export default function Onboarding() {
               sub={t('ob.how.own.d')}
               check
               dim={himaLocked}
-              img="how-own"
-              sex={v.sex}
-              imgW={120}
             />
           </>
         )}
@@ -264,13 +257,12 @@ export default function Onboarding() {
   );
 }
 
-function Choice({ on, onPress, title, sub, check, dim, img, sex, imgW }: { on: boolean; onPress: () => void; title: string; sub?: string; check?: boolean; dim?: boolean; img?: VisualName; sex?: 'male' | 'female'; imgW?: number }) {
+function Choice({ on, onPress, title, sub, check, dim }: { on: boolean; onPress: () => void; title: string; sub?: string; check?: boolean; dim?: boolean }) {
   const { c } = useUI();
   return (
     <Press onPress={onPress} style={{ flex: check ? undefined : 1, opacity: dim ? 0.45 : 1 }}>
       <Card border={on ? c.limeText : undefined} bg={on ? (c.mode === 'dark' ? 'rgba(212,255,63,0.07)' : 'rgba(201,243,29,0.16)') : undefined}>
-        <Row between gap={12}>
-          {img ? <Visual name={img} sex={sex} ratio={1} radius={14} style={{ width: sc(imgW ?? 72) }} /> : null}
+        <Row between>
           <View style={{ flex: 1 }}>
             <Txt w={700} size={13} lime={on && !check}>
               {title}

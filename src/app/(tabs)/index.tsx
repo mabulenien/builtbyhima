@@ -1,5 +1,4 @@
 import { router } from 'expo-router';
-import { Visual } from '../../components/Visual';
 import React, { useEffect } from 'react';
 import { View } from 'react-native';
 import Svg, { Circle, Polyline } from 'react-native-svg';
@@ -187,8 +186,6 @@ export default function Home() {
       <Rise i={1}>
         <Spot id="home.ring">
         <Card>
-          {/* a 100% day: the picture says it before the numbers do */}
-          {today >= 1 ? <Visual name="day-100" ratio={16 / 9} radius={14} style={{ marginBottom: sc(12) }} /> : null}
           <Row gap={12}>
             <Ring size={sc(96)} stroke={sc(12)} value={today}>
               <Txt v="num" size={27} align="center">
@@ -261,9 +258,6 @@ export default function Home() {
       ) : (
       <Rise i={3}>
         <Card>
-          {restDay || finished ? (
-            <Visual name={restDay ? 'rest-day' : 'workout-done'} ratio={16 / 9} radius={14} style={{ marginBottom: sc(12) }} />
-          ) : null}
           <Row>
             <View style={{ flex: 1 }}>
               <Label>{t(coached ? 'home.plan' : 'home.planSelf')}</Label>
