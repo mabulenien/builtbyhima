@@ -12,14 +12,14 @@ import { Card, Divider, IconBtn, Press, Rise, Row } from '../../components/ui';
 import { Currency, money, monthKey, MONTHS_AR, MONTHS_EN, totals } from '../../data/money';
 import { goBack } from '../../data/nav';
 import { METHOD_KEY, useK } from '../../i18n/coach';
-import { useApp, useDir } from '../../state/app';
+import { useDir, useUI } from '../../state/app';
 import { useCoach } from '../../state/coach';
 import { sc } from '../../theme/scale';
 
 // Coach · every payment (or one client's), by month. Tap one to change, refund or delete it.
 export default function CoachPayments() {
   const { client: clientId } = useLocalSearchParams<{ client?: string }>();
-  const { c, n, lang } = useApp();
+  const { c, n, lang } = useUI();
   const d = useDir();
   const k = useK();
   const coach = useCoach();

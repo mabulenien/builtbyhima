@@ -9,7 +9,23 @@ import { AppState, Platform } from 'react-native';
 export const SUPABASE_URL = 'https://hsfirgbhkzzfxeabxmsq.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_NweaOOWZVvq9U_za5cYXAg_13qb8uiK';
 
+/** A request that never answers (weak gym Wi-Fi) used to spin for a minute or more: give up after a while so
+ * the app can say "slow connection, try again" (Dec 22). Photo and voice uploads get longer. */
+export function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
+  const ms = /\/storage\/v1\//.test(url) ? 90_000 : 25_000;
+  const ctrl = new AbortController();
+  const outer = init?.signal;
+  if (outer) {
+    if (outer.aborted) ctrl.abort();
+    else outer.addEventListener('abort', () => ctrl.abort());
+  }
+  const id = setTimeout(() => ctrl.abort(), ms);
+  return fetch(input, { ...init, signal: ctrl.signal }).finally(() => clearTimeout(id));
+}
+
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
+  global: { fetch: fetchWithTimeout },
   auth: {
     storage: AsyncStorage,
     autoRefreshToken: true,
@@ -74,7 +90,7 @@ if (Platform.OS !== 'web') {
 /** Calls one of our server functions (sign-up, delete-account). */
 export async function callFunction(name: string, body: unknown, token?: string): Promise<{ ok: boolean; error?: string; data?: Record<string, unknown> }> {
   try {
-    const res = await fetch(`${SUPABASE_URL}/functions/v1/${name}`, {
+    const res = await fetchWithTimeout(`${SUPABASE_URL}/functions/v1/${name}`, {
       method: 'POST',
       headers: {
         apikey: SUPABASE_KEY,
@@ -84,7 +100,8 @@ export async function callFunction(name: string, body: unknown, token?: string):
       body: JSON.stringify(body ?? {}),
     });
     const json = await res.json().catch(() => ({}));
-    return res.ok ? { ok: true, data: json } : { ok: false, error: json.error ?? 'failed' };
+    // the error answer keeps its details too (e.g. how many seconds to wait before a new code)
+    return res.ok ? { ok: true, data: json } : { ok: false, error: json.error ?? 'failed', data: json };
   } catch {
     return { ok: false, error: 'offline' };
   }

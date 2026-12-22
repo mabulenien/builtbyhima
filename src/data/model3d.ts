@@ -65,7 +65,7 @@ export async function modelData(file: string, body: Body = 'male'): Promise<Mode
   if (!f) throw new Error(`no 3d file ${file}`);
   const [gltf, char] = await Promise.all([
     cached(exP, 24, k + file, () => readAsset(f[0], 'text'), exDone),
-    cached(charP, 3, k + f[1], () => readAsset(chars[f[1]], 'dataurl'), charDone), // about 8 MB each in memory
+    cached(charP, 2, k + f[1], () => readAsset(chars[f[1]], 'dataurl'), charDone), // about 8 MB each in memory: keep 2 (Dec 22 crash fix)
   ]);
   return { gltf, char };
 }
@@ -81,6 +81,8 @@ export function modelReady(file: string, body: Body = 'male'): Model3D | undefin
 
 /** Fetch these one after another in the background. */
 export async function prefetch3d(files: string[], body: Body = 'male') {
+  // after the screen has opened and settled: reading the files on the first frames made Home stutter (Dec 22)
+  await new Promise((r) => setTimeout(r, 1500));
   for (const m of files) {
     try {
       await modelData(m, body);

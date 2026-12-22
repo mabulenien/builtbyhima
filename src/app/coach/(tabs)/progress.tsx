@@ -10,7 +10,7 @@ import { Bar, Press, Rise, Row } from '../../../components/ui';
 import { adherence, ClientRow, daysSince } from '../../../data/coach';
 import { goalProgress, GoalProgress } from '../../../data/progress';
 import { useK } from '../../../i18n/coach';
-import { useApp, useDir } from '../../../state/app';
+import { useDir, useUI } from '../../../state/app';
 import { useCoach } from '../../../state/coach';
 import { sc } from '../../../theme/scale';
 
@@ -18,7 +18,7 @@ type SortBy = 'goal' | 'lost' | 'gained' | 'training' | 'bf';
 
 // Coach · Progress: every client's results side by side, best first.
 export default function CoachProgress() {
-  const { n } = useApp();
+  const { n } = useUI();
   const d = useDir();
   const k = useK();
   const wide = useWide();
@@ -93,7 +93,7 @@ export default function CoachProgress() {
 }
 
 function ProgressCard({ row, g, rank }: { row: ClientRow; g: GoalProgress; rank: number }) {
-  const { c, n } = useApp();
+  const { c, n } = useUI();
   const d = useDir();
   const k = useK();
   const ad = adherence(row);

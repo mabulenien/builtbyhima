@@ -6,7 +6,7 @@ import { View } from 'react-native';
 import type { ChatMsg } from '../data/coach';
 import { supabase } from '../lib/supabase';
 import { useK } from '../i18n/coach';
-import { useApp, useDir } from '../state/app';
+import { useApp, useDir, useUI } from '../state/app';
 import { sc } from '../theme/scale';
 import { Icon } from './Icon';
 import { Txt } from './Txt';
@@ -27,7 +27,7 @@ const PRESET = { ...RecordingPresets.HIGH_QUALITY, numberOfChannels: 1, bitRate:
 
 /** Replaces the writing box while recording: timer, cancel, send. Starts recording as soon as it shows. */
 export function RecordBar({ onSend, onCancel, onDenied }: { onSend: (uri: string, ms: number) => void; onCancel: () => void; onDenied: () => void }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const d = useDir();
   const k = useK();
   const rec = useAudioRecorder(PRESET);

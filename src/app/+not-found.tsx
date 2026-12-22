@@ -5,12 +5,12 @@ import { View } from 'react-native';
 import { Screen } from '../components/Screen';
 import { Txt } from '../components/Txt';
 import { Btn } from '../components/ui';
-import { useApp } from '../state/app';
+import { useUI } from '../state/app';
 import { sc } from '../theme/scale';
 
 // A link to a page that doesn't exist: say so in the person's language and take them home.
 export default function NotFound() {
-  const { lang } = useApp();
+  const { lang } = useUI();
   const ar = lang === 'ar';
   return (
     <Screen>

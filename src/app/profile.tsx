@@ -3,7 +3,7 @@ import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { ActivityIndicator, Platform, View } from 'react-native';
+import { ActivityIndicator, Platform, TextInput, View } from 'react-native';
 
 import { useActivity } from '../components/Activity';
 
@@ -20,7 +20,7 @@ import { goBack } from '../data/nav';
 import { askNotifications, notificationStatus } from '../data/supplements';
 import { useK } from '../i18n/coach';
 import { useL } from '../i18n/local';
-import { useApp, useDir } from '../state/app';
+import { useApp, useDir, useUI } from '../state/app';
 import { freeActive, useData } from '../state/data';
 import { startTour } from '../state/tour';
 import { sc } from '../theme/scale';
@@ -54,6 +54,15 @@ export default function Profile() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pickAv, setPickAv] = useState(false);
+  const [editName, setEditName] = useState<string | null>(null);
+  const saveName = () => {
+    if (editName === null) return;
+    const name = editName.trim().slice(0, 40);
+    setEditName(null);
+    if (name === app.name.trim()) return;
+    app.set({ name });
+    if (data.session) data.saveProfile({ full_name: name }).catch(() => {});
+  };
 
   const leave = () => {
     app.reset();
@@ -123,9 +132,30 @@ export default function Profile() {
             </View>
           </Press>
           <View style={{ flex: 1 }}>
-            <Txt w={800} size={17}>
-              {app.name || 'BuiltByHima'}
-            </Txt>
+            {/* tap the name to change it here (no 5-step form); empty shows "Add your name" (Dec 22) */}
+            {editName !== null ? (
+              <TextInput
+                value={editName}
+                onChangeText={setEditName}
+                autoFocus
+                maxLength={40}
+                autoCapitalize="words"
+                autoComplete="name"
+                textContentType="name"
+                returnKeyType="done"
+                onSubmitEditing={saveName}
+                onBlur={saveName}
+                placeholder={app.lang === 'ar' ? 'اسمك' : 'Your name'}
+                placeholderTextColor={c.muted}
+                style={{ color: c.fg, fontFamily: app.rtl ? 'Cairo_700Bold' : 'Inter_700Bold', fontSize: sc(17), paddingVertical: 2, textAlign: app.rtl ? 'right' : 'left' }}
+              />
+            ) : (
+              <Press onPress={() => setEditName(app.name)} accessibilityLabel={app.lang === 'ar' ? 'تعديل الاسم' : 'Edit name'}>
+                <Txt w={800} size={17} numberOfLines={1} muted={!app.name.trim()}>
+                  {app.name.trim() || (app.lang === 'ar' ? 'أضف اسمك' : 'Add your name')}
+                </Txt>
+              </Press>
+            )}
             <Txt size={11} muted>
               {t(app.coached ? 'me.coached' : 'me.self')}
               {data.profile?.created_at
@@ -135,8 +165,12 @@ export default function Profile() {
                 : ''}
             </Txt>
             {data.session?.user.email ? (
-              <Txt size={11} muted latin>
-                {data.session.user.email}
+              <Txt size={11} muted latin={!data.session.user.email.endsWith('privaterelay.appleid.com')}>
+                {data.session.user.email.endsWith('privaterelay.appleid.com')
+                  ? app.lang === 'ar'
+                    ? 'مسجّل عبر Apple (البريد مخفي)'
+                    : 'Signed in with Apple (email hidden)'
+                  : data.session.user.email}
               </Txt>
             ) : null}
             {data.profile && data.profile.role !== 'coach' && freeActive(data.profile.free_until) ? (
@@ -404,7 +438,7 @@ export default function Profile() {
 }
 
 function ItemRow({ icon, title, sub, children }: { icon: IconName; title: string; sub?: string; children?: React.ReactNode }) {
-  const { c } = useApp();
+  const { c } = useUI();
   return (
     <Row style={{ paddingVertical: sc(9) }}>
       <View style={{ width: sc(30), height: sc(30), borderRadius: sc(10), backgroundColor: c.panel2, alignItems: 'center', justifyContent: 'center' }}>
@@ -425,3 +459,6 @@ function ItemRow({ icon, title, sub, children }: { icon: IconName; title: string
     </Row>
   );
 }
+
+// one page failing shows a message on that page only (Dec 22)
+export { PageError as ErrorBoundary } from '../components/ErrorBoundary';

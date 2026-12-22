@@ -145,6 +145,11 @@ export function Chat({
     .reverse()
     .find((m) => m.sender_id === me && m.read_at && !m.state)?.id;
   const lastMine = [...msgs].reverse().find((m) => m.sender_id === me)?.id;
+  // Only the newest messages are drawn (more on tap): a long chat with many photos drew all 300 at once
+  // and used so much memory that iPhones closed the app (Dec 22 crash fix).
+  const [showN, setShowN] = useState(60);
+  const keepPlace = useRef(false);
+  const from = Math.max(0, msgs.length - showN);
   const welcomeId = msgs.find((m) => m.sender_id !== me && (m.body.startsWith("Welcome to 1-on-1 coaching") || m.body.startsWith("أهلًا بك في التدريب الخاص")))?.id;
 
   return (
@@ -175,9 +180,14 @@ export function Chat({
           paddingBottom: sc(12),
           gap: sc(4),
         }}
-        onContentSizeChange={() =>
-          scroll.current?.scrollToEnd({ animated: false })
-        }
+        onContentSizeChange={() => {
+          // "Show earlier" keeps your place; anything else (open, new message) goes to the newest
+          if (keepPlace.current) {
+            keepPlace.current = false;
+            return;
+          }
+          scroll.current?.scrollToEnd({ animated: false });
+        }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
@@ -217,8 +227,24 @@ export function Chat({
             ) : null}
           </View>
         ) : null}
-        {msgs.map((m, i) => {
+        {from > 0 ? (
+          <Pressable
+            onPress={() => {
+              keepPlace.current = true;
+              setShowN((n) => n + 60);
+            }}
+            accessibilityRole="button"
+            hitSlop={8}
+            style={{ alignSelf: "center", paddingVertical: sc(10), paddingHorizontal: sc(18) }}
+          >
+            <Txt size={12.5} muted>
+              {rtl ? "عرض الرسائل الأقدم" : "Show earlier messages"}
+            </Txt>
+          </Pressable>
+        ) : null}
+        {msgs.slice(from).map((m, j) => {
           // Hima's welcome: the guided tour points at it
+          const i = from + j;
           const mine = m.sender_id === me;
           const prev = msgs[i - 1];
           const newDay =

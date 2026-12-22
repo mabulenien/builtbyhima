@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import React from 'react';
 import { View } from 'react-native';
 
-import { useApp } from '../state/app';
+import { useUI } from '../state/app';
 import { useData } from '../state/data';
 import { sc } from '../theme/scale';
 import { Icon } from './Icon';
@@ -23,7 +23,7 @@ const T = {
 
 /** shown to a new coached client instead of the sample plan, until the coach sends the real one */
 export function PlanWaiting({ kind }: { kind: 'workout' | 'meals' }) {
-  const { c, lang } = useApp();
+  const { c, lang } = useUI();
   const L = (k: keyof typeof T) => T[k][lang === 'ar' ? 1 : 0];
   const { profile } = useData();
   // Coach yourself: nothing to wait for, they make their own plan

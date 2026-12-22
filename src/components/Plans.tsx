@@ -3,7 +3,7 @@ import React from 'react';
 import { View } from 'react-native';
 
 import { useB } from '../i18n/build';
-import { useApp, useDir } from '../state/app';
+import { useDir, useUI } from '../state/app';
 import { sc } from '../theme/scale';
 import { Icon } from './Icon';
 import { Screen } from './Screen';
@@ -14,7 +14,7 @@ import { Btn, Card, Rise, Row } from './ui';
 // program they run, and can move up to coaching with Hima from here.
 // On top are the two guided builders ("coach yourself"): build my workout, build my meals.
 export function Plans() {
-  const { c, t } = useApp();
+  const { c, t } = useUI();
   const b = useB();
   const d = useDir();
 

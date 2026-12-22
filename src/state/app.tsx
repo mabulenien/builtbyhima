@@ -256,6 +256,13 @@ type Ctx = Persisted & {
 
 const AppContext = createContext<Ctx | null>(null);
 
+/** Only what drawing needs (colours, language, direction, words). It changes only when the language or theme
+ * changes, so text, rows and cards no longer redraw on every tap anywhere in the app (Dec 22 smoothness fix). */
+export type UI = Pick<Ctx, 'c' | 'isDark' | 'rtl' | 'flip' | 'lang' | 't' | 'n'>;
+const UIContext = createContext<UI | null>(null);
+/** The toast lives on its own: showing and hiding it no longer redraws the whole app. */
+const ToastContext = createContext<string | null>(null);
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<Persisted>(defaults);
   const [hydrated, setHydrated] = useState(false);
@@ -276,9 +283,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       .finally(() => setHydrated(true));
   }, []);
 
+  // Saved a moment after the last change (not on every tap: the whole state is written each time), and at once
+  // when the app goes to the background (Dec 22 smoothness fix).
+  const latest = useRef(state);
+  latest.current = state;
+  const saveT = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flush = useCallback(() => {
+    if (saveT.current) clearTimeout(saveT.current);
+    saveT.current = null;
+    AsyncStorage.setItem(KEY, JSON.stringify(latest.current)).catch(() => {});
+  }, []);
   useEffect(() => {
-    if (hydrated) AsyncStorage.setItem(KEY, JSON.stringify(state)).catch(() => {});
-  }, [state, hydrated]);
+    if (!hydrated) return;
+    if (saveT.current) clearTimeout(saveT.current);
+    saveT.current = setTimeout(flush, 400);
+  }, [state, hydrated, flush]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st !== 'active' && hydrated && saveT.current) flush();
+    });
+    return () => sub.remove();
+  }, [hydrated, flush]);
 
   // coming back to the app on a new day clears yesterday's ticks (and so does the app staying open past the day's start)
   useEffect(() => {
@@ -315,9 +340,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setState((s) => (rk ? { ...s, ramadanOff: on ? undefined : rk } : { ...s, ramadan: on }));
   }, []);
 
-  const value = useMemo<Ctx>(() => {
+  const ui = useMemo<UI>(() => {
     const isDark = state.themePref === 'auto' ? scheme !== 'light' : state.themePref === 'dark';
     const rtl = state.lang === 'ar';
+    return {
+      c: isDark ? dark : light,
+      isDark,
+      rtl,
+      flip: rtl !== nativeRTL,
+      lang: state.lang,
+      t: (key, vars) => translate(state.lang, key, vars),
+      n: (v) => {
+        // numbers are always 123; in Arabic keep a leading minus on the left of the number
+        const s = String(v);
+        return state.lang === 'ar' && s.startsWith('-') ? `\u200E${s}` : s;
+      },
+    };
+  }, [state.lang, state.themePref, scheme]);
+
+  const value = useMemo<Ctx>(() => {
     return {
       ...state,
       // everywhere in the app "ramadan" means: fasting meals and the noon-to-noon food day are on now
@@ -325,25 +366,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ramadanMonth: !!ramadanKey(),
       setFasting,
       hydrated,
-      t: (key, vars) => translate(state.lang, key, vars),
       waterMl: state.waterLog.reduce((sum, e) => sum + e.ml, 0),
-      n: (v) => {
-        // numbers are always 123; in Arabic keep a leading minus on the left of the number
-        const s = String(v);
-        return state.lang === 'ar' && s.startsWith('-') ? `\u200E${s}` : s;
-      },
-      c: isDark ? dark : light,
-      isDark,
-      rtl,
-      flip: rtl !== nativeRTL,
+      ...ui,
       set,
       reset,
-      toast,
+      toast: null,
       showToast,
     };
-  }, [state, hydrated, scheme, set, reset, toast, showToast, setFasting]);
+  }, [state, hydrated, ui, set, reset, showToast, setFasting]);
 
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  return (
+    <UIContext.Provider value={ui}>
+      <ToastContext.Provider value={toast}>
+        <AppContext.Provider value={value}>{children}</AppContext.Provider>
+      </ToastContext.Provider>
+    </UIContext.Provider>
+  );
+}
+
+/** Colours, language, direction and words only (see UI). Use it in anything that only draws. */
+export function useUI() {
+  const ctx = useContext(UIContext);
+  if (!ctx) throw new Error('useUI must be used inside AppProvider');
+  return ctx;
+}
+
+/** The message in the toast now (null = none). */
+export function useToast() {
+  return useContext(ToastContext);
 }
 
 export function useApp() {
@@ -354,7 +404,7 @@ export function useApp() {
 
 /** Layout helpers that follow the app language (Arabic = right to left). */
 export function useDir() {
-  const { flip, rtl } = useApp();
+  const { flip, rtl } = useUI();
   return {
     rtl,
     row: (flip ? 'row-reverse' : 'row') as 'row' | 'row-reverse',

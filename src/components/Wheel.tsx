@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NativeScrollEvent, NativeSyntheticEvent, ScrollView, View } from 'react-native';
 
-import { useApp } from '../state/app';
+import { useUI } from '../state/app';
 import { sc } from '../theme/scale';
 import { Txt } from './Txt';
 import { tap } from './ui';
@@ -10,7 +10,7 @@ const ROWS = 5; // rows shown; the middle one is the picked value
 
 /** A rolling picker column (like the iPhone clock): scroll or flick, it settles on the middle row. */
 export function Wheel({ values, index, onChange, width, label, latin }: { values: string[]; index: number; onChange: (i: number) => void; width: number; label: string; latin?: boolean }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const H = sc(40);
   const ref = useRef<any>(null); // eslint-disable-line @typescript-eslint/no-explicit-any
   const cur = useRef(index);

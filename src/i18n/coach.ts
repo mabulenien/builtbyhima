@@ -1,7 +1,7 @@
 // Text for the coach's side of the app (dashboard, client page, chat inbox), in English and
 // Modern Standard Arabic. Kept apart from strings.ts so the coach side can grow on its own.
 
-import { useApp } from '../state/app';
+import { useUI } from '../state/app';
 
 const text = {
   // tabs
@@ -540,7 +540,7 @@ export const METHOD_KEY = { instapay: 'mInstapay', vodafone: 'mVodafone', paymob
 
 /** The coach side's own t(): k('daysLeft', { n: 12 }). */
 export function useK() {
-  const { lang } = useApp();
+  const { lang } = useUI();
   return (key: CoachKey, vars?: Record<string, string | number>) => {
     let s: string = text[key][lang === 'ar' ? 1 : 0];
     if (vars)

@@ -223,8 +223,9 @@ export default function ExerciseScreen() {
   // the watch changed something: same rest timer, its ticked sets, and the exercise it moved to
   useEffect(
     () =>
-      subscribeLive((lv, fromWatch) => {
-        if (!fromWatch) return;
+      subscribeLive((lv, fromWatch, hrOnly) => {
+        // heart rate alone (every few seconds) changes nothing here: no redraw of the whole screen
+        if (!fromWatch || hrOnly) return;
         const left = lv.restEnd ? Math.max(0, Math.ceil((lv.restEnd - Date.now()) / 1000)) : 0;
         restEnd.current = left ? lv.restEnd : 0;
         setRestRaw(left);
@@ -691,3 +692,6 @@ export default function ExerciseScreen() {
     </Screen>
   );
 }
+
+// one page failing shows a message on that page only (Dec 22)
+export { PageError as ErrorBoundary } from '../../components/ErrorBoundary';

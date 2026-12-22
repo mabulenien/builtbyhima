@@ -4,7 +4,7 @@ import { View } from 'react-native';
 
 import { FIELDS, FieldKey, useInbody } from '../data/inbody';
 import { useL } from '../i18n/local';
-import { useApp, useDir } from '../state/app';
+import { useDir, useUI } from '../state/app';
 import { useData } from '../state/data';
 import { sc } from '../theme/scale';
 import { Icon } from './Icon';
@@ -21,7 +21,7 @@ const W = {
 
 /** Progress tab: the latest InBody numbers and the scan button. */
 export function InbodyCard() {
-  const { c, n, lang } = useApp();
+  const { c, n, lang } = useUI();
   const d = useDir();
   const L = useL(W);
   const { session } = useData();

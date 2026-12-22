@@ -7,11 +7,11 @@ import { TabBar } from '../../components/TabBar';
 import { WorkoutBar } from '../../components/WorkoutBar';
 import { PreviewBar } from '../../components/PreviewBar';
 import { sc } from '../../theme/scale';
-import { useApp } from '../../state/app';
+import { useUI } from '../../state/app';
 import { useData } from '../../state/data';
 
 export default function TabsLayout() {
-  const { c } = useApp();
+  const { c } = useUI();
   const { session, authReady, access, preview } = useData();
   const insets = useSafeAreaInsets();
   // signed out (e.g. Back from onboarding): the app's pages need an account, so go to the welcome page.
@@ -34,7 +34,7 @@ export default function TabsLayout() {
           </>
         )
       }
-      screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.bg } }}
+      screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.bg }, freezeOnBlur: true }}
     >
       <Tabs.Screen name="index" />
       <Tabs.Screen name="train" />
@@ -44,3 +44,6 @@ export default function TabsLayout() {
     </Tabs>
   );
 }
+
+// one page failing shows a message on that page only (Dec 22)
+export { PageError as ErrorBoundary } from '../../components/ErrorBoundary';

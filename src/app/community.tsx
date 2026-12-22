@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
-import { Image, Linking, Platform, ScrollView, TextInput, View } from "react-native";
+import { Image, Linking, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { captureRef } from "react-native-view-shot";
 import * as ImagePicker from "expo-image-picker";
 
@@ -66,6 +66,7 @@ const W = {
     "شارك خطوات ساعتك أو هاتفك من الإعدادات بالأعلى لتظهر هنا.",
   ],
   sample: ["Sample", "مثال"],
+  more: ["Show more posts", "عرض منشورات أخرى"],
   joinTitle: ["Train together", "تدرّب مع الآخرين"],
   j1: [
     "Weekly leaderboards: workouts, progress, steps and calories",
@@ -581,15 +582,31 @@ function Board({ cm }: { cm: CM }) {
 
 function Wall({ cm }: { cm: CM }) {
   const L = useL(W);
+  // Only a few posts are drawn at a time: each one holds a full-width photo (two for before & after), and
+  // drawing all 40 at once used so much memory that iPhones closed the app (Dec 22 crash fix).
+  const { c } = useApp();
+  const [shown, setShown] = useState(6);
   // before & after now lives in "Post today" with workout, meal and proof
   return (
     <>
       <PostToday cm={cm} />
-      {cm.posts.map((p, i) => (
+      {cm.posts.slice(0, shown).map((p, i) => (
         <Rise key={p.id} i={3 + Math.min(i, 3)}>
           <PostCard p={p} cm={cm} />
         </Rise>
       ))}
+      {cm.posts.length > shown ? (
+        <Pressable
+          onPress={() => setShown((n) => n + 6)}
+          accessibilityRole="button"
+          hitSlop={8}
+          style={{ alignSelf: 'center', marginTop: sc(6), paddingVertical: sc(12), paddingHorizontal: sc(22) }}
+        >
+          <Txt size={13} w={700} color={c.limeText}>
+            {L("more")}
+          </Txt>
+        </Pressable>
+      ) : null}
       {cm.posts.length === 0 ? (
         <Txt size={12} muted align="center" style={{ marginTop: sc(10) }}>
           {L("empty")}
@@ -1409,3 +1426,6 @@ function TodayPost({ p }: { p: Post }) {
     </View>
   );
 }
+
+// one page failing shows a message on that page only (Dec 22)
+export { PageError as ErrorBoundary } from '../components/ErrorBoundary';

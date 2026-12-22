@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useB } from '../i18n/build';
 import { useData } from '../state/data';
-import { useApp, useDir } from '../state/app';
+import { useDir, useUI } from '../state/app';
 import { sc } from '../theme/scale';
 import { Icon } from './Icon';
 import { useKeyboardOpen } from './Screen';
@@ -43,7 +43,7 @@ export function StepPage({
   still?: boolean;
   children: React.ReactNode;
 }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const b = useB();
   const d = useDir();
   const insets = useSafeAreaInsets();
@@ -90,7 +90,7 @@ export function StepPage({
 
 /** Big choice chips in a row (number of days, number of meals, target…). */
 export function Choices<T extends string | number>({ options, value, onChange }: { options: { value: T; label: string; sub?: string }[]; value: T; onChange: (v: T) => void }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const d = useDir();
   return (
     <View style={{ flexDirection: d.row, gap: sc(8) }}>
@@ -117,7 +117,7 @@ export function Choices<T extends string | number>({ options, value, onChange }:
 
 /** Small on/off chip (a day, a food group…). Wraps onto more lines when there are many. */
 export function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
-  const { c } = useApp();
+  const { c } = useUI();
   return (
     <Press onPress={onPress} accessibilityLabel={label}>
       <View style={{ borderRadius: 999, paddingVertical: sc(7), paddingHorizontal: sc(13), backgroundColor: on ? c.lime : c.panel2, borderWidth: 1, borderColor: on ? c.lime : c.line }}>
@@ -159,7 +159,7 @@ export function ChipRow({ children, scroll }: { children: React.ReactNode; scrol
 
 /** − value + : for sets, reps and amounts. Always left-to-right, like a number. */
 export function Stepper({ text, onMinus, onPlus, label, wide, fill }: { text: string; onMinus: () => void; onPlus: () => void; label: string; wide?: boolean; fill?: boolean }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const btn = (sign: string, fn: () => void) => (
     <Press
       onPress={() => {
@@ -227,7 +227,7 @@ export function Finder<T>({
   /** text already in the search box when it opens */
   initial?: string;
 }) {
-  const { c, lang } = useApp();
+  const { c, lang } = useUI();
   const b = useB();
   const d = useDir();
   const [q, setQ] = useState(initial ?? '');
@@ -300,7 +300,7 @@ export function Finder<T>({
 
 /** A full-screen sheet over the builder (the exercise and food pickers). */
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const b = useB();
   const insets = useSafeAreaInsets();
   return (
@@ -321,7 +321,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
 
 /** A one-line way into a builder, for the top of the Train and Food tabs (people who coach themselves). */
 export function BuildEntry({ kind }: { kind: 'workout' | 'meals' }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const b = useB();
   const d = useDir();
   const workout = kind === 'workout';
@@ -354,7 +354,7 @@ export function BuildEntry({ kind }: { kind: 'workout' | 'meals' }) {
 
 /** "Have a plan already? Paste it": opens the paste screen for the person's own workout or meals. */
 export function PasteEntry({ kind }: { kind: 'workout' | 'meals' }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const b = useB();
   const d = useDir();
   const title = kind === 'workout' ? b('pEntryW') : b('pEntryM');

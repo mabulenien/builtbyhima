@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
-import { useApp, useDir } from '../state/app';
+import { useDir, useUI } from '../state/app';
 import { useData } from '../state/data';
 import { getLive, publishLive, subscribeLive } from '../state/live';
 import { sc } from '../theme/scale';
@@ -20,7 +20,7 @@ const TEXT = {
 } as const;
 
 export function WorkoutBar({ bottom }: { bottom: number }) {
-  const { c, lang, n } = useApp();
+  const { c, lang, n } = useUI();
   const d = useDir();
   const { planDays, preview } = useData();
   const L = (k: keyof typeof TEXT, x = '') => TEXT[k][lang === 'ar' ? 1 : 0].replace('{x}', x);

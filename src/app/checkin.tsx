@@ -15,7 +15,7 @@ import { useInbody } from '../data/inbody';
 import { goBack } from '../data/nav';
 import { latinDigits } from '../lib/digits';
 import { StringKey } from '../i18n/strings';
-import { useApp } from '../state/app';
+import { useApp, useUI } from '../state/app';
 import { NewCheckin, PhotoPos, useData } from '../state/data';
 import { sc } from '../theme/scale';
 
@@ -376,7 +376,7 @@ export default function CheckIn() {
 /** A measurement box that starts empty: last week's number is only a grey hint; empty = not saved.
  * A number outside 20–200 cm is not saved, and the box says so under it. */
 function Measure({ label, value, hint, onChange, onBad }: { label: string; value: number | null; hint?: number | null; onChange: (v: number | null) => void; onBad: (bad: boolean) => void }) {
-  const { t, c, lang } = useApp();
+  const { t, c, lang } = useUI();
   const [text, setText] = useState(value == null ? '' : String(value));
   const typed = parseFloat(latinDigits(text).replace(/[,٫]/g, '.').replace(/[^0-9.]/g, ''));
   const bad = text.trim() !== '' && !(Number.isFinite(typed) && typed >= 20 && typed <= 200);
@@ -418,3 +418,6 @@ function Measure({ label, value, hint, onChange, onBad }: { label: string; value
     </View>
   );
 }
+
+// one page failing shows a message on that page only (Dec 22)
+export { PageError as ErrorBoundary } from '../components/ErrorBoundary';

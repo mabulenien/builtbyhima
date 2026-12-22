@@ -7,7 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { supabase } from '../lib/supabase';
-import { useApp, useDir } from '../state/app';
+import { useApp, useDir, useUI } from '../state/app';
 import { useData } from '../state/data';
 import { previewBlocked } from '../state/preview';
 import { startTour } from '../state/tour';
@@ -132,7 +132,7 @@ export function StartHere() {
 }
 
 function HimaStart({ d, L, n, answered, photo, planIn }: { d: ReturnType<typeof useDir>; L: (k: keyof typeof T) => string; n: (v: number) => string; answered: boolean; photo: boolean; planIn: boolean }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const steps = [
     { k: 'ha' as const, done: answered || planIn },
     { k: 'hp' as const, done: photo || planIn },

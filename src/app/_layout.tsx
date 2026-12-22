@@ -1,3 +1,5 @@
+// first: keeps the app open on small errors and writes every error down (Dec 22 crash fix)
+import { flushCrashes } from '../lib/crashGuard';
 import { Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold, Cairo_800ExtraBold } from '@expo-google-fonts/cairo';
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold } from '@expo-google-fonts/inter';
 import { Oswald_600SemiBold, Oswald_700Bold } from '@expo-google-fonts/oswald';
@@ -104,6 +106,10 @@ function Root() {
   const ready = (fontsLoaded || !!fontError || fontTimeout) && hydrated && authReady;
   useRootGuard(ready);
 
+  // errors written down while signed out (or offline) go to the server once signed in
+  useEffect(() => {
+    if (session) flushCrashes();
+  }, [session]);
   useEffect(() => {
     SystemUI.setBackgroundColorAsync(c.bg).catch(() => {});
   }, [c.bg]);
@@ -116,7 +122,7 @@ function Root() {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, animation: 'default' }}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, animation: 'default', freezeOnBlur: true }}>
         <Stack.Screen name="index" options={{ animation: 'none' }} />
         <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
         <Stack.Screen name="tour" options={{ animation: 'fade', gestureEnabled: false }} />

@@ -5,7 +5,7 @@ import { AccessibilityInfo, AccessibilityRole, AccessibilityState, Animated, Eas
 import Svg, { Circle } from 'react-native-svg';
 
 import { avatarImage } from '../data/avatars';
-import { useApp, useDir } from '../state/app';
+import { useApp, useDir, useUI } from '../state/app';
 import { sc } from '../theme/scale';
 import { Icon, IconName } from './Icon';
 import { Txt } from './Txt';
@@ -106,7 +106,7 @@ type CardProps = {
 const OUTER_KEYS = ['flex', 'flexGrow', 'flexShrink', 'flexBasis', 'width', 'minWidth', 'maxWidth', 'alignSelf', 'margin', 'marginTop', 'marginBottom', 'marginHorizontal', 'marginVertical', 'marginStart', 'marginEnd', 'marginLeft', 'marginRight'] as const;
 
 export function Card({ children, style, pad = 14, padV, padH, highlight, dashed, border, bg, onPress, onLongPress }: CardProps) {
-  const { c } = useApp();
+  const { c } = useUI();
   const colors: [string, string] = highlight ? [c.hlTop, c.hlBottom] : [c.cardTop, c.cardBottom];
   // a pressable card: its size and place in the parent's row (flex, width, margins) go on the
   // pressable wrapper, which is what sits in that row; the card itself then fills the wrapper
@@ -178,7 +178,7 @@ export function Btn({
   /** small button that still fills its container */
   stretch?: boolean;
 }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const d = useDir();
   const pulse = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -250,7 +250,7 @@ export function Pill({
   onPress?: () => void;
   big?: boolean;
 }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const d = useDir();
   const color = solid ? c.onLime : warn ? c.orange : lime ? c.limeText : c.muted;
   const content = (
@@ -287,7 +287,7 @@ export function Pill({
 
 /** Progress bar that fills in when it appears. */
 export function Bar({ value, color, height = 6, delay = 400 }: { value: number; color?: string; height?: number; delay?: number }) {
-  const { c, flip } = useApp();
+  const { c, flip } = useUI();
   const anim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.timing(anim, {
@@ -328,7 +328,7 @@ export function Ring({
   color?: string;
   children?: React.ReactNode;
 }) {
-  const { c, rtl } = useApp();
+  const { c, rtl } = useUI();
   const r = (size - stroke) / 2;
   const circ = 2 * Math.PI * r;
   const anim = useRef(new Animated.Value(0)).current;
@@ -365,7 +365,7 @@ export function Ring({
 
 /** On/off switch. `label` says what it switches (read by VoiceOver with its on/off state). */
 export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label?: string }) {
-  const { c, rtl, lang } = useApp();
+  const { c, rtl, lang } = useUI();
   const anim = useRef(new Animated.Value(on ? 1 : 0)).current;
   useEffect(() => {
     Animated.timing(anim, { toValue: on ? 1 : 0, duration: 180, useNativeDriver: false }).start();
@@ -399,7 +399,7 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
 
 /** Segmented control, e.g. Dark / Light / Auto. */
 export function Seg<T extends string>({ options, value, onChange }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const d = useDir();
   return (
     <View style={{ flexDirection: d.row, padding: 3, gap: 2, borderRadius: 999, backgroundColor: c.panel2 }}>
@@ -449,7 +449,7 @@ const ICON_LABEL: Partial<Record<IconName, [string, string]>> = {
 
 /** Round glass icon button (back, bell, swap). */
 export function IconBtn({ name, onPress, mirror, label }: { name: IconName; onPress?: () => void; mirror?: boolean; label?: string }) {
-  const { c, lang } = useApp();
+  const { c, lang } = useUI();
   const d = useDir();
   const size = sc(38);
   return (
@@ -520,7 +520,7 @@ export function Avatar({ size = 34, onPress, of, id, uri }: { name?: string; siz
 
 /** Small lime check circle (done) or empty ring (not done). */
 export function CheckDot({ done, size = 22, onPress }: { done: boolean; size?: number; onPress?: () => void }) {
-  const { c, lang } = useApp();
+  const { c, lang } = useUI();
   const s = sc(size);
   const dot = (
     <View
@@ -572,6 +572,6 @@ export function Rise({ i = 0, children, style }: { i?: number; children: React.R
 }
 
 export function Divider() {
-  const { c } = useApp();
+  const { c } = useUI();
   return <View style={{ height: 1, backgroundColor: c.line }} />;
 }

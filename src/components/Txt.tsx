@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleProp, Text, TextProps, TextStyle } from 'react-native';
 
-import { useApp, useDir } from '../state/app';
+import { useDir, useUI } from '../state/app';
 import { sc } from '../theme/scale';
 
 type Weight = 400 | 500 | 600 | 700 | 800;
@@ -89,7 +89,7 @@ export function Txt({
   children,
   ...rest
 }: Props) {
-  const { c, rtl } = useApp();
+  const { c, rtl } = useUI();
   const d = useDir();
   const text = v === 'num' ? textOf(children) : '';
   // user content follows its own first strong letter; app text follows the app language
@@ -151,7 +151,7 @@ export function Txt({
 
 /** Small uppercase label like "TODAY · COACH PLAN". */
 export function Label({ children, lime, style }: { children: React.ReactNode; lime?: boolean; style?: StyleProp<TextStyle> }) {
-  const { rtl } = useApp();
+  const { rtl } = useUI();
   return (
     <Txt
       w={700}

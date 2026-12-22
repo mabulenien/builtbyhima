@@ -6,7 +6,7 @@ import { View } from 'react-native';
 import { Face, faceOf } from '../data/faces';
 import { useK } from '../i18n/coach';
 import { supabase } from '../lib/supabase';
-import { useApp, useDir } from '../state/app';
+import { useDir, useUI } from '../state/app';
 import { useCoach } from '../state/coach';
 import { sc } from '../theme/scale';
 import { Initials } from './CoachUI';
@@ -17,7 +17,7 @@ import { Avatar, Press } from './ui';
 type Person = { id: string; full_name: string; face: Face | null };
 
 export function SelfUsers({ wide }: { wide?: boolean }) {
-  const { c, n } = useApp();
+  const { c, n } = useUI();
   const d = useDir();
   const k = useK();
   const { demo } = useCoach();

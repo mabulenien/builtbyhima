@@ -736,7 +736,7 @@ function StoryCard({
         <View style={{ alignItems: "center", gap: u(8), paddingHorizontal: u(10) }}>
           <Icon name="cam" size={u(28)} color={t.accent} />
           <Txt w={800} size={13} align="center" style={{ color: t.fg }}>
-            {ar ? "صورة قبل / بعد قريبًا" : "Before / after comes soon"}
+            {ar ? "أضف صورتين أماميتين لترى قبل / بعد" : "Add two front photos to see your before / after"}
           </Txt>
           <Txt size={9.5} align="center" style={{ color: t.muted, lineHeight: u(14) }}>
             {ar
@@ -865,3 +865,6 @@ function Spark({
     </Svg>
   );
 }
+
+// one page failing shows a message on that page only (Dec 22)
+export { PageError as ErrorBoundary } from '../components/ErrorBoundary';

@@ -14,7 +14,7 @@ import { longDate } from '../../../data/date';
 import { byClient, byMonth, change, currenciesOf, Currency, expected, money, MONTHS_AR, MONTHS_EN, monthToDate, monthTotal, renewals, renewalsIn } from '../../../data/money';
 import { goalProgress } from '../../../data/progress';
 import { useK } from '../../../i18n/coach';
-import { useApp, useDir } from '../../../state/app';
+import { useApp, useDir, useUI } from '../../../state/app';
 import { useCoach } from '../../../state/coach';
 import { sc } from '../../../theme/scale';
 
@@ -345,7 +345,7 @@ export default function CoachToday() {
 
 /** Latest messages (computer only; the phone has the Chats tab). */
 function InboxPanel() {
-  const { c, n, lang } = useApp();
+  const { c, n, lang } = useUI();
   const d = useDir();
   const k = useK();
   const { rows } = useCoach();

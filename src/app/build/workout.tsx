@@ -30,7 +30,7 @@ import {
 import type { Exercise } from '../../data/plan';
 import { takePastedWorkout } from '../../data/pasteHold';
 import { useB } from '../../i18n/build';
-import { useApp, useDir } from '../../state/app';
+import { useApp, useDir, useUI } from '../../state/app';
 import { editTarget, useCoach } from '../../state/coach';
 import { useData } from '../../state/data';
 import { sc } from '../../theme/scale';
@@ -596,6 +596,8 @@ export default function BuildWorkout() {
             find={picker === 'abs' ? findAbs : findWeights}
             keyOf={(e) => e.id}
             row={exRow}
+            page={20}
+            pageKey={`${picker}:${group}`}
             filter={picker === 'weights' ? (e) => (group === 'all' ? true : e.group === group) : undefined}
             before={
               picker === 'weights' ? (
@@ -616,7 +618,7 @@ export default function BuildWorkout() {
 }
 
 function Tag({ text }: { text: string }) {
-  const { c } = useApp();
+  const { c } = useUI();
   return (
     <View style={{ borderRadius: 999, paddingVertical: sc(3), paddingHorizontal: sc(9), backgroundColor: c.limeSoft }}>
       <Txt w={700} size={10} color={c.limeText}>
@@ -625,3 +627,6 @@ function Tag({ text }: { text: string }) {
     </View>
   );
 }
+
+// one page failing shows a message on that page only (Dec 22)
+export { PageError as ErrorBoundary } from '../../components/ErrorBoundary';

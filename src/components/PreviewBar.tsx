@@ -3,7 +3,7 @@ import { BlurView } from 'expo-blur';
 import React from 'react';
 import { Platform, View } from 'react-native';
 
-import { useApp, useDir } from '../state/app';
+import { useDir, useUI } from '../state/app';
 import { openPlans } from '../state/preview';
 import { sc } from '../theme/scale';
 import { Icon } from './Icon';
@@ -17,7 +17,7 @@ const TEXT = {
 } as const;
 
 export function PreviewBar({ bottom }: { bottom: number }) {
-  const { c, lang } = useApp();
+  const { c, lang } = useUI();
   const d = useDir();
   const L = (k: keyof typeof TEXT) => TEXT[k][lang === 'ar' ? 1 : 0];
   return (

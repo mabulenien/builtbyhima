@@ -23,7 +23,7 @@ import { dayList, dayMuscles } from '../../data/plan';
 import { prefetch3d } from '../../data/model3d';
 import { useK } from '../../i18n/coach';
 import { StringKey } from '../../i18n/strings';
-import { useApp, useDir } from '../../state/app';
+import { useApp, useDir, useUI } from '../../state/app';
 import { countExercises, goalProgress, useData, workoutProgress } from '../../state/data';
 import { sc } from '../../theme/scale';
 
@@ -463,7 +463,7 @@ function MiniChart({ data, color }: { data: number[]; color: string }) {
 }
 
 function Line({ label, value, plus }: { label: string; value: string; plus?: boolean }) {
-  const { c } = useApp();
+  const { c } = useUI();
   return (
     <Row between gap={8}>
       <Row gap={5} style={{ flexShrink: 1 }}>

@@ -7,7 +7,7 @@ import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg'
 
 import { adherence, ClientRow, dateOf, daysSince, Flag, flags, initials, pkg, status } from '../data/coach';
 import { CoachKey, useK } from '../i18n/coach';
-import { useApp, useDir } from '../state/app';
+import { useDir, useUI } from '../state/app';
 import { useCoach } from '../state/coach';
 import { sc } from '../theme/scale';
 import { Icon, IconName } from './Icon';
@@ -29,7 +29,7 @@ export const shortDate = (s: string, lang: 'en' | 'ar') => {
 
 /** A time for chat lists: 14:05 today, otherwise "yesterday" or the date. */
 export function useWhen() {
-  const { lang, n } = useApp();
+  const { lang, n } = useUI();
   const k = useK();
   return {
     /** today / yesterday / 3d ago / never */
@@ -60,7 +60,7 @@ export function useWhen() {
 /** The client's initials in a circle. The ring shows how they are doing. */
 /** A client's picture (their photo or character) when they have one, otherwise their initials. */
 export function Initials({ name, size = 40, tone, uid }: { name: string; size?: number; tone?: 'red' | 'lime' | 'ok'; /** the person's id: shows their picture */ uid?: string | null }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const face = useFace(uid);
   const s = sc(size);
   const ring = tone === 'red' ? c.red : tone === 'lime' ? c.limeText : 'transparent';
@@ -82,13 +82,13 @@ export function Initials({ name, size = 40, tone, uid }: { name: string; size?: 
 
 export function useFlagText() {
   const k = useK();
-  const { n } = useApp();
+  const { n } = useUI();
   return (f: Flag) => k(f.text, f.n != null || f.p ? { ...(f.n != null ? { n: n(f.n) } : {}), ...(f.p ? { p: k(f.p).toLowerCase() } : {}) } : undefined);
 }
 
 /** A small coloured line that says why a client needs the coach. */
 export function FlagLine({ flag }: { flag: Flag }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const d = useDir();
   const text = useFlagText();
   const color = flag.tone === 'red' ? c.red : flag.tone === 'lime' ? c.limeText : c.muted;
@@ -104,7 +104,7 @@ export function FlagLine({ flag }: { flag: Flag }) {
 
 /** Red count bubble (unread messages, things to review). */
 export function Badge({ n: count, color }: { n: number; color?: string }) {
-  const { c, n } = useApp();
+  const { c, n } = useUI();
   if (count <= 0) return null;
   return (
     <View style={{ minWidth: sc(18), height: sc(18), borderRadius: sc(9), paddingHorizontal: sc(5), backgroundColor: color ?? c.lime, alignItems: 'center', justifyContent: 'center' }}>
@@ -117,7 +117,7 @@ export function Badge({ n: count, color }: { n: number; color?: string }) {
 
 /** One number with its label (top of the dashboard). */
 export function StatTile({ value, label, tone, onPress }: { value: string; label: string; tone?: 'lime' | 'plain'; onPress?: () => void }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const body = (
     <View style={{ borderRadius: sc(18), backgroundColor: c.panel, borderWidth: 1, borderColor: tone === 'lime' ? c.hlBorder : c.cardBorder, paddingVertical: sc(12), paddingHorizontal: sc(12), gap: sc(2) }}>
       <Txt v="num" size={24} color={tone === 'lime' ? c.limeText : c.fg}>
@@ -143,7 +143,7 @@ export function StatTile({ value, label, tone, onPress }: { value: string; label
 
 /** A client in the list: who, package, how they are doing, and the first thing that needs the coach. */
 export function ClientCard({ row, onPress }: { row: ClientRow; onPress: () => void }) {
-  const { c, n } = useApp();
+  const { c, n } = useUI();
   const d = useDir();
   const k = useK();
   const when = useWhen();
@@ -195,7 +195,7 @@ export function ClientCard({ row, onPress }: { row: ClientRow; onPress: () => vo
 
 /** Weight over time: a soft line with a dot on every check-in. */
 export function WeightChart({ points, goal, height = 120 }: { points: number[]; goal?: number | null; height?: number }) {
-  const { c, n, rtl } = useApp();
+  const { c, n, rtl } = useUI();
   const [w, setW] = useState(0);
   const h = sc(height);
   const pad = sc(10);
@@ -248,7 +248,7 @@ const TABS: Record<string, { icon: IconName; label: CoachKey }> = {
 
 /** The coach's own floating tab bar on a phone: Today, Clients, Progress, Money, Chats (with what is waiting on each). */
 export function CoachTabBar({ state, navigateToTab }: BottomTabBarProps) {
-  const { c } = useApp();
+  const { c } = useUI();
   const d = useDir();
   const k = useK();
   const { rows } = useCoach();

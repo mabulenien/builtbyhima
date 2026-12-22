@@ -13,7 +13,7 @@ import { Btn, Card, IconBtn, Pill, Press, Rise, Ring, Row, success } from '../co
 import { deleteScan, emptyScan, FIELDS, localDay, FieldKey, InbodyScan, pbfRange, RANGES, readSheet, saveScan, ScanFields, unitLabel, useInbody, VISCERAL_OK } from '../data/inbody';
 import { goBack } from '../data/nav';
 import { useL } from '../i18n/local';
-import { useApp, useDir } from '../state/app';
+import { useApp, useDir, useUI } from '../state/app';
 import { useData } from '../state/data';
 import { sc } from '../theme/scale';
 import { latinDigits } from '../lib/digits';
@@ -351,7 +351,7 @@ export default function InBody() {
 }
 
 function Option({ icon, title, sub, onPress, primary }: { icon: IconName; title: string; sub: string; onPress: () => void; primary?: boolean }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const d = useDir();
   return (
     <Card onPress={onPress} highlight={primary}>
@@ -377,7 +377,7 @@ function Option({ icon, title, sub, onPress, primary }: { icon: IconName; title:
 
 /** Small "+0.6 kg muscle" chip; lime when it moved the good way. */
 function Delta({ scan, prev, k }: { scan: InbodyScan; prev?: InbodyScan; k: FieldKey }) {
-  const { c, n, lang } = useApp();
+  const { c, n, lang } = useUI();
   const f = FIELDS.find((x) => x.key === k)!;
   const a = scan[k];
   const b = prev?.[k];
@@ -395,7 +395,7 @@ function Delta({ scan, prev, k }: { scan: InbodyScan; prev?: InbodyScan; k: Fiel
 }
 
 function Tile({ k, scan, prev, sex }: { k: FieldKey; scan: InbodyScan; prev?: InbodyScan; sex: 'male' | 'female' }) {
-  const { c, n, lang } = useApp();
+  const { c, n, lang } = useUI();
   const L = useL(W);
   const f = FIELDS.find((x) => x.key === k)!;
   const v = scan[k];
@@ -445,7 +445,7 @@ function Legend({ color, text }: { color: string; text: string }) {
 
 /** Muscle (lime) and fat mass (orange) over the scans. */
 function Trend({ scans }: { scans: InbodyScan[] }) {
-  const { c, n, lang, rtl } = useApp();
+  const { c, n, lang, rtl } = useUI();
   const pts = scans.filter((s) => s.smm_kg != null || s.body_fat_kg != null);
   const Wd = 300;
   const H = 120;
@@ -493,7 +493,7 @@ function Trend({ scans }: { scans: InbodyScan[] }) {
 
 /** The character with lean mass at each arm, leg and the trunk. */
 function Segments({ scan }: { scan: InbodyScan }) {
-  const { c, n, lang } = useApp();
+  const { c, n, lang } = useUI();
   const L = useL(W);
   const s = scan.segmental!;
   const kg = unitLabel('kg', lang);
@@ -528,7 +528,7 @@ function Segments({ scan }: { scan: InbodyScan }) {
 
 /** While the server reads the sheet: a page with a lime line sweeping over it. */
 function Reading() {
-  const { c } = useApp();
+  const { c } = useUI();
   const L = useL(W);
   const sweep = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -574,7 +574,7 @@ function Reading() {
 
 /** Check (or type) the numbers before saving. */
 function Review({ draft, setDraft, typed, found, onSave, onCancel }: { draft: ScanFields; setDraft: (s: ScanFields) => void; typed: boolean; found: number | null; onSave: () => void; onCancel: () => void }) {
-  const { c, lang } = useApp();
+  const { c, lang } = useUI();
   const d = useDir();
   const L = useL(W);
   const rows = useMemo(() => FIELDS, []);
@@ -694,3 +694,6 @@ function Review({ draft, setDraft, typed, found, onSave, onCancel }: { draft: Sc
     </Screen>
   );
 }
+
+// one page failing shows a message on that page only (Dec 22)
+export { PageError as ErrorBoundary } from '../components/ErrorBoundary';

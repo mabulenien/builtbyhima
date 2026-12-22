@@ -12,7 +12,7 @@ import React, {
 } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { File } from "expo-file-system";
-import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
+import { shrinkPhoto } from "../lib/shrink";
 import { AppState, Platform } from "react-native";
 
 import {
@@ -1201,12 +1201,7 @@ export function useThread(clientId: string | null) {
         let small = uri;
         if (Platform.OS !== "web") {
           try {
-            const img = await ImageManipulator.manipulate(uri)
-              .resize({ width: 1280 })
-              .renderAsync();
-            small = (
-              await img.saveAsync({ compress: 0.75, format: SaveFormat.JPEG })
-            ).uri;
+            small = (await shrinkPhoto(uri, { width: 1280, compress: 0.75 })).uri;
           } catch {
             // send the original
           }

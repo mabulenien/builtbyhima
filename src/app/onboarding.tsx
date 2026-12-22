@@ -1,14 +1,14 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '../data/nav';
 import React, { useEffect, useRef, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { Keyboard, TextInput, View } from 'react-native';
 
 import { Icon } from '../components/Icon';
 import { Screen } from '../components/Screen';
 import { Label, Txt } from '../components/Txt';
 import { Bar, Btn, Card, IconBtn, Press, Rise, Row, success } from '../components/ui';
 import { StringKey } from '../i18n/strings';
-import { Goal, useApp, useDir } from '../state/app';
+import { Goal, useApp, useDir, useUI } from '../state/app';
 import { useData } from '../state/data';
 import { sc } from '../theme/scale';
 import { latinDigits } from '../lib/digits';
@@ -67,7 +67,7 @@ export default function Onboarding() {
   // the name is known already (Sign in with Apple shared it, or the profile has one): never asked again
   const knownName = !edit && !!data.session ? (prof?.full_name?.trim() ?? '') : '';
   const next = async () => {
-    if (step === 1 && !knownName && !v.name.trim()) return app.showToast(ar ? 'اكتب اسمك' : 'Type your name');
+    // the name is optional (Apple: never require it; Hima can ask in the chat)
     if (step === 1 && !picked.sex) return app.showToast(t('ob.pick'));
     if (step === 2 && !picked.goal) return app.showToast(t('ob.pick'));
     if (step === 3 && !picked.how && !skipHow) return app.showToast(t('ob.pick'));
@@ -159,9 +159,11 @@ export default function Onboarding() {
                 maxLength={40}
                 placeholder={t('ob.name.ph')}
                 placeholderTextColor={c.muted}
-                autoFocus
-                returnKeyType="next"
-                onSubmitEditing={next}
+                autoCapitalize="words"
+                autoComplete="name"
+                textContentType="name"
+                returnKeyType="done"
+                onSubmitEditing={() => Keyboard.dismiss()}
                 style={{
                   color: c.fg,
                   fontFamily: app.rtl ? 'Cairo_700Bold' : 'Inter_700Bold',
@@ -256,7 +258,7 @@ export default function Onboarding() {
 }
 
 function Choice({ on, onPress, title, sub, check, dim }: { on: boolean; onPress: () => void; title: string; sub?: string; check?: boolean; dim?: boolean }) {
-  const { c } = useApp();
+  const { c } = useUI();
   return (
     <Press onPress={onPress} style={{ flex: check ? undefined : 1, opacity: dim ? 0.45 : 1 }}>
       <Card border={on ? c.limeText : undefined} bg={on ? (c.mode === 'dark' ? 'rgba(212,255,63,0.07)' : 'rgba(201,243,29,0.16)') : undefined}>
@@ -286,7 +288,7 @@ function Choice({ on, onPress, title, sub, check, dim }: { on: boolean; onPress:
  * a filled-in sample value that is then refused is confusing. Out-of-range numbers are pulled in with a message. */
 function Stepper(p: { label: string; unit: string; value: number; set: boolean; ph: number; step: number; min: number; max: number; onChange: (v: number) => void; onClamp: (label: string, v: number, min: number, max: number) => void }) {
   const { label, unit, value, set, ph, step, min, max, onChange, onClamp } = p;
-  const { c } = useApp();
+  const { c } = useUI();
   const show = (v: number) => String(Math.round(v * 10) / 10);
   const [text, setText] = useState(set ? show(value) : '');
   const [focused, setFocused] = useState(false);

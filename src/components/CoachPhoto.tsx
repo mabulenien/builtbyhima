@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Image, View } from 'react-native';
 
-import { useApp } from '../state/app';
+import { useUI } from '../state/app';
 import { useData } from '../state/data';
 import { sc } from '../theme/scale';
 import { Icon } from './Icon';
@@ -9,7 +9,7 @@ import { Txt } from './Txt';
 
 /** One private check-in photo (loaded with a short-lived link), or an empty frame when there is none. */
 export function CoachPhoto({ path, label, ratio = 3 / 4 }: { path: string | null; label?: string; ratio?: number }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const { photoUrl } = useData();
   const [uri, setUri] = useState<string | null>(null);
   useEffect(() => {

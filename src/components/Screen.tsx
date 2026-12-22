@@ -5,7 +5,7 @@ import { Animated, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StylePr
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { onScrollBy, onScrollTop } from '../lib/scrollTop';
-import { useApp } from '../state/app';
+import { useUI, useToast } from '../state/app';
 import { sc } from '../theme/scale';
 import { Txt } from './Txt';
 
@@ -51,7 +51,7 @@ export function Screen({
   /** the scroll position (null = unchanged) and the visible height, as they change */
   onScrollY?: (y: number | null, height: number) => void;
 }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const insets = useSafeAreaInsets();
   const own = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const ref = scrollRef ?? own;
@@ -108,7 +108,8 @@ export function Screen({
 
 /** Small message that slides in at the top and fades away. */
 export function Toast() {
-  const { toast, c } = useApp();
+  const { c } = useUI();
+  const toast = useToast();
   const insets = useSafeAreaInsets();
   const anim = useRef(new Animated.Value(0)).current;
   const last = useRef<string | null>(null);

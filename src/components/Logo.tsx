@@ -1,7 +1,7 @@
 import React from 'react';
 import { Image } from 'react-native';
 
-import { useApp } from '../state/app';
+import { useUI } from '../state/app';
 import { sc } from '../theme/scale';
 
 // The real BuiltByHima logo files (from the owner's logo system).
@@ -23,7 +23,7 @@ type Props = {
 };
 
 export function Logo({ kind = 'mark', height = 24, onDark, ink }: Props) {
-  const { isDark } = useApp();
+  const { isDark } = useUI();
   const f = files[kind];
   const h = sc(height);
   return (

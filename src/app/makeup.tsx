@@ -9,7 +9,7 @@ import { Btn, IconBtn, Press, Rise, Row, success, tap } from '../components/ui';
 import { addDays, allowedPicks, MakeUp, MakeUpPick, PICKS, SlipKind, SLIPS, validMakeUps, ymdOf } from '../data/makeup';
 import { goBack } from '../data/nav';
 import { supabase } from '../lib/supabase';
-import { useApp, useDir } from '../state/app';
+import { useApp, useDir, useUI } from '../state/app';
 import { useData } from '../state/data';
 import { sc } from '../theme/scale';
 
@@ -191,7 +191,7 @@ export default function MakeItUp() {
 }
 
 function Shell({ title, children, onBack }: { title: string; children: React.ReactNode; onBack?: () => void }) {
-  const { t } = useApp();
+  const { t } = useUI();
   return (
     <Screen>
       <Row between>
@@ -207,7 +207,7 @@ function Shell({ title, children, onBack }: { title: string; children: React.Rea
 }
 
 function Choice({ icon, title, desc, onPress, disabled }: { icon: (typeof PICKS)[MakeUpPick]['icon']; title: string; desc?: string; onPress: () => void; disabled?: boolean }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const d = useDir();
   return (
     <Press onPress={disabled ? undefined : onPress} accessibilityLabel={title}>
@@ -252,7 +252,7 @@ function Choice({ icon, title, desc, onPress, disabled }: { icon: (typeof PICKS)
  * passes, the name under the pointer updates as it turns, and the winner lights up lime.
  */
 function Dial({ picks, label, onStart, onLand }: { picks: MakeUpPick[]; label: string; onStart: () => void; onLand: (p: MakeUpPick) => void }) {
-  const { c, lang } = useApp();
+  const { c, lang } = useUI();
   const [rot] = useState(() => new Animated.Value(0));
   const [under, setUnder] = useState(0);
   const [won, setWon] = useState<number | null>(null);
@@ -390,3 +390,6 @@ function Dial({ picks, label, onStart, onLand }: { picks: MakeUpPick[]; label: s
     </View>
   );
 }
+
+// one page failing shows a message on that page only (Dec 22)
+export { PageError as ErrorBoundary } from '../components/ErrorBoundary';

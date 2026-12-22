@@ -16,7 +16,7 @@ import { nextDays, weekIndex } from '../../data/date';
 import { prefetch3d } from '../../data/model3d';
 import { dayList, type Exercise } from '../../data/plan';
 import { keepRanges, StringKey } from '../../i18n/strings';
-import { useApp, useDir } from '../../state/app';
+import { useApp, useDir, useUI } from '../../state/app';
 import { countExercises, useData, workoutProgress } from '../../state/data';
 import { sc } from '../../theme/scale';
 
@@ -330,7 +330,7 @@ function Legend({ color, text }: { color: string; text: string }) {
 }
 
 function ExList({ list, dayId }: { list: Exercise[]; dayId?: string }) {
-  const { c, n, lang } = useApp();
+  const { c, n, lang } = useUI();
   const d = useDir();
   return (
     <View>

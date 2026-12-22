@@ -8,7 +8,7 @@ import { Btn, Card, Divider, IconBtn, Pill, Press, Ring, Rise, Row, success, thu
 import { waterFor } from '../data/calories';
 import { goBack } from '../data/nav';
 import { StringKey } from '../i18n/strings';
-import { useApp, useDir } from '../state/app';
+import { useApp, useDir, useUI } from '../state/app';
 import { sc } from '../theme/scale';
 import { latinDigits } from '../lib/digits';
 
@@ -198,7 +198,7 @@ export default function Water() {
 }
 
 function Round({ sign, onPress }: { sign: string; onPress: () => void }) {
-  const { c } = useApp();
+  const { c } = useUI();
   return (
     <Press onPress={onPress} accessibilityLabel={sign}>
       <View style={{ width: sc(32), height: sc(32), borderRadius: sc(16), backgroundColor: c.panel2, alignItems: 'center', justifyContent: 'center' }}>

@@ -12,7 +12,7 @@ import { Card, IconBtn, Press, Rise, Row, Seg } from '../components/ui';
 import { goBack } from '../data/nav';
 import { useL } from '../i18n/local';
 import { askBodyPage, BodyDay, BodyHistory, readBodyHistory, readiness, WatchWorkout } from '../lib/health';
-import { useApp, useDir } from '../state/app';
+import { useDir, useUI } from '../state/app';
 import { sc } from '../theme/scale';
 
 const W = {
@@ -102,7 +102,7 @@ function normal(xs: number[]) {
 const KIND: Record<number, keyof typeof W> = { 50: 'strength', 20: 'strength', 59: 'strength', 52: 'walk', 37: 'run', 13: 'cycle', 74: 'cycle', 63: 'hiit', 24: 'hike', 46: 'swim', 57: 'yoga', 16: 'cardio', 35: 'cardio', 68: 'cardio', 73: 'cardio', 11: 'cardio' };
 
 export default function BodyPage() {
-  const { c, lang, n } = useApp();
+  const { c, lang, n } = useUI();
   const d = useDir();
   const L = useL(W);
   const ar = lang === 'ar';
@@ -446,7 +446,7 @@ export default function BodyPage() {
 }
 
 function WorkoutRow({ w, today, yday }: { w: WatchWorkout; today: string; yday?: string }) {
-  const { c, lang, n } = useApp();
+  const { c, lang, n } = useUI();
   const d = useDir();
   const L = useL(W);
   const ar = lang === 'ar';
@@ -505,7 +505,7 @@ function Dot({ color, label }: { color: string; label: string }) {
 }
 
 function Tag({ t }: { t: 'better' | 'norm' | 'lower' }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const L = useL(W);
   return (
     <View style={{ paddingHorizontal: sc(9), paddingVertical: sc(3), borderRadius: 999, backgroundColor: t === 'better' ? c.lime : t === 'lower' ? `${c.orange}33` : c.panel2 }}>
@@ -531,7 +531,7 @@ function BigNum({ value, unit }: { value: number; unit: string }) {
 
 /** Bars, oldest first; today in full colour. 7 days get weekday letters, longer ranges a few dates. */
 function Bars({ days, value, goal, hi, lo, lang }: { days: BodyDay[]; value: (x: BodyDay) => number; goal?: number; hi: string; lo: string; lang: 'en' | 'ar' }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const d = useDir();
   const [w, setW] = useState(0);
   const H = sc(70);
@@ -579,7 +579,7 @@ function Bars({ days, value, goal, hi, lo, lang }: { days: BodyDay[]; value: (x:
 
 /** A line over the days with the person's normal as a soft band; today is the dot at the end. */
 function LineChart({ days, value, band, color }: { days: BodyDay[]; value: (x: BodyDay) => number; band: { lo: number; hi: number } | null; color: string }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const d = useDir();
   const L = useL(W);
   const [w, setW] = useState(0);
@@ -623,3 +623,6 @@ function LineChart({ days, value, band, color }: { days: BodyDay[]; value: (x: B
     </View>
   );
 }
+
+// one page failing shows a message on that page only (Dec 22)
+export { PageError as ErrorBoundary } from '../components/ErrorBoundary';

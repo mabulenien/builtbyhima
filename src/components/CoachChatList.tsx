@@ -9,14 +9,14 @@ import { Screen } from './Screen';
 import { Txt } from './Txt';
 import { Card, Divider, Press, Rise } from './ui';
 import { useK } from '../i18n/coach';
-import { useApp, useDir } from '../state/app';
+import { useDir, useUI } from '../state/app';
 import { useCoach } from '../state/coach';
 import { sc } from '../theme/scale';
 
 /** Coach · every client conversation, newest on top, unread ones marked (dashboard Chats tab, and the
  * Coach tab of the app when Hima opens it on his own account). */
 export function CoachChatList() {
-  const { c, lang } = useApp();
+  const { c, lang } = useUI();
   const d = useDir();
   const k = useK();
   const when = useWhen();

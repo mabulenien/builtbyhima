@@ -644,3 +644,6 @@ export default function BuildNutrition() {
     </View>
   );
 }
+
+// one page failing shows a message on that page only (Dec 22)
+export { PageError as ErrorBoundary } from '../../components/ErrorBoundary';

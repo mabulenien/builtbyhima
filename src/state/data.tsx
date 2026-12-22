@@ -3,8 +3,10 @@
 // Until someone signs in (and while offline) the app shows the built-in plans.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { isAuthRetryableFetchError, type Session } from '@supabase/supabase-js';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import { AppState } from 'react-native';
+import { shrinkPhoto } from '../lib/shrink';
+import { AppState, Platform } from 'react-native';
+import * as Notifications from 'expo-notifications';
+import { sendNotesToWatch, sendWeekToWatch } from '../../modules/watch-bridge';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { claimThisDevice, checkThisDevice } from '../lib/device';
@@ -12,7 +14,7 @@ import { forgetPushToken } from '../components/PushToken';
 import { callFunction, supabase } from '../lib/supabase';
 import { week as builtInWeek, type Exercise, type PlanDay } from '../data/plan';
 import { fastingMeals } from '../data/ramadan';
-import { mealPlan as builtInMeals, mealsFor, type Meal } from '../data/sample';
+import { mealPlan as builtInMeals, mealsFor, type Meal, type MealDish } from '../data/sample';
 import { foodDayStart, Goal, Sex, useApp } from './app';
 import { waterFor } from '../data/calories';
 import { rememberLogin } from '../lib/lastLogin';
@@ -196,6 +198,32 @@ type Ctx = {
 const DataContext = createContext<Ctx | null>(null);
 const CACHE = 'bbh:data';
 const OUTBOX = 'bbh:outbox-sets';
+/** whose things are on this phone now */
+const OWNER = 'bbh:owner';
+/** Remove one person's things from this phone (kept: language, theme, tour seen, and sets not sent yet,
+ * which only go up for their own account). */
+function wipeLocal(appReset: () => void, who: string) {
+  try {
+    appReset();
+  } catch {
+    // never block a sign-out
+  }
+  AsyncStorage.multiRemove([`${CACHE}:${who}`, 'bbh:set-drafts', 'bbh:supps', 'bbh:watchActionsDone', OWNER]).catch(() => {});
+  if (Platform.OS !== 'web') {
+    Notifications.getAllScheduledNotificationsAsync()
+      .then((all) =>
+        Promise.all(
+          all
+            .filter((x) => /^(rem:|supp:)/.test(x.identifier))
+            .map((x) => Notifications.cancelScheduledNotificationAsync(x.identifier)),
+        ),
+      )
+      .catch(() => {});
+    // the watch: an empty week and no reminders (it stops ringing this person's reminders)
+    sendNotesToWatch('en', []);
+    sendWeekToWatch(JSON.stringify({ lang: 'en', days: [], stats: null, sex: 'm' }), 'null');
+  }
+}
 // titles of the starter plans copied into every new account (plan_templates)
 const STARTER_WORKOUT = 'Hima 5-day Push / Pull / Legs / Upper / Lower';
 const STARTER_MEALS = 'Hima Lean Cut';
@@ -251,11 +279,14 @@ async function deleteSets(rows: OutRow[]) {
 }
 /** send the sets (and unticks) that could not go up before; keep any that still fail */
 async function flushOutbox() {
-  const dels = await readDeletes();
+  // only the signed-in person's rows: another person's sets on this phone wait for them (the server refuses them anyway)
+  const me = (await supabase.auth.getSession().catch(() => null))?.data.session?.user.id;
+  if (!me) return;
+  const dels = (await readDeletes()).filter((r) => r.client_id === me);
   const done: OutRow[] = [];
   for (const r of dels) if (await deleteSets([r])) done.push(r);
   if (done.length) await editBox(OUTBOX_DEL, readDeletes, [], done);
-  const rows = await readOutbox();
+  const rows = (await readOutbox()).filter((r) => r.client_id === me);
   if (!rows.length) return;
   // 'ok' = saved; 'bad' = the server refused the row itself (4xx other than login / rate limit): it will never go up,
   // so it is dropped instead of blocking every set after it; 'retry' = offline or a server hiccup
@@ -394,6 +425,36 @@ const blank = (): Cached => ({ startDate: ymd(new Date()), days: builtInWeek, me
  * A broken row (no id, an unknown muscle, a note that is plain text, a day that is not an object) is
  * mended or skipped, so one bad plan row never blanks a screen. */
 const MUSCLES = new Set(['head', 'delts', 'chest', 'abs', 'arms', 'back', 'glutes', 'hams', 'quads', 'calves']);
+/** A meal list from the server or the phone's copy, made safe to draw: a broken meal (null, no name, a number as
+ * text) threw while drawing, and as it was kept on the phone the app showed the error page on every start (Dec 22). */
+function cleanMeals(raw: unknown): Meal[] {
+  if (!Array.isArray(raw)) return [];
+  const dish = (d: Record<string, unknown>): MealDish => ({
+    en: String(d.en ?? d.ar ?? ''),
+    ar: String(d.ar ?? d.en ?? ''),
+    kcal: Number(d.kcal) || 0,
+    protein: Number(d.protein) || 0,
+    carbs: Number(d.carbs) || 0,
+    fat: Number(d.fat) || 0,
+    itemsEn: String(d.itemsEn ?? d.itemsAr ?? ''),
+    itemsAr: String(d.itemsAr ?? d.itemsEn ?? ''),
+  });
+  return raw
+    .filter((m): m is Record<string, unknown> => !!m && typeof m === 'object')
+    .map((m, i) => ({
+      ...(m as unknown as Meal),
+      ...dish(m),
+      id: String(m.id ?? `m${i + 1}`),
+      time: String(m.time ?? i + 1),
+      foods: Array.isArray(m.foods) ? (m.foods as Meal['foods']) : undefined,
+      options: Array.isArray(m.options)
+        ? (m.options as Record<string, unknown>[])
+            .filter((o) => !!o && typeof o === 'object')
+            .map((o) => ({ ...dish(o), days: Array.isArray(o.days) ? (o.days as unknown[]).map(Number).filter((n) => n >= 0 && n <= 6) : [] }))
+        : undefined,
+    }));
+}
+
 function cleanDays(raw: unknown): PlanDay[] {
   if (!Array.isArray(raw) || raw.length === 0) return builtInWeek;
   const muscle = (m: unknown) => (typeof m === 'string' && MUSCLES.has(m) ? (m as Exercise['primary']) : undefined);
@@ -441,8 +502,7 @@ function cleanDays(raw: unknown): PlanDay[] {
 
 /** Upload one photo, made smaller first (about 1080 px wide, JPEG). */
 async function uploadPhoto(path: string, uri: string) {
-  const img = await ImageManipulator.manipulate(uri).resize({ width: 1080 }).renderAsync();
-  const out = await img.saveAsync({ compress: 0.72, format: SaveFormat.JPEG, base64: true });
+  const out = await shrinkPhoto(uri, { width: 1080, compress: 0.72, base64: true });
   const bin = globalThis.atob(out.base64 ?? '');
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -463,6 +523,32 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (uid) lastUid = uid;
   }, [uid]);
+  // Any way out of an account (Sign out, the plans page, "opened on another phone", the server ending the
+  // login, delete): this person's things leave the phone, so the next person never sees their name, photo,
+  // meals, reminders or watch plan (Dec 22; before, only Profile > Sign out cleaned up).
+  const prevUid = useRef<string | null>(null);
+  const appReset = app.reset;
+  useEffect(() => {
+    if (!authReady) return;
+    const was = prevUid.current;
+    prevUid.current = uid;
+    if (uid) {
+      AsyncStorage.setItem(OWNER, uid).catch(() => {});
+      return;
+    }
+    // Only when the login is really gone from the phone: a real sign-out (or a refused refresh) empties the
+    // saved login first. A short "no session" while an old token is being refreshed on opening must never
+    // clean up the person's things (found Dec 22: it sent signed-in clients back to the first questions).
+    let live = true;
+    Promise.all([storedSession(), was ? Promise.resolve(was) : AsyncStorage.getItem(OWNER)])
+      .then(([kept, o]) => {
+        if (live && !kept && o) wipeLocal(appReset, o);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [uid, authReady, appReset]);
   const loaded = useRef<string | null>(null);
 
   // the saved login, and any sign in / sign out after that.
@@ -501,7 +587,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.getItem(`${CACHE}:${uid}`)
       .then((raw) => {
         if (raw && loaded.current !== uid) {
-          setData({ ...blank(), ...JSON.parse(raw) });
+          const saved = JSON.parse(raw) as Partial<Cached>;
+          // the phone's copy goes through the same checks as the server's answer
+          if (saved && typeof saved === 'object') {
+            if (saved.days) saved.days = cleanDays(saved.days);
+            if (saved.meals && typeof saved.meals === 'object') saved.meals = { ...saved.meals, meals: cleanMeals(saved.meals.meals) };
+            setData({ ...blank(), ...saved });
+          }
           setPlanReady(true);
         }
       })
@@ -586,7 +678,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         meals: m.error
           ? (old.meals ?? builtInMealPlan)
           : m.data
-            ? { kcal: m.data.kcal, protein: m.data.protein_g, carbs: m.data.carbs_g, fat: m.data.fat_g, water: m.data.water_ml, meals: (m.data.meals as Meal[]) ?? [] }
+            ? { kcal: m.data.kcal, protein: m.data.protein_g, carbs: m.data.carbs_g, fat: m.data.fat_g, water: m.data.water_ml, meals: cleanMeals(m.data.meals) }
             : builtInMealPlan,
         checkins: c.error
           ? (old.checkins ?? [])
@@ -753,7 +845,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     if (!profile) return;
     const last = data.checkins[data.checkins.length - 1];
     appSet({
-      onboarded: profile.onboarded,
+      // only ever turned on here: an older saved copy of the profile must not send a set-up client back
+      // to the first questions (signing in as someone else starts from a clean phone anyway)
+      ...(profile.onboarded ? { onboarded: true } : {}),
       isCoach: profile.role === 'coach',
       name: profile.full_name || '',
       ...(profile.sex ? { sex: profile.sex } : {}),
@@ -857,8 +951,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       const given = [cred.fullName?.givenName, cred.fullName?.familyName].filter(Boolean).join(' ').trim();
       const { data: prof } = await supabase.from('profiles').select('full_name, onboarded').eq('id', res.user.id).maybeSingle();
       const patch: Record<string, string> = {};
-      // the name Apple shared wins over a typed one; a profile that already has a name keeps it
-      const name = given || app.name.trim();
+      // the name the person typed wins over Apple's; a profile that already has a name keeps it
+      const name = (app.name.trim() || given).slice(0, 40);
       if (name && !prof?.full_name?.trim()) patch.full_name = name;
       if (prof && !prof.onboarded) patch.lang = app.lang;
       if (Object.keys(patch).length) await supabase.from('profiles').update(patch).eq('id', res.user.id);
@@ -894,7 +988,11 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     if (uid) await AsyncStorage.removeItem(`${CACHE}:${uid}`).catch(() => {});
     await AsyncStorage.multiRemove(['bbh:set-drafts', 'bbh:supps']).catch(() => {});
     await forgetPushToken();
-    await supabase.auth.signOut().catch(() => {});
+    // offline, the library gives up without removing the saved login, and the same person came back
+    // signed in at the next start: then remove it from this phone at least (Dec 22)
+    const res = await supabase.auth.signOut().catch(() => ({ error: true }));
+    if (res?.error) await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+    lastUid = null;
     setSession(null);
   }, [uid]);
 
@@ -941,6 +1039,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const r = await callFunction('delete-account', {}, token);
     if (!r.ok) return r.error ?? 'failed';
     await signOut();
+    // the log-in screen must not keep offering the email of an account that is gone
+    await AsyncStorage.removeItem('bbh:lastLogin').catch(() => {});
     return null;
   }, [signOut]);
 
@@ -950,7 +1050,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       if (!uid) return 'not_signed_in';
       const { data: row, error } = await supabase.from('profiles').update(patch).eq('id', uid).select('*').single();
       if (error) return 'failed';
-      setData((d) => ({ ...d, profile: row as Profile }));
+      setData((d) => {
+        const next = { ...d, profile: row as Profile };
+        // the phone's copy too: opening the app again right after must not bring back the old answers
+        // (Dec 22: a client who closed the app after the first questions was sent back to them)
+        AsyncStorage.setItem(`${CACHE}:${uid}`, JSON.stringify(next)).catch(() => {});
+        return next;
+      });
       return null;
     },
     [uid],

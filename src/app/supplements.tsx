@@ -9,7 +9,7 @@ import { Btn, Card, CheckDot, IconBtn, Press, Rise, Ring, Row, success, Toggle }
 import { goBack } from '../data/nav';
 import { askNotifications, PRESETS, Supp, useSupplements } from '../data/supplements';
 import { useL } from '../i18n/local';
-import { useApp, useDir } from '../state/app';
+import { useApp, useDir, useUI } from '../state/app';
 import { sc } from '../theme/scale';
 
 const W = {
@@ -394,7 +394,7 @@ const HOURS = Array.from({ length: 12 }, (_, i) => String(i + 1));
 const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
 
 function TimePick({ value, open, onOpen, onChange, onRemove }: { value: string; open: boolean; onOpen: () => void; onChange: (v: string) => void; onRemove?: () => void }) {
-  const { c, lang } = useApp();
+  const { c, lang } = useUI();
   const d = useDir();
   const ar = lang === 'ar';
   const [h24, m] = value.split(':').map(Number);
@@ -450,3 +450,6 @@ function TimePick({ value, open, onOpen, onChange, onRemove }: { value: string; 
     </View>
   );
 }
+
+// one page failing shows a message on that page only (Dec 22)
+export { PageError as ErrorBoundary } from '../components/ErrorBoundary';

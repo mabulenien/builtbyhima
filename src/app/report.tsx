@@ -8,7 +8,7 @@ import { Screen } from '../components/Screen';
 import { Txt } from '../components/Txt';
 import { NotifPrompt } from '../components/NotifPrompt';
 import { Btn, Card, Rise, Row } from '../components/ui';
-import { useApp } from '../state/app';
+import { useApp, useUI } from '../state/app';
 import { dayList, useData } from '../state/data';
 import { heartReadings, workoutDate } from '../state/live';
 import { sc } from '../theme/scale';
@@ -138,7 +138,7 @@ export default function Report() {
 
 // heart rate through the workout, from the watch readings
 function HrGraph({ hr }: { hr: number[] }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const W = 300, H = 70;
   const pts = hr.length > 120 ? hr.filter((_, i) => i % Math.ceil(hr.length / 120) === 0) : hr;
   const lo = Math.min(...pts) - 5, hi = Math.max(...pts) + 5;
@@ -154,3 +154,6 @@ function HrGraph({ hr }: { hr: number[] }) {
     </Card>
   );
 }
+
+// one page failing shows a message on that page only (Dec 22)
+export { PageError as ErrorBoundary } from '../components/ErrorBoundary';

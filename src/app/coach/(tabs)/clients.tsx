@@ -12,7 +12,7 @@ import { Bar, Card, Pill, Press, Row, Seg } from '../../../components/ui';
 import { adherence, ClientRow, daysSince, endedOn, expired, flags, matchesClient, needsYou, pkg, status, wipeOn } from '../../../data/coach';
 import { byClient, lastPaid, money, paidForCurrent, Payment } from '../../../data/money';
 import { useK } from '../../../i18n/coach';
-import { useApp, useDir } from '../../../state/app';
+import { useApp, useDir, useUI } from '../../../state/app';
 import { useCoach } from '../../../state/coach';
 import { sc } from '../../../theme/scale';
 
@@ -219,7 +219,7 @@ const COLS: { id: Sort; label: Parameters<ReturnType<typeof useK>>[0]; flex: num
 
 /** The computer's client table: one line per client, click a column title to sort. */
 function ClientTable({ rows, pays, sort, onSort }: { rows: ClientRow[]; pays: Record<string, Payment[]>; sort: { by: Sort; up: boolean }; onSort: (s: Sort) => void }) {
-  const { c, n, lang } = useApp();
+  const { c, n, lang } = useUI();
   const d = useDir();
   const k = useK();
   const when = useWhen();

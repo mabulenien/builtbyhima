@@ -1,5 +1,5 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { shrinkPhoto } from '../lib/shrink';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, View } from 'react-native';
@@ -20,10 +20,7 @@ const INK = '#030A0D';
 
 /** A new JPEG drawn upright (the photo's orientation tag applied), turned by `turn` degrees, about 2000 px wide. */
 async function uprightCopy(uri: string, turn: number) {
-  let ctx = ImageManipulator.manipulate(uri);
-  if (turn) ctx = ctx.rotate(turn);
-  const img = await ctx.resize({ width: 2000 }).renderAsync();
-  const out = await img.saveAsync({ compress: 0.92, format: SaveFormat.JPEG });
+  const out = await shrinkPhoto(uri, { width: 2000, compress: 0.92, rotate: turn });
   return out.uri;
 }
 const LIME = '#D4FF3F';

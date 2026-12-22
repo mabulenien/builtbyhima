@@ -1,7 +1,7 @@
 // Text for the "coach yourself" builders (workout and meals), in English and Modern Standard Arabic.
 // Kept apart from strings.ts so the two builders can grow without touching the rest of the app.
 
-import { useApp } from '../state/app';
+import { useUI } from '../state/app';
 
 const text = {
   // shared
@@ -235,7 +235,7 @@ export type BuildKey = keyof typeof text;
 
 /** The builder's own t(): b('step', { a: 1, b: 5 }). */
 export function useB() {
-  const { lang } = useApp();
+  const { lang } = useUI();
   return (key: BuildKey, vars?: Record<string, string | number>) => {
     let s: string = text[key][lang === 'ar' ? 1 : 0];
     if (vars) for (const k of Object.keys(vars)) s = s.replace(`{${k}}`, String(vars[k]));

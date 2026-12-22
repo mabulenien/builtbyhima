@@ -14,6 +14,7 @@ import { sc } from '../theme/scale';
 import { latinDigits } from '../lib/digits';
 import { lastLogin, type LastLogin } from '../lib/lastLogin';
 import { emailTypo } from '../lib/emailTypo';
+import { supabase } from '../lib/supabase';
 
 // Sign in with Apple needs build 16; an older build without the native part simply hides the button
 let AppleAuthentication: typeof import('expo-apple-authentication') | null = null;
@@ -148,7 +149,16 @@ export default function Auth() {
       setBusy(false);
       return error === 'cancel' ? undefined : setErr(error === 'offline' ? 'offline' : 'apple_failed');
     }
-    if (signup) return finish();
+    if (signup) {
+      // "Sign up with Apple" on an Apple ID that already has a set-up account: open it as it is. Writing the
+      // new answers over it switched a paying Hima client to "On my own" (Dec 22).
+      const { data: s } = await supabase.auth.getSession();
+      const id = s.session?.user.id;
+      const { data: p } = id ? await supabase.from('profiles').select('onboarded').eq('id', id).maybeSingle() : { data: null };
+      if (!p?.onboarded) return finish();
+      app.showToast(app.lang === 'ar' ? 'لديك حساب بالفعل. أهلًا بعودتك.' : 'You already have an account. Welcome back.');
+      app.set({ onboarded: true });
+    }
     setBusy(false);
     success();
     router.dismissAll();

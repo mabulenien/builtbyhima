@@ -5,7 +5,7 @@ import { AppState, Platform, View } from 'react-native';
 
 import { useL } from '../i18n/local';
 import { connectHealth, DayActivity, healthAsked, readActivity, readiness, readTodayBody, syncActivity, syncBody, TodayBody } from '../lib/health';
-import { useApp, useDir } from '../state/app';
+import { useApp, useDir, useUI } from '../state/app';
 import { useData } from '../state/data';
 import { sc } from '../theme/scale';
 import { Icon } from './Icon';
@@ -231,7 +231,7 @@ export function ActivityCard() {
 
 /** Sleep, resting heart rate and HRV from any watch or ring, with one plain line on how hard to train. */
 export function TodayBodyCard() {
-  const { c, n } = useApp();
+  const { c, n } = useUI();
   const d = useDir();
   const L = useL(W);
   const { on, connect } = useActivity();

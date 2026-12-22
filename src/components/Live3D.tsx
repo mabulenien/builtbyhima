@@ -99,6 +99,7 @@ export function Live3D({ model, height, hero, bg: bgProp, pose }: { model: strin
     return `${VIEWER_HEAD}<script>window.__BBH=${JSON.stringify(setup).replace(/</g, '\\u003c')};</script>${VIEWER_TAIL}`;
   }, [data, t, isDark, lang, hero, bgProp, pose]);
 
+  const [reloads, setReloads] = useState(0);
   if (!html) {
     return (
       <View style={{ height, width: '100%', backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
@@ -117,7 +118,9 @@ export function Live3D({ model, height, hero, bg: bgProp, pose }: { model: strin
   }
   return (
     <WebView
-      key={isDark ? 'clean' : 'shaded'}
+      key={`${isDark ? 'clean' : 'shaded'}:${reloads}`}
+      // iOS may stop the 3D page when memory runs low; draw it again instead of leaving a blank box
+      onContentProcessDidTerminate={() => setReloads((n) => (n < 3 ? n + 1 : n))}
       source={{ html }}
       originWhitelist={['*']}
       style={{ height, width: '100%', backgroundColor: bg }}

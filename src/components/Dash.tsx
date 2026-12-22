@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Line, Path, Rect, Stop } from 'react-native-svg';
 
 import { CoachKey, useK } from '../i18n/coach';
-import { useApp, useDir } from '../state/app';
+import { useApp, useDir, useUI } from '../state/app';
 import { useCoach } from '../state/coach';
 import { sc } from '../theme/scale';
 import { Badge, Initials } from './CoachUI';
@@ -132,7 +132,7 @@ export function SideNav() {
  */
 export function DashPage({ children, gap = 14 }: { children: React.ReactNode; gap?: number }) {
   const wide = useWide();
-  const { c } = useApp();
+  const { c } = useUI();
   const insets = useSafeAreaInsets();
   if (!wide) {
     return (
@@ -173,7 +173,7 @@ export function DashHeader({ kicker, title, right }: { kicker?: string; title: s
 
 /** A lime (or plain) button with an icon, sized for a toolbar. */
 export function ActionBtn({ icon, label, onPress, plain }: { icon?: IconName; label: string; onPress: () => void; plain?: boolean }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const d = useDir();
   return (
     <Press onPress={onPress} accessibilityLabel={label}>
@@ -233,7 +233,7 @@ export function TileGrid({ children, per, phone = 2, gap = 10 }: { children: Rea
 
 /** A card with a title line (and something on the other side of it). */
 export function Panel({ title, right, children, pad = 16, style, flush }: { title?: string; right?: React.ReactNode; children: React.ReactNode; pad?: number; style?: ViewStyle; flush?: boolean }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const d = useDir();
   return (
     <View style={[{ borderRadius: sc(20), backgroundColor: c.panel, borderWidth: 1, borderColor: c.cardBorder, overflow: 'hidden' }, c.shadow ? { shadowColor: '#0E1012', shadowOpacity: 0.06, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } } : null, style]}>
@@ -250,7 +250,7 @@ export function Panel({ title, right, children, pad = 16, style, flush }: { titl
 
 /** Up or down against last period, in green or red (`good` says which way is good). */
 export function Delta({ pct, good = 'up' }: { pct: number | null; good?: 'up' | 'down' }) {
-  const { c, n } = useApp();
+  const { c, n } = useUI();
   if (pct == null || !isFinite(pct)) return null;
   const up = pct >= 0;
   const fine = up === (good === 'up');
@@ -266,7 +266,7 @@ export function Delta({ pct, good = 'up' }: { pct: number | null; good?: 'up' | 
 
 /** A number tile: icon, label, big value, a small line under it, and a trend line. */
 export function Kpi({ icon, label, value, sub, delta, good, spark, tone, onPress }: { icon: IconName; label: string; value: string; sub?: string; delta?: number | null; good?: 'up' | 'down'; spark?: number[]; tone?: 'lime' | 'red' | 'orange'; onPress?: () => void }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const d = useDir();
   const wide = useWide();
   const accent = tone === 'red' ? c.red : tone === 'orange' ? c.orange : tone === 'lime' ? c.limeText : c.fg;
@@ -312,7 +312,7 @@ export function Kpi({ icon, label, value, sub, delta, good, spark, tone, onPress
 
 /** A tiny trend line with a soft fill and a dot on the newest value. */
 export function Sparkline({ points, height = 28, color }: { points: number[]; height?: number; color?: string }) {
-  const { c, rtl } = useApp();
+  const { c, rtl } = useUI();
   const [w, setW] = useState(0);
   const h = sc(height);
   const col = color ?? c.limeText;
@@ -349,7 +349,7 @@ export function Sparkline({ points, height = 28, color }: { points: number[]; he
  * `fmt` writes a value (money, count); `labels` sit under the bars.
  */
 export function BarChart({ values, labels, fmt, height = 170, highlightLast = true }: { values: number[]; labels: string[]; fmt: (v: number) => string; height?: number; highlightLast?: boolean }) {
-  const { c, rtl } = useApp();
+  const { c, rtl } = useUI();
   const [w, setW] = useState(0);
   const [pick, setPick] = useState<number | null>(null);
   const h = sc(height);
@@ -423,7 +423,7 @@ export function SplitBar({ parts }: { parts: { value: number; color: string }[] 
 
 /** Small coloured word in a pill (Paid, Pending, Ending…). */
 export function Tag({ text, tone }: { text: string; tone: 'lime' | 'red' | 'orange' | 'soft' | 'blue' }) {
-  const { c } = useApp();
+  const { c } = useUI();
   const fg = tone === 'lime' ? c.limeText : tone === 'red' ? c.red : tone === 'orange' ? c.orange : tone === 'blue' ? c.blue : c.muted;
   const bg = tone === 'lime' ? c.limeSoft : tone === 'red' ? 'rgba(255,90,90,0.14)' : tone === 'orange' ? 'rgba(255,122,61,0.15)' : tone === 'blue' ? 'rgba(90,184,255,0.15)' : c.panel2;
   return (
@@ -437,7 +437,7 @@ export function Tag({ text, tone }: { text: string; tone: 'lime' | 'red' | 'oran
 
 /** Empty state inside a panel. */
 export function Empty({ icon, title, body }: { icon: IconName; title: string; body?: string }) {
-  const { c } = useApp();
+  const { c } = useUI();
   return (
     <View style={{ alignItems: 'center', paddingVertical: sc(22), gap: sc(6) }}>
       <View style={{ width: sc(40), height: sc(40), borderRadius: sc(20), backgroundColor: c.panel2, alignItems: 'center', justifyContent: 'center' }}>

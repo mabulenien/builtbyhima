@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { cleanCode } from '../data/barcode';
 import { useB } from '../i18n/build';
-import { useApp, useDir } from '../state/app';
+import { useDir, useUI } from '../state/app';
 import { sc } from '../theme/scale';
 import { Txt } from './Txt';
 import { Btn, IconBtn, Row, success } from './ui';
@@ -18,7 +18,7 @@ const INK = '#030A0D';
 const LIME = '#D4FF3F';
 
 export function Scanner({ onCode, onClose, busy }: { onCode: (code: string) => void; onClose: () => void; busy: boolean }) {
-  const { lang } = useApp();
+  const { lang } = useUI();
   const b = useB();
   const d = useDir();
   const insets = useSafeAreaInsets();

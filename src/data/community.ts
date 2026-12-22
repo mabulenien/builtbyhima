@@ -133,8 +133,10 @@ export function useCommunity(uid: string | null, lang: 'en' | 'ar' = 'en') {
     const nameOf = new Map(((names ?? []) as Member[]).map((n) => [n.user_id, n.display_name]));
     const avOf = new Map<string, string | null>();
     await Promise.all(((names ?? []) as Member[]).map(async (n) => avOf.set(n.user_id, await avatarOf(n.avatar).catch(() => null))));
+    // all photo links at once (one after the other took seconds on a slow line)
+    const links = await Promise.all(rows.map((r) => Promise.all([signed(r.before_path as string), signed(r.after_path as string)])));
     const out: Post[] = [];
-    for (const r of rows) {
+    for (const [ri, r] of rows.entries()) {
       const cs = (cheers ?? []).filter((x) => x.post_id === r.id);
       out.push({
         id: r.id as string,
@@ -143,8 +145,8 @@ export function useCommunity(uid: string | null, lang: 'en' | 'ar' = 'en') {
         av: avOf.get(r.user_id as string) ?? null,
         kind: r.kind as Post['kind'],
         caption: (r.caption as string) ?? null,
-        before: await signed(r.before_path as string),
-        after: await signed(r.after_path as string),
+        before: links[ri][0],
+        after: links[ri][1],
         stats: (r.stats as Post['stats']) ?? {},
         created_at: r.created_at as string,
         cheers: cs.length,

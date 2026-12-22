@@ -21,11 +21,13 @@ const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 export function WatchSync() {
   const { lang, mealsDone, waterMl, waterGoal, goalWeight, sex, mealAte = {}, mealSwap = {}, myFoods, motiv, checkinDay, workoutDone, ramadan, t } = useApp();
   const sx = sex === 'female' ? 'f' : 'm';
-  const { week: planWeek, logSets, todaySets, streak, trainedDates, weights, meals: planMealsToday, todaySlot, planMeals, workoutWaiting, mealsWaiting } = useData();
-  // no own plan yet: the watch gets no starter workout or meals either
-  const week = workoutWaiting ? [] : planWeek;
+  const { week: planWeek, logSets, todaySets, streak, trainedDates, weights, meals: planMealsToday, todaySlot, planMeals, workoutWaiting, mealsWaiting, session } = useData();
+  // no own plan yet, or nobody signed in: the watch gets no starter workout or meals either
+  const week = workoutWaiting || !session ? [] : planWeek;
   const meals = mealsWaiting ? { ...planMealsToday, kcal: 0, meals: [] } : planMealsToday;
   const todaySetsRef = useRef(todaySets);
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
   useEffect(() => {
     todaySetsRef.current = todaySets;
   }, [todaySets]);
@@ -153,6 +155,8 @@ export function WatchSync() {
   useEffect(
     () =>
       onWatchSets((s) => {
+        // signed out: never save the watch's sets into whoever signs in next
+        if (!sessionRef.current) return;
         // a set from yesterday (a workout past midnight, or sent late) counts for its own day
         if (!/^\d{4}-\d{2}-\d{2}$/.test(s.date ?? '') || s.date > ymd(new Date()) || !s.exerciseId) return;
         const sets = Array.isArray(s.sets) ? s.sets : [];

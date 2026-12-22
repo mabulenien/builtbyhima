@@ -2,7 +2,7 @@
 // Opens from the avatar on the Profile page. Community members see the choice too.
 import * as ImagePicker from 'expo-image-picker';
 import { File, Paths } from 'expo-file-system';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { shrinkPhoto } from '../lib/shrink';
 import React, { useState } from 'react';
 import { Image, Modal, Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,8 +29,7 @@ const W = {
 /** Keep a small copy of the photo in the app's own folder (the picker's copy can be cleared by the phone). */
 async function keepPhoto(uri: string) {
   if (Platform.OS === 'web') return uri;
-  const img = await ImageManipulator.manipulate(uri).resize({ width: 480 }).renderAsync();
-  const out = await img.saveAsync({ compress: 0.8, format: SaveFormat.JPEG });
+  const out = await shrinkPhoto(uri, { width: 480, compress: 0.8 });
   const dest = new File(Paths.document, `avatar-${Date.now()}.jpg`);
   new File(out.uri).copy(dest);
   return dest.uri;

@@ -8,7 +8,7 @@ import { libById, library } from '../data/library';
 import type { PlanDay } from '../data/plan';
 import { CoachKey, useK } from '../i18n/coach';
 import { supabase } from '../lib/supabase';
-import { useApp, useDir } from '../state/app';
+import { useDir, useUI } from '../state/app';
 import { useCoach } from '../state/coach';
 import { sc } from '../theme/scale';
 import { shortDate } from './CoachUI';
@@ -84,7 +84,7 @@ export function recovery(days: Day[]): 'good' | 'ok' | 'low' | null {
 }
 
 export function ClientTracking({ clientId, days: planDays }: { clientId: string; days?: PlanDay[] | null }) {
-  const { c, n, lang } = useApp();
+  const { c, n, lang } = useUI();
   const d = useDir();
   const k = useK();
   const { demo, slips } = useCoach();
