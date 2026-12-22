@@ -13,7 +13,12 @@ permissions:
 jobs:
   check:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ioscheck]') || contains(github.event.head_commit.message, '[iosflows]')
-    runs-on: macos-latest
+    # two kinds of Mac for the quick run: GitHub often has none free of one kind
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: ${{ fromJSON(contains(github.event.head_commit.message, '[iosflows]') && '["macos-latest", "macos-15"]' || '["macos-latest"]') }}
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -27,5 +32,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ios-check
+          name: ${{ matrix.mac == 'macos-latest' && 'ios-check' || format('ios-check-{0}', matrix.mac) }}
           path: ${{ runner.temp }}/out
