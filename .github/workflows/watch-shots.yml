@@ -1,0 +1,20 @@
+# Takes real screenshots of the Apple Watch app in the simulator, for the App Store page.
+# Runs on a push to a claude/* branch whose last commit message contains [watchshots], or by hand.
+# Uses no EAS build and sends nothing to Apple. A Mac runner costs 10x minutes: run it only when the watch design changed.
+name: Watch screenshots
+on:
+  push:
+    branches: ['claude/**']
+  workflow_dispatch:
+jobs:
+  shots:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[watchshots]')
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/watch-shots/shoot.sh "$RUNNER_TEMP/shots"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: watch-shots
+          path: ${{ runner.temp }}/shots
