@@ -134,6 +134,12 @@ type Ctx = {
   weights: number[];
   /** training days in a row (rest days in the plan don't break it) */
   streak: number;
+  /** training days missed since the last training, today not counted (null: never trained) */
+  missedNow: number | null;
+  /** training days in a row since a break, today included (0: today not trained, or no break before) */
+  backRun: number;
+  /** training days missed in that break */
+  backGap: number;
   /** week of the program, total weeks and days left */
   program: { week: number; total: number; daysLeft: number; begin: string };
   /** day N of the journey (day 1 = the day the package or account started) */
@@ -1242,6 +1248,44 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       else if (freePass > 0) freePass--;
       else break;
     }
+    // counted messages (owner, Dec 22): training days missed since the last training (today not counted),
+    // and, when today or the last days were trained after a break, how many training days back and how long the break was.
+    // Walks back over calendar days in plan order, like the streak: a rest slot neither counts nor breaks.
+    const dayAt = (k: number) => ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - k));
+    let missedNow: number | null = null;
+    let backRun = 0;
+    let backGap = 0;
+    if (trained.size) {
+      let s = shift;
+      let m = 0;
+      let run = trained.has(todayStr) ? 1 : 0;
+      let gap = 0;
+      let phase: 'missed' | 'run' | 'gap' = run ? 'run' : 'missed';
+      let ended = false;
+      for (let k = 1; k < 120; k++) {
+        const dt = dayAt(k);
+        const prev = (s - 1 + n) % n;
+        if (trained.has(dt)) {
+          if (phase === 'missed') phase = 'run';
+          if (phase === 'gap') {
+            ended = true;
+            break;
+          }
+          run++;
+          s = prev;
+        } else if (data.days[prev]?.rest) s = prev;
+        else if (phase === 'missed') m++;
+        else {
+          phase = 'gap';
+          gap++;
+        }
+      }
+      missedNow = trained.has(todayStr) ? 0 : m;
+      // a run after a break: the break must have ended with a training day (not the first training ever)
+      const sawEnd = ended && gap > 0;
+      backRun = trained.has(todayStr) && sawEnd ? run : 0;
+      backGap = sawEnd ? gap : 0;
+    }
     // the latest day each exercise was trained (for muscle recovery)
     const bestOf = (id: string) => {
       let b = data.best?.[id];
@@ -1294,6 +1338,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       everPaid,
       authReady,
       streak,
+      missedNow,
+      backRun,
+      backGap,
       session,
       profile: p,
       week,
