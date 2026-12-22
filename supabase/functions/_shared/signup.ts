@@ -43,3 +43,16 @@ export async function bumpAttempt(admin: ReturnType<typeof adminClient>, email: 
   await admin.from('signup_codes').update({ attempts: current + 1 }).eq('email', email);
   return current + 1;
 }
+
+/**
+ * Per-place limit (Dec 22): the caller's IP is hashed (never stored as is) and counted on the server.
+ * true = too many from this place in the window. If the check itself fails, the request goes through.
+ */
+export async function tooMany(admin: ReturnType<typeof adminClient>, req: Request, what: string, max: number, windowS: number) {
+  const ip = (req.headers.get('cf-connecting-ip') || req.headers.get('x-forwarded-for') || '').split(',')[0].trim();
+  if (!ip) return false;
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${what}:${ip}:${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`));
+  const key = `${what}:` + Array.from(new Uint8Array(buf).slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('');
+  const { data, error } = await admin.rpc('hit_limit', { p_key: key, p_max: max, p_window_s: windowS });
+  return !error && data === true;
+}

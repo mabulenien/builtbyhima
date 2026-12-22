@@ -3,7 +3,7 @@
 //   { email, code, password }        -> checks the code and sets the new password
 // Uses the same signup_codes table: an email either has an account (reset) or not (sign-up), never both.
 // Deployed with verify_jwt = false (the person is not logged in).
-import { adminClient, bumpAttempt, cors, hashCode, json, MAX_TRIES, newCode, validEmail } from '../_shared/signup.ts';
+import { adminClient, bumpAttempt, cors, hashCode, json, MAX_TRIES, newCode, tooMany, validEmail } from '../_shared/signup.ts';
 
 const FROM = 'BuiltByHima <noreply@builtbyhima.com>';
 
@@ -55,6 +55,8 @@ Deno.serve(async (req) => {
     const { error } = await admin.auth.admin.updateUserById(userId, { password });
     if (error) return json({ error: 'failed' }, 500);
     await admin.from('signup_codes').delete().eq('email', email);
+    // every phone that was logged in must log in again with the new password (a stolen login stops here)
+    await admin.rpc('end_sessions', { p_user: userId });
     return json({ ok: true });
   }
 
@@ -67,6 +69,8 @@ Deno.serve(async (req) => {
     await new Promise((r) => setTimeout(r, 250 + Math.floor(Math.random() * 450)));
     return json({ ok: true, code_sent: true });
   };
+  // one place may ask for 20 codes an hour (same answer either way)
+  if (await tooMany(admin, req, 'reset', 20, 3600)) return await sameAnswer();
   if (!userId) return await sameAnswer();
 
   const now = Date.now();

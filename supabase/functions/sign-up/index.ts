@@ -3,7 +3,7 @@
 // If the email service key (RESEND_API_KEY) is not set, it falls back to making the
 // account straight away, so sign-up keeps working.
 // Deployed with verify_jwt = false (there is no login yet when it is called).
-import { adminClient, cors, hashCode, json, newCode, validEmail } from '../_shared/signup.ts';
+import { adminClient, cors, hashCode, json, newCode, tooMany, validEmail } from '../_shared/signup.ts';
 
 const FROM = 'BuiltByHima <noreply@builtbyhima.com>';
 
@@ -38,6 +38,8 @@ Deno.serve(async (req) => {
   if (password.length < 8 || password.length > 72) return json({ error: 'weak_password' }, 400);
 
   const admin = adminClient();
+  // one place may try 20 sign-ups an hour: enough for a family on one Wi-Fi, too few to test lists of emails
+  if (await tooMany(admin, req, 'signup', 20, 3600)) return json({ error: 'too_many' }, 429);
   const { data: taken } = await admin.rpc('email_taken', { p_email: email });
   if (taken) return json({ error: 'email_taken' }, 409);
 
