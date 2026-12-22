@@ -38,7 +38,7 @@ jobs:
           # without the secret, EAS uses the Apple key saved in the Expo account, if there is one
           if [ -n "$ASC_KEY_P8" ]; then
             umask 077
-            printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/key.p8"
+            node scripts/appstore/key.mjs "$RUNNER_TEMP/key.p8"
             # only here, not in the repo: eas.json is part of the fingerprint that decides which phones get an update
             node -e 'const fs=require("fs"),j=JSON.parse(fs.readFileSync("eas.json"));Object.assign(j.submit.production.ios,{ascApiKeyPath:process.env.RUNNER_TEMP+"/key.p8",ascApiKeyId:process.env.ASC_KEY_ID,ascApiKeyIssuerId:process.env.ASC_ISSUER_ID});fs.writeFileSync("eas.json",JSON.stringify(j,null,2))'
           fi

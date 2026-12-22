@@ -3,10 +3,11 @@
 //   node scripts/appstore/shots.mjs upload   replaces the pictures of each set we have files for
 // Files: scripts/appstore/shots/{en,ar}_*.png (iPhone 6.9") and watch_{en,ar}_*.png (Apple Watch 46 mm), in name order.
 // Needs ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 (the App Store Connect key). Never submits anything for review.
-import { createHash, createPrivateKey, sign } from 'node:crypto';
+import { createHash, sign } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ascKey } from './key.mjs';
 
 const APP = '6844201783';
 const DIR = join(dirname(fileURLToPath(import.meta.url)), 'shots');
@@ -15,9 +16,8 @@ const SETS = [
   { type: 'APP_WATCH_SERIES_10', prefix: 'watch_', size: '416x496' },
 ];
 const upload = process.argv[2] === 'upload';
-const { ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 } = process.env;
-if (!ASC_KEY_P8) throw new Error('The secret ASC_KEY_P8 is missing.');
-const key = createPrivateKey(ASC_KEY_P8.trim() + '\n');
+const { ASC_KEY_ID, ASC_ISSUER_ID } = process.env;
+const { key } = ascKey();
 
 function token() {
   const b = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
