@@ -26,6 +26,7 @@ import { sc } from "../theme/scale";
 import { useWhen } from "./CoachUI";
 import { Btn } from "./ui";
 import { Icon } from "./Icon";
+import { Visual } from "./Visual";
 import { TAB_SPACE } from "./Screen";
 import { Txt } from "./Txt";
 import { Press, thud } from "./ui";
@@ -202,18 +203,7 @@ export function Chat({
               gap: sc(10),
             }}
           >
-            <View
-              style={{
-                width: sc(46),
-                height: sc(46),
-                borderRadius: sc(23),
-                backgroundColor: c.panel2,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Icon name="coach" size={sc(20)} color={c.muted} />
-            </View>
+            <Visual name="chat-empty" ratio={4 / 5} radius={18} style={{ width: sc(150) }} />
             <Txt
               size={12.5}
               muted

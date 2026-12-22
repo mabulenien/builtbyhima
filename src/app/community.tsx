@@ -1,4 +1,5 @@
 import { router } from "expo-router";
+import { Visual } from "../components/Visual";
 import React, { useEffect, useRef, useState } from "react";
 import { Image, Linking, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { captureRef } from "react-native-view-shot";
@@ -608,9 +609,12 @@ function Wall({ cm }: { cm: CM }) {
         </Pressable>
       ) : null}
       {cm.posts.length === 0 ? (
-        <Txt size={12} muted align="center" style={{ marginTop: sc(10) }}>
-          {L("empty")}
-        </Txt>
+        <View style={{ alignItems: "center", gap: sc(10), marginTop: sc(10) }}>
+          <Visual name="community-empty" ratio={4 / 5} radius={18} style={{ width: sc(170) }} />
+          <Txt size={12} muted align="center">
+            {L("empty")}
+          </Txt>
+        </View>
       ) : null}
     </>
   );

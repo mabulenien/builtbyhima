@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
+import { Visual } from "../../components/Visual";
 import { CommunitySection } from "../community";
 import { Press } from "../../components/ui";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -462,6 +463,19 @@ function BeforeAfter() {
     { k: "side", en: "Side", ar: "جانب" },
     { k: "back", en: "Back", ar: "خلف" },
   ];
+  // no check-in photo yet: the picture and what the first photo becomes
+  if (!checkins.some((x) => x.photo_front || x.photo_side || x.photo_back)) {
+    return (
+      <Row gap={12} style={{ marginTop: sc(8) }}>
+        <Visual name="before-photo" ratio={4 / 5} radius={14} style={{ width: sc(110) }} />
+        <Txt size={12} muted style={{ flex: 1, lineHeight: sc(18) }}>
+          {lang === "ar"
+            ? "صور أول تسجيل متابعة تصبح صورة «قبل». كل تسجيل بعدها يُظهر لك الفرق."
+            : "Your first check-in photos become your Before. Every check-in after that shows you the difference."}
+        </Txt>
+      </Row>
+    );
+  }
   return (
     <View>
     {checkins.some((x) => x.photo_front || x.photo_side || x.photo_back) ? (

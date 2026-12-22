@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Visual } from './Visual';
 import { router } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import { AppState, Platform, View } from 'react-native';
@@ -136,9 +137,12 @@ export function ActivityCard() {
           <Icon name="watch" size={sc(15)} color={c.limeText} />
           <Label>{L('title')}</Label>
         </Row>
-        <Txt size={12} muted style={{ marginTop: sc(6) }}>
-          {L('connectD')}
-        </Txt>
+        <Row gap={12} style={{ marginTop: sc(8) }}>
+          <Visual name="health" ratio={4 / 5} radius={14} style={{ width: sc(84) }} />
+          <Txt size={12} muted style={{ flex: 1, lineHeight: sc(18) }}>
+            {L('connectD')}
+          </Txt>
+        </Row>
         <Btn
           small
           stretch

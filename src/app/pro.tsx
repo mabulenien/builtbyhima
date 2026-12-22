@@ -6,6 +6,7 @@ import { ActivityIndicator, Alert, AppState, Image, Linking, Platform, ScrollVie
 
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
+import { Visual } from '../components/Visual';
 import { Screen } from '../components/Screen';
 import { iso, Txt } from '../components/Txt';
 import { Btn, Card, IconBtn, Press, Rise, Row } from '../components/ui';
@@ -501,6 +502,7 @@ export default function Pro() {
       </View>
 
       <Rise key={pack} i={1} style={{ gap: sc(10) }}>
+        <Visual name={hima ? 'plans-hima' : 'plans-self'} ratio={2.1} />
         <Txt size={12.5} muted style={{ lineHeight: sc(19) }}>
           {hima ? L('himaSub') : L('selfSub')}
           {toApp ? `\n\n${hima ? L('gateHima') : trialOf(SKU.selfYearly) ? L('gateSelf', undefined, trialOf(SKU.selfYearly)) : L('gateSelfNoTrial')}` : ''}

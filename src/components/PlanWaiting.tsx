@@ -1,11 +1,11 @@
 import { router } from 'expo-router';
+import { Visual } from './Visual';
 import React from 'react';
 import { View } from 'react-native';
 
 import { useUI } from '../state/app';
 import { useData } from '../state/data';
 import { sc } from '../theme/scale';
-import { Icon } from './Icon';
 import { Txt } from './Txt';
 import { Card, Pill, Row } from './ui';
 
@@ -23,17 +23,15 @@ const T = {
 
 /** shown to a new coached client instead of the sample plan, until the coach sends the real one */
 export function PlanWaiting({ kind }: { kind: 'workout' | 'meals' }) {
-  const { c, lang } = useUI();
+  const { lang } = useUI();
   const L = (k: keyof typeof T) => T[k][lang === 'ar' ? 1 : 0];
   const { profile } = useData();
   // Coach yourself: nothing to wait for, they make their own plan
   const self = !profile?.coached;
   return (
     <Card>
-      <Row gap={12} align="flex-start">
-        <View style={{ width: sc(40), height: sc(40), borderRadius: sc(20), backgroundColor: c.panel2, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name={kind === 'workout' ? 'train' : 'food'} size={sc(18)} color={c.limeText} />
-        </View>
+      <Row gap={12} align="center">
+        <Visual name={kind === 'meals' ? 'meals-empty' : self ? 'how-own' : 'how-hima'} ratio={kind === 'meals' ? 4 / 5 : 1} radius={14} style={{ width: sc(84) }} />
         <View style={{ flex: 1, gap: sc(6) }}>
           <Txt w={800} size={15}>
             {self ? L(kind === 'workout' ? 'selfWorkoutT' : 'selfMealsT') : L('title')}

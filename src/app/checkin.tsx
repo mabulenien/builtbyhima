@@ -1,4 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
+import { Visual } from '../components/Visual';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, TextInput, View } from 'react-native';
@@ -232,6 +233,20 @@ export default function CheckIn() {
 
       {/* the last check-in stays on show until the next one, with every past check-in by date */}
       <CheckinHistory />
+
+      {/* the very first check-in: say what it is for */}
+      {first ? (
+        <Card pad={10}>
+          <Row gap={12}>
+            <Visual name="checkin" ratio={4 / 5} radius={12} style={{ width: sc(84) }} />
+            <Txt size={12} muted style={{ flex: 1, lineHeight: sc(18) }}>
+              {ar
+                ? 'أول تسجيل متابعة: وزنك وقياساتك وصورك اليوم هي نقطة البداية. كل أسبوع بعدها نقارن بها.'
+                : 'Your first check-in: today\'s weight, measurements and photos are your starting point. Every week after is compared with them.'}
+            </Txt>
+          </Row>
+        </Card>
+      ) : null}
 
       <Rise i={0}>
         <Row gap={8} align="stretch">
