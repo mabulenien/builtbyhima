@@ -1,0 +1,25 @@
+# Starts an iPhone + Apple Watch build on EAS (profile production) from GitHub, so it doesn't need the MacBook.
+# Runs on a push to a claude/* branch whose last commit message contains [build], or by hand.
+# It only builds: nothing goes to Apple or to clients from here.
+# Needs the repository secret EXPO_TOKEN (expo.dev > Account settings > Access tokens).
+name: iOS build
+on:
+  push:
+    branches: ['claude/**']
+  workflow_dispatch:
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc --noEmit
+      - name: Start the build
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: npx -y eas-cli@latest build --platform ios --profile production --non-interactive --no-wait
