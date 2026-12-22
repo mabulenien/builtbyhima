@@ -6,7 +6,7 @@ import { ActivityIndicator, Alert, AppState, Image, Linking, Platform, ScrollVie
 
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
-import { Screen } from '../components/Screen';
+import { Screen, Toast } from '../components/Screen';
 import { iso, Txt } from '../components/Txt';
 import { Btn, Card, IconBtn, Press, Rise, Row } from '../components/ui';
 import { goBack } from '../data/nav';
@@ -313,10 +313,22 @@ export default function Pro() {
     setTimeout(() => router.push((login ? '/auth?mode=login' : '/onboarding') as never), 350);
   };
 
+  // where the subscription this Apple ID already pays for is, and how to get to it
+  const takenText = owner[pack] ? (owner[pack] === 'apple' ? L('ownerApple') : L('ownerEmail').replace('{e}', '\u2066' + owner[pack] + '\u2069')) : L('takenD');
+  const leave = () => signOut().then(() => router.replace('/welcome' as never));
+  // a clear box, not a small message: the card that explains it is at the top, far from the buy button
+  const tellTaken = () => {
+    if (Platform.OS === 'web') return showToast(takenText);
+    Alert.alert(L('takenT'), takenText, [
+      { text: L('signOut'), onPress: leave },
+      { text: 'OK', style: 'cancel' },
+    ]);
+  };
+
   const pay = async (id: string) => {
     if (!session) return needAccount(false);
     if (!iapAvailable() || !prod(id)) return showToast(L('storeOff'));
-    if (taken.includes(id.includes('.hima.') ? 'hima' : 'self')) return showToast(L('takenD'));
+    if (taken.includes(id.includes('.hima.') ? 'hima' : 'self')) return tellTaken();
     setBusy(true);
     const opened = await buy(id, session.user.id);
     if (!opened) {
@@ -467,6 +479,7 @@ export default function Pro() {
   );
 
   return (
+    <>
     <Screen
       gap={12}
     >
@@ -523,7 +536,7 @@ export default function Pro() {
               {L('takenT')}
             </Txt>
             <Txt size={12} muted style={{ marginTop: sc(4), lineHeight: sc(18) }}>
-              {owner[pack] ? (owner[pack] === 'apple' ? L('ownerApple') : L('ownerEmail').replace('{e}', '\u2066' + owner[pack] + '\u2069')) : L('takenD')}
+              {takenText}
             </Txt>
             {pack === 'self' ? (
               <View style={{ marginTop: sc(10), gap: sc(6) }}>
@@ -627,6 +640,11 @@ export default function Pro() {
               {n(summary)}
             </Txt>
           ) : null}
+          {!mine && taken.includes(pack) ? (
+            <Txt size={12} w={700} color={c.orange} align="center">
+              {L('takenT')}
+            </Txt>
+          ) : null}
           {!mine && store === 'none' ? (
             <Press onPress={loadStore} style={{ minHeight: 44, justifyContent: 'center' }}>
               <Txt size={12} w={700} color={c.orange} align="center">
@@ -669,6 +687,9 @@ export default function Pro() {
         </Card>
       ) : null}
     </Screen>
+      {/* on an iPhone this page is a sheet above the app, so the app's own message bar is hidden behind it */}
+      {Platform.OS === 'ios' ? <Toast /> : null}
+    </>
   );
 }
 
