@@ -1,0 +1,43 @@
+# Sends things to App Store Connect. Never submits for review: that is done by hand on Apple's page.
+# On a push to a claude/* branch, by the last commit message:
+#   [asc-check]  only reads what is at Apple (tests the key)
+#   [asc-shots]  uploads scripts/appstore/shots
+#   [asc-build]  uploads the newest finished EAS build to TestFlight
+# Needs the repository secrets ASC_KEY_P8 (the App Store Connect key "Claude") and EXPO_TOKEN.
+name: App Store
+on:
+  push:
+    branches: ['claude/**']
+env:
+  ASC_KEY_ID: FMA3YA3XAK
+  ASC_ISSUER_ID: eb64363c-5938-4b42-8dab-785a9f366ea6
+jobs:
+  store:
+    if: contains(github.event.head_commit.message, '[asc-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Pictures
+        if: ${{ !contains(github.event.head_commit.message, '[asc-build]') || contains(github.event.head_commit.message, '[asc-shots]') }}
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          MODE: ${{ contains(github.event.head_commit.message, '[asc-shots]') && 'upload' || 'check' }}
+        run: node scripts/appstore/shots.mjs "$MODE"
+      - name: Newest build to TestFlight
+        if: contains(github.event.head_commit.message, '[asc-build]')
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          npm ci --no-audit --no-fund
+          umask 077
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/key.p8"
+          # only here, not in the repo: eas.json is part of the fingerprint that decides which phones get an update
+          node -e 'const fs=require("fs"),j=JSON.parse(fs.readFileSync("eas.json"));Object.assign(j.submit.production.ios,{ascApiKeyPath:process.env.RUNNER_TEMP+"/key.p8",ascApiKeyId:process.env.ASC_KEY_ID,ascApiKeyIssuerId:process.env.ASC_ISSUER_ID});fs.writeFileSync("eas.json",JSON.stringify(j,null,2))'
+          npx -y eas-cli@latest submit --platform ios --profile production --latest --non-interactive --wait
+          rm -f "$RUNNER_TEMP/key.p8"
