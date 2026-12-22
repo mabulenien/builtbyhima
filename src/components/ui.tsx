@@ -413,7 +413,7 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
 }
 
 /** Segmented control, e.g. Dark / Light / Auto. */
-export function Seg<T extends string>({ options, value, onChange }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+export function Seg<T extends string>({ options, value, onChange, tight }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; /** three long labels on a phone */ tight?: boolean }) {
   const { c } = useUI();
   const d = useDir();
   return (
@@ -423,7 +423,7 @@ export function Seg<T extends string>({ options, value, onChange }: { options: {
         return (
           <Press key={o.value} onPress={() => onChange(o.value)} role="tab" state={{ selected: on }} accessibilityLabel={o.label}>
             {/* 38 + the 3 pt padding on each side = a 44 pt tall control */}
-            <View style={{ minHeight: 38, justifyContent: 'center', paddingHorizontal: sc(12), borderRadius: 999, backgroundColor: on ? c.fg : 'transparent' }}>
+            <View style={{ minHeight: 38, justifyContent: 'center', paddingHorizontal: sc(tight ? 9 : 12), borderRadius: 999, backgroundColor: on ? c.fg : 'transparent' }}>
               <Txt w={700} size={10.5} color={on ? c.bg : c.muted}>
                 {o.label}
               </Txt>

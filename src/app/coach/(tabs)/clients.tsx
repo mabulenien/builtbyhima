@@ -6,7 +6,7 @@ import { Chip, HScroll } from '../../../components/Build';
 import { ClientCard, FlagLine, Initials, shortDate, useWhen } from '../../../components/CoachUI';
 import { ActionBtn, DashHeader, DashPage, Panel, Tag, useWide, LoadError } from '../../../components/Dash';
 import { Icon } from '../../../components/Icon';
-import { SelfUsers } from '../../../components/SelfUsers';
+import { SelfUsers, useSelfUsers } from '../../../components/SelfUsers';
 import { Txt } from '../../../components/Txt';
 import { Bar, Card, Pill, Press, Row, Seg } from '../../../components/ui';
 import { adherence, ClientRow, daysSince, endedOn, expired, flags, matchesClient, needsYou, pkg, status, wipeOn } from '../../../data/coach';
@@ -29,11 +29,14 @@ export default function CoachClients() {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [sort, setSort] = useState<{ by: Sort; up: boolean }>({ by: 'status', up: true });
-  const [view, setView] = useState<'active' | 'expired'>('active');
+  const [view, setView] = useState<'active' | 'expired' | 'self'>('active');
+  const self = useSelfUsers();
+  const loadSelf = self.load;
   useFocusEffect(
     useCallback(() => {
       refresh();
-    }, [refresh]),
+      loadSelf();
+    }, [refresh, loadSelf]),
   );
   const pays = useMemo(() => byClient(payments), [payments]);
 
@@ -81,11 +84,13 @@ export default function CoachClients() {
   );
   const viewSeg = (
     <Seg
+      tight={!wide}
       value={view}
       onChange={setView}
       options={[
         { value: 'active', label: k('viewActive', { n: n(groups.all.length) }) },
         { value: 'expired', label: k('viewExpired', { n: n(groups.past.length) }) },
+        { value: 'self', label: k('viewSelf', { n: n(self.people?.length ?? 0) }) },
       ]}
     />
   );
@@ -141,9 +146,14 @@ export default function CoachClients() {
       />
       <LoadError />
 
-      {rows.length ? (
+      {rows.length || self.people?.length ? viewSeg : null}
+      {view === 'self' ? (
         <>
-          {viewSeg}
+          {wide ? null : search}
+          <SelfUsers people={self.people} failed={self.failed} retry={self.load} query={q} />
+        </>
+      ) : rows.length ? (
+        <>
           {wide ? null : search}
           {view === 'expired' ? null : wide ? <View style={{ flexDirection: d.row, gap: sc(7), flexWrap: 'wrap' }}>{chips}</View> : <HScroll>{chips}</HScroll>}
           {wide || view === 'expired' ? null : (
@@ -202,7 +212,6 @@ export default function CoachClients() {
           </Row>
         </Card>
       ) : null}
-      <SelfUsers wide={wide} />
     </DashPage>
   );
 }
