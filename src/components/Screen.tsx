@@ -66,11 +66,10 @@ export function Screen({
   const content = (
     <View style={[{ paddingHorizontal: sc(18), paddingTop: sc(6), gap: sc(gap), paddingBottom: bottom }, !scroll && { flex: 1 }, desk, style]}>
       {children}
-      {scroll && keys.space ? <View style={{ height: keys.space }} /> : null}
     </View>
   );
   return (
-    <View ref={keys.rootRef} style={{ flex: 1, backgroundColor: c.bg }}>
+    <View ref={keys.rootRef} onFocus={keys.onFocus} style={{ flex: 1, backgroundColor: c.bg }}>
     <KeyboardAvoidingView enabled={!scroll} behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, paddingTop: insets.top }}>
       {scroll ? (
         <ScrollView
@@ -84,6 +83,7 @@ export function Screen({
           }}
           onLayout={onScrollY ? (e) => onScrollY(null, e.nativeEvent.layout.height) : undefined}
           scrollEventThrottle={64}
+          contentInset={keys.inset}
           style={{ flex: 1 }}
           showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
           {content}

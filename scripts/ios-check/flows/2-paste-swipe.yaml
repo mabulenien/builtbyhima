@@ -12,3 +12,11 @@ appId: com.builtbyhima.app
 - waitForAnimationToEnd
 - takeScreenshot: 2-long-swiped
 - assertNotVisible: "Hide the keyboard"
+- tapOn: "See an example"
+- waitForAnimationToEnd
+- takeScreenshot: 2-long-example
+- tapOn: {point: "50%,70%"}
+- waitForAnimationToEnd
+- inputText: "x"
+- waitForAnimationToEnd
+- takeScreenshot: 2-long-example-typing

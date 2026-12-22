@@ -365,6 +365,7 @@ export default function Auth() {
   return (
     <Screen
       gap={14}
+      typingFooter={busy ? undefined : <Btn title={t(signup ? 'auth.create' : 'auth.login')} onPress={submit} />}
       footer={
         busy ? (
           <View style={{ paddingVertical: sc(14), alignItems: 'center' }}>

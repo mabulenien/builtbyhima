@@ -2,7 +2,6 @@ import { useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { TextInput, View } from 'react-native';
 
-import { useSwipeAway } from '../../components/KeyboardBar';
 import { Screen } from '../../components/Screen';
 import { Label, Txt } from '../../components/Txt';
 import { Btn, Card, CheckDot, Divider, IconBtn, Pill, Press, Rise, Row, success } from '../../components/ui';
@@ -21,7 +20,6 @@ export default function CoachImport() {
   const k = useK();
   const coach = useCoach();
   const row = coach.client(clientId);
-  const swipeAway = useSwipeAway();
   const [text, setText] = useState('');
   const [read, setRead] = useState<Parsed | null>(null);
   const [useW, setUseW] = useState(true);
@@ -99,20 +97,20 @@ export default function CoachImport() {
           <Txt size={12.5} muted style={{ lineHeight: sc(19) }}>
             {k('importHow')}
           </Txt>
-          <View {...swipeAway}>
-            <TextInput
-              value={text}
-              onChangeText={setText}
-              placeholder={k('importPh')}
-              placeholderTextColor={c.muted}
-              multiline
-              autoCorrect={false}
-              autoCapitalize="none"
-              accessibilityLabel={k('importTitle')}
-              textAlignVertical="top"
-              style={{ color: c.fg, fontFamily: ar ? 'Cairo_400Regular' : 'Inter_400Regular', fontSize: sc(13), minHeight: sc(300), maxHeight: sc(420), paddingVertical: sc(12), paddingHorizontal: sc(12), borderRadius: sc(16), borderWidth: 1, borderColor: c.cardBorder, backgroundColor: c.panel }}
-            />
-          </View>
+          <TextInput
+            value={text}
+            onChangeText={setText}
+            placeholder={k('importPh')}
+            placeholderTextColor={c.muted}
+            multiline
+            // the box grows with the text and the PAGE scrolls, so a swipe on it hides the keyboard too
+            scrollEnabled={false}
+            autoCorrect={false}
+            autoCapitalize="none"
+            accessibilityLabel={k('importTitle')}
+            textAlignVertical="top"
+            style={{ color: c.fg, fontFamily: ar ? 'Cairo_400Regular' : 'Inter_400Regular', fontSize: sc(13), minHeight: sc(300), paddingVertical: sc(12), paddingHorizontal: sc(12), borderRadius: sc(16), borderWidth: 1, borderColor: c.cardBorder, backgroundColor: c.panel }}
+          />
           <Btn title={k('importRead')} style={{ opacity: text.trim() ? 1 : 0.45 }} onPress={() => (text.trim() ? go() : undefined)} />
           <Row gap={8}>
             <Btn ghost small stretch style={{ flex: 1 }} title={k('importExample')} onPress={() => setText(PLAN_EXAMPLE)} />

@@ -5,7 +5,6 @@ import { TextInput, View } from 'react-native';
 import { Finder, Sheet, StepPage } from '../../components/Build';
 import { FoodThumb } from '../../components/FoodThumb';
 import { Icon } from '../../components/Icon';
-import { useSwipeAway } from '../../components/KeyboardBar';
 import { Label, Txt } from '../../components/Txt';
 import { Btn, Card, Press, Row, success, tap } from '../../components/ui';
 import { type Food, amountText, foodFinder } from '../../data/foods';
@@ -87,7 +86,6 @@ export default function PastePlan() {
   const d = useDir();
   const ar = lang === 'ar';
 
-  const swipeAway = useSwipeAway();
   const [text, setText] = useState('');
   const [step, setStep] = useState(1);
   // the workout as read: the week (names, cardio, rest days) and one row per exercise
@@ -402,20 +400,20 @@ export default function PastePlan() {
       >
         {step === 1 ? (
           <>
-            <View {...swipeAway}>
-              <TextInput
-                value={text}
-                onChangeText={setText}
-                placeholder={meals ? b('pPhM') : b('pPhW')}
-                placeholderTextColor={c.muted}
-                multiline
-                autoCorrect={false}
-                autoCapitalize="none"
-                accessibilityLabel={b('pPasteQ')}
-                textAlignVertical="top"
-                style={{ color: c.fg, fontFamily: ar ? 'Cairo_400Regular' : 'Inter_400Regular', fontSize: sc(13.5), minHeight: sc(280), maxHeight: sc(420), paddingVertical: sc(12), paddingHorizontal: sc(12), borderRadius: sc(16), borderWidth: 1, borderColor: c.cardBorder, backgroundColor: c.panel, textAlign: d.start }}
-              />
-            </View>
+            <TextInput
+              value={text}
+              onChangeText={setText}
+              placeholder={meals ? b('pPhM') : b('pPhW')}
+              placeholderTextColor={c.muted}
+              multiline
+              // the box grows with the text and the PAGE scrolls, so a swipe on it hides the keyboard too
+              scrollEnabled={false}
+              autoCorrect={false}
+              autoCapitalize="none"
+              accessibilityLabel={b('pPasteQ')}
+              textAlignVertical="top"
+              style={{ color: c.fg, fontFamily: ar ? 'Cairo_400Regular' : 'Inter_400Regular', fontSize: sc(13.5), minHeight: sc(280), paddingVertical: sc(12), paddingHorizontal: sc(12), borderRadius: sc(16), borderWidth: 1, borderColor: c.cardBorder, backgroundColor: c.panel, textAlign: d.start }}
+            />
             <Row gap={8}>
               <Btn ghost small stretch style={{ flex: 1 }} title={b('pExample')} onPress={() => setText(meals ? (ar ? EXAMPLE_M_AR : EXAMPLE_M) : ar ? EXAMPLE_W_AR : EXAMPLE_W)} />
               {text ? <Btn ghost small stretch style={{ flex: 1 }} title={b('pClear')} onPress={() => setText('')} /> : null}

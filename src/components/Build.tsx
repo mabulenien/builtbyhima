@@ -52,7 +52,7 @@ export function StepPage({
   const keys = useKeyboardBar(scroll);
   const button = <Btn title={busy ? b('saving') : (nextLabel ?? b('next'))} onPress={busy ? undefined : onNext} />;
   return (
-    <View ref={keys.rootRef} style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
+    <View ref={keys.rootRef} onFocus={keys.onFocus} style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
       <View style={{ paddingHorizontal: sc(18), paddingTop: sc(6), paddingBottom: sc(6), gap: sc(10) }}>
         <Row between>
           <IconBtn name="back" mirror onPress={onBack} label={b('back')} />
@@ -68,7 +68,7 @@ export function StepPage({
           ))}
         </View>
       </View>
-      <ScrollView ref={scroll} onScroll={(e) => keys.onScrollY(e.nativeEvent.contentOffset.y)} scrollEventThrottle={64} style={{ flex: 1 }} scrollEnabled={!still} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
+      <ScrollView ref={scroll} onScroll={(e) => keys.onScrollY(e.nativeEvent.contentOffset.y)} scrollEventThrottle={64} contentInset={keys.inset} style={{ flex: 1 }} scrollEnabled={!still} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
         <View style={{ paddingHorizontal: sc(18), paddingTop: sc(16), paddingBottom: sc(24), gap: sc(12) }}>
           <View style={{ gap: sc(4) }}>
             <Txt v="display" size={24} style={{ lineHeight: sc(24) * (d.rtl ? 1.5 : 1.2) }}>
@@ -81,7 +81,6 @@ export function StepPage({
             ) : null}
           </View>
           {children}
-          {keys.space ? <View style={{ height: keys.space }} /> : null}
         </View>
       </ScrollView>
       {keys.typing ? null : <View style={{ paddingHorizontal: sc(18), paddingTop: sc(8), paddingBottom: insets.bottom + sc(12) }}>{button}</View>}
@@ -308,7 +307,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const keys = useKeyboardBar(scroll);
   return (
-    <View ref={keys.rootRef} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: c.bg, paddingTop: insets.top, zIndex: 20 }}>
+    <View ref={keys.rootRef} onFocus={keys.onFocus} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: c.bg, paddingTop: insets.top, zIndex: 20 }}>
       {/* a long title wraps or shrinks; it never pushes Done off the screen (owner, Dec 21) */}
       <Row between gap={10} style={{ paddingHorizontal: sc(18), paddingTop: sc(6), paddingBottom: sc(10) }}>
         <Txt v="display" size={20} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7} style={{ flex: 1 }}>
@@ -316,8 +315,8 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
         </Txt>
         <Btn small title={b('done')} onPress={onClose} />
       </Row>
-      <ScrollView ref={scroll} onScroll={(e) => keys.onScrollY(e.nativeEvent.contentOffset.y)} scrollEventThrottle={64} style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
-        <View style={{ paddingHorizontal: sc(18), paddingBottom: insets.bottom + sc(24) + keys.space, gap: sc(10) }}>{children}</View>
+      <ScrollView ref={scroll} onScroll={(e) => keys.onScrollY(e.nativeEvent.contentOffset.y)} scrollEventThrottle={64} contentInset={keys.inset} style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
+        <View style={{ paddingHorizontal: sc(18), paddingBottom: insets.bottom + sc(24), gap: sc(10) }}>{children}</View>
       </ScrollView>
       {keys.bar()}
     </View>

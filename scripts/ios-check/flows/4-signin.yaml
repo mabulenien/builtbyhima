@@ -4,16 +4,14 @@ appId: com.builtbyhima.app
 - extendedWaitUntil: {visible: "T-paste", timeout: 60000}
 - tapOn: "T-signin"
 - waitForAnimationToEnd
-- takeScreenshot: 4-signin-start
 - tapOn: {text: "Email", index: 1}
 - extendedWaitUntil: {visible: "Hide the keyboard", timeout: 8000}
 - waitForAnimationToEnd
 - takeScreenshot: 4-signin-email
-- tapOn: {text: "Password", index: 1}
-- extendedWaitUntil: {visible: "Hide the keyboard", timeout: 8000}
-- waitForAnimationToEnd
-- takeScreenshot: 4-signin-password
-- swipe: {start: "50%,45%", end: "50%,58%", duration: 250}
+- swipe: {start: "50%,20%", end: "50%,32%", duration: 250}
 - waitForAnimationToEnd
 - assertNotVisible: "Hide the keyboard"
-- takeScreenshot: 4-signin-swiped
+- tapOn: {text: "Type the password again", index: 1}
+- extendedWaitUntil: {visible: "Hide the keyboard", timeout: 8000}
+- waitForAnimationToEnd
+- takeScreenshot: 4-signin-last-box

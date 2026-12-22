@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Dimensions, Easing, type GestureResponderEvent, Keyboard, type LayoutChangeEvent, Platform, type ScrollView, TextInput, View } from 'react-native';
+import { Animated, Dimensions, Easing, Keyboard, type LayoutChangeEvent, Platform, type ScrollView, TextInput, View } from 'react-native';
 
 import { useUI } from '../state/app';
 import { sc } from '../theme/scale';
@@ -11,8 +11,8 @@ import { Press } from './ui';
 // Swiping the page does the same (keyboardDismissMode="on-drag" on every page).
 
 /**
- * One page with boxes to type in. Give `rootRef` to the page's outer view, `onScrollY` the scroll position,
- * add `space` to the bottom of what scrolls, and draw `bar(button)` last.
+ * One page with boxes to type in. Give `rootRef` and `onFocus` to the page's outer view, `inset` to the scroll view
+ * (as contentInset) and `onScrollY` its position, and draw `bar(button)` last.
  */
 export function useKeyboardBar(scrollRef: React.RefObject<React.ComponentRef<typeof ScrollView> | null>) {
   const { c, lang } = useUI();
@@ -21,11 +21,22 @@ export function useKeyboardBar(scrollRef: React.RefObject<React.ComponentRef<typ
   const [up, setUp] = useState<{ bottom: number } | null>(null);
   const [height, setHeight] = useState(0);
   const h = useRef(0);
+  const reveal = useRef(() => {});
   const slide = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (Platform.OS !== 'ios') return;
     let top = 0;
+    // the phone scrolls the box being typed in to just above the keyboard; the bar needs its own room.
+    // A tall text box is left alone while its top is visible (the phone follows the cursor in it).
+    reveal.current = () => {
+      const box = TextInput.State.currentlyFocusedInput();
+      if (!box) return;
+      box.measureInWindow((_x, by, _w, bh) => {
+        const under = by + Math.min(bh, sc(90)) - (top - h.current - sc(8));
+        if (under > 0) scrollRef.current?.scrollTo({ y: y.current + under, animated: true });
+      });
+    };
     const show = Keyboard.addListener('keyboardWillShow', (e) => {
       top = e.endCoordinates.screenY;
       const place = (bottomEdge: number) => {
@@ -41,15 +52,7 @@ export function useKeyboardBar(scrollRef: React.RefObject<React.ComponentRef<typ
       if (rootRef.current) rootRef.current.measureInWindow((_x, py, _w, ph) => place(py + ph));
       else place(Dimensions.get('window').height);
     });
-    // the phone scrolls the box being typed in to just above the keyboard; the bar needs its own room
-    const shown = Keyboard.addListener('keyboardDidShow', () => {
-      const box = TextInput.State.currentlyFocusedInput();
-      if (!box) return;
-      box.measureInWindow((_x, by, _w, bh) => {
-        const under = by + bh - (top - h.current - sc(8));
-        if (under > 0) scrollRef.current?.scrollTo({ y: y.current + Math.min(under, h.current + sc(8)), animated: true });
-      });
-    });
+    const shown = Keyboard.addListener('keyboardDidShow', () => reveal.current());
     const hide = Keyboard.addListener('keyboardWillHide', () => setUp(null));
     return () => {
       show.remove();
@@ -64,6 +67,11 @@ export function useKeyboardBar(scrollRef: React.RefObject<React.ComponentRef<typ
   }, []);
   const onScrollY = useCallback((v: number) => {
     y.current = v;
+  }, []);
+
+  // going from one box to the next while the keyboard is already up
+  const onFocus = useCallback(() => {
+    setTimeout(() => reveal.current(), 80);
   }, []);
 
   const bar = (button?: React.ReactNode) =>
@@ -84,24 +92,5 @@ export function useKeyboardBar(scrollRef: React.RefObject<React.ComponentRef<typ
       </Animated.View>
     ) : null;
 
-  return { rootRef, onScrollY, typing: !!up, space: up ? height : 0, bar };
-}
-
-/**
- * For a long text box: it takes the finger itself, so the page never feels the swipe. Spread the result on the
- * view around the box: a quick swipe down puts the keyboard away (a slow drag still moves the text or the cursor).
- */
-export function useSwipeAway() {
-  const from = useRef<{ y: number; t: number } | null>(null);
-  return {
-    onTouchStart: (e: GestureResponderEvent) => {
-      from.current = { y: e.nativeEvent.pageY, t: Date.now() };
-    },
-    onTouchMove: (e: GestureResponderEvent) => {
-      const f = from.current;
-      if (!f || e.nativeEvent.pageY - f.y < sc(50)) return;
-      from.current = null;
-      if (Date.now() - f.t < 500) Keyboard.dismiss();
-    },
-  };
+  return { rootRef, onFocus, onScrollY, typing: !!up, inset: up ? { bottom: up.bottom + height } : undefined, bar };
 }

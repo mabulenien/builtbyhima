@@ -5,6 +5,8 @@ appId: com.builtbyhima.app
 - tapOn: "T-supplements"
 - waitForAnimationToEnd
 - takeScreenshot: 6-supp-start
-- tapOn: {text: "Add.*", index: 0}
+- tapOn: "Add a supplement"
+- waitForAnimationToEnd
+- tapOn: {point: "50%,60%"}
 - waitForAnimationToEnd
 - takeScreenshot: 6-supp-form
