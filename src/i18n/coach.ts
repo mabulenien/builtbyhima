@@ -27,6 +27,104 @@ const text = {
   weekOnTrack: ['On track', 'على المسار'],
   seeAll: ['See all', 'عرض الكل'],
 
+  // new warnings (Dec 22): what a list of check-ins and messages does not show
+  fReplyH: ['Read, waiting for your answer for {n} h', 'قُرئت وتنتظر ردّك منذ {n:ساعة|ساعتين|ساعات|ساعة|ساعة}'],
+  fReplyD: ['Read, waiting for your answer for {n} days', 'قُرئت وتنتظر ردّك منذ {n:يوم واحد|يومين|أيام|يوماً|يوم}'],
+  fQuiet: ['Has not opened the app for {n} days', 'لم يفتح التطبيق منذ {n:يوم واحد|يومين|أيام|يوماً|يوم}'],
+  fSignedOut: ['Is signed out of the app', 'خرج من حسابه في التطبيق'],
+  fFood: ['Ticked only {n}% of the meals in 3 days', 'سجّل {n}% فقط من الوجبات في 3 أيام'],
+  fLowEnergy: ['Low energy in the last check-in', 'طاقة منخفضة في آخر قياس'],
+  fLowSleep: ['Poor sleep in the last check-in', 'نوم سيئ في آخر قياس'],
+  fHighStress: ['High stress in the last check-in', 'توتر مرتفع في آخر قياس'],
+  fToughWeek: ['A hard week: check energy, sleep and stress', 'أسبوع صعب: راجع الطاقة والنوم والتوتر'],
+  fOldPlan: ['Same workout plan for {n} weeks', 'خطة التمرين نفسها منذ {n:أسبوع|أسبوعين|أسابيع|أسبوعاً|أسبوع}'],
+
+  // Today: the to-do list, by job
+  todoTitle: ['To do', 'المهام'],
+  todoCount: ['{n} open', '{n} مفتوحة'],
+  byJob: ['By job', 'حسب المهمة'],
+  byClientSeg: ['By client', 'حسب العميل'],
+  gAnswer: ['Waiting for you', 'بانتظارك'],
+  gSlipping: ['Clients slipping', 'عملاء يتراجعون'],
+  gMoney: ['Money', 'المال'],
+  gKnow: ['Good to know', 'للعلم'],
+  jobsClear: ['Checked, nothing there', 'تمت المراجعة، لا شيء هنا'],
+  jPlan: ['Plans to make', 'خطط مطلوبة'],
+  jReview: ['Check-ins to review', 'قياسات للمراجعة'],
+  jUnread: ['New messages', 'رسائل جديدة'],
+  jReply: ['Read but not answered', 'مقروءة بلا رد'],
+  jReports: ['Reported posts', 'منشورات مبلَّغ عنها'],
+  jReportsN: ['{n} to look at', '{n} للمراجعة'],
+  jLate: ['Late check-ins', 'قياسات متأخرة'],
+  jInactive: ['Not training', 'لا يتمرّنون'],
+  jFood: ['Not following the food', 'لا يلتزمون بالوجبات'],
+  jQuiet: ['Not opening the app', 'لا يفتحون التطبيق'],
+  jSlip: ['Slips and make-ups', 'تقصير وتعويض'],
+  jTough: ['Having a hard week', 'يمرّون بأسبوع صعب'],
+  jRenew: ['Packages ending or ended', 'باقات تنتهي أو انتهت'],
+  jPending: ['Payments to confirm', 'مدفوعات للتأكيد'],
+  jPendingD: ['Pending since {d}', 'معلّقة منذ {d}'],
+  jUnpaid: ['Training with no payment recorded', 'يتدرّبون بلا دفعة مسجّلة'],
+  jUnpaidD: ['Record the payment', 'سجّل الدفعة'],
+  jInvites: ['Activated but never signed up', 'فُعّلوا ولم يسجّلوا'],
+  jInviteD: ['Activated {d}, no account yet', 'فُعّل {d}، بلا حساب حتى الآن'],
+  jSelf: ['Coach yourself: leaving or ending', 'درّب نفسك: يغادرون أو ينتهون'],
+  jSelfStops: ['Turned off renewal. Ends {d}', 'أوقف التجديد. ينتهي {d}'],
+  jSelfTrialStops: ['Cancelled in the free trial. Ends {d}', 'ألغى أثناء التجربة. تنتهي {d}'],
+  jSelfTrialEnds: ['Free trial ends {d}', 'تنتهي التجربة المجانية {d}'],
+  jSelfEnded: ['Ended {d}', 'انتهى {d}'],
+  jDue: ['Check-in day is today', 'يوم القياس اليوم'],
+  jDueD: ['Their check-in is due today', 'موعد قياسهم اليوم'],
+  jOldPlan: ['Plans due for a change', 'خطط حان تغييرها'],
+  jSetup: ['Sign-up not finished, or no package', 'لم يكملوا التسجيل أو بلا باقة'],
+  jErrors: ['App problems on phones', 'مشكلات التطبيق على الهواتف'],
+  jErrorsN: ['The app had a problem for {n} people this week', 'واجه {n:شخص واحد|شخصان|أشخاص|شخصاً|شخص} مشكلة هذا الأسبوع'],
+  noReply: ['No reply needed', 'لا يحتاج رداً'],
+
+  // Today: what happened
+  feedTitle: ['What happened', 'ماذا حدث'],
+  feedNone: ['Nothing in the last 14 days', 'لا شيء في آخر 14 يوماً'],
+  feedMore: ['Show more', 'عرض المزيد'],
+  feedTest: ['test', 'تجربة'],
+  evJoin: ['Opened an account', 'فتح حساباً'],
+  evJoinSelf: ['Opened an account · Coach yourself', 'فتح حساباً · درّب نفسك'],
+  evCheckin: ['Sent a check-in · {n} kg', 'أرسل قياساً · {n} كجم'],
+  evMsg1: ['Sent a message', 'أرسل رسالة'],
+  evMsg: ['Sent {n} messages', 'أرسل {n:رسالة|رسالتين|رسائل|رسالة|رسالة}'],
+  evWorkout: ['Trained · {n} sets', 'تمرّن · {n:مجموعة واحدة|مجموعتان|مجموعات|مجموعة|مجموعة}'],
+  evPay: ['Paid {v}', 'دفع {v}'],
+  evPending: ['Payment pending · {v}', 'دفعة معلّقة · {v}'],
+  evPayBack: ['Refunded {v}', 'استُرد {v}'],
+  evSubMonth: ['Bought Coach yourself, monthly', 'اشترى درّب نفسك، شهري'],
+  evSubYear: ['Bought Coach yourself, yearly', 'اشترى درّب نفسك، سنوي'],
+  evTrial: ['Started the free trial', 'بدأ التجربة المجانية'],
+  evCancel: ['Turned off renewal', 'أوقف التجديد'],
+  evRefund: ['Got a refund from Apple', 'استرد المبلغ من Apple'],
+  evInbody: ['Added an InBody scan · {n}% fat', 'أضاف قياس InBody · دهون {n}%'],
+  evInbody0: ['Added an InBody scan', 'أضاف قياس InBody'],
+  evSlip: ['Slipped and picked a make-up', 'قصّر واختار تعويضاً'],
+  evPost: ['Posted in the community', 'نشر في المجتمع'],
+
+  // client page: the app on their phone
+  lastOpen: ['Last opened the app', 'آخر فتح للتطبيق'],
+  signedOut: ['signed out', 'خرج من حسابه'],
+  pushOn: ['Notifications', 'الإشعارات'],
+  on: ['On', 'مفعّلة'],
+  off: ['Off', 'متوقفة'],
+  workoutSet: ['Workout plan last changed', 'آخر تغيير لخطة التمرين'],
+  mealsSet: ['Meal plan last changed', 'آخر تغيير لخطة الوجبات'],
+
+  // Coach yourself on Today and in Money
+  kpiSelf: ['Coach yourself', 'درّب نفسك'],
+  kpiSelfSub: ['paying · {t} on trial · {a} in all', 'يدفعون · {t} تجربة · {a} إجمالاً'],
+  selfMoneyMonth: ['About, per month', 'تقريباً في الشهر'],
+  selfMoneyD: ['App Store price, before Apple’s share. Yearly is spread over 12 months. Not added to the totals above.', 'سعر App Store قبل حصة Apple. السنوي موزّع على 12 شهراً. غير مضاف إلى المجاميع أعلاه.'],
+  selfMoneyTests: ['Test purchases not counted: {n}', 'مشتريات تجريبية غير محسوبة: {n}'],
+  selfPayingM: ['Paying monthly', 'يدفعون شهرياً'],
+  selfPayingY: ['Paying yearly', 'يدفعون سنوياً'],
+  selfOnTrial: ['On the free trial', 'في التجربة المجانية'],
+  selfLeaving: ['Turned off renewal', 'أوقفوا التجديد'],
+
   // reasons a client needs attention
   fReview: ['New check-in to review', 'قياس جديد للمراجعة'],
   fReviewN: ['{n} check-ins to review', '{n:قياس واحد|قياسان|قياسات|قياساً|قياس} للمراجعة'],
@@ -567,6 +665,8 @@ export function useK() {
         s = s.replace(new RegExp(`\\{${v}:([^}]+)\\}`), (_m, forms: string) => arCount(vars[v], forms.split('|')));
         s = s.replace(`{${v}}`, String(vars[v]));
       }
+    // English: "1 days" reads wrong
+    if (lang !== 'ar') s = s.replace(/(^|[^\d.,])1 (day|week|message|check-in|set|meal|renewal|workout)s\b/g, (_m, before: string, noun: string) => `${before}1 ${noun}`);
     return s;
   };
 }

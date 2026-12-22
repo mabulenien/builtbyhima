@@ -2,8 +2,10 @@ import { router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
+import { Chip, HScroll } from '../../../components/Build';
 import { Initials, shortDate } from '../../../components/CoachUI';
 import { ActionBtn, BarChart, Cols, DashHeader, DashPage, Empty, Kpi, Panel, SplitBar, Tag, TileGrid, useWide, LoadError } from '../../../components/Dash';
+import { SelfMoney } from '../../../components/SelfMoney';
 import { Txt } from '../../../components/Txt';
 import { Divider, IconBtn, Pill, Press, Rise, Row, Seg } from '../../../components/ui';
 import { byClient, byMonth, change, currenciesOf, MONTHS_AR, MONTHS_EN, Currency, expected, METHODS, money, monthlyRun, monthToDate, monthTotal, Payment, renewalRate, renewals, renewalsIn, totals, yearTotal } from '../../../data/money';
@@ -223,12 +225,14 @@ export default function CoachMoney() {
         kicker={k('moneyKicker')}
         right={
           <>
-            {curs.length > 1 ? <Seg options={curs.map((x) => ({ value: x, label: x }))} value={cur} onChange={setPick} /> : null}
+            {curs.length > 1 && curs.length <= 3 ? <Seg options={curs.map((x) => ({ value: x, label: x }))} value={cur} onChange={setPick} /> : null}
             {wide ? <ActionBtn icon="plus" label={k('recordPayment')} onPress={() => router.push('/coach/payment' as never)} /> : <IconBtn name="plus" label={k('recordPayment')} onPress={() => router.push('/coach/payment' as never)} />}
           </>
         }
       />
       <LoadError />
+      {/* clients pay in their own currency: past three they no longer fit beside the title */}
+      {curs.length > 3 ? <HScroll>{curs.map((x) => <Chip key={x} label={x} on={x === cur} onPress={() => setPick(x)} />)}</HScroll> : null}
 
       {loaded || payments.length ? (
         <>
@@ -252,6 +256,7 @@ export default function CoachMoney() {
             <Cols cols={[1, 1]}>
               <View style={{ gap: sc(14) }}>
                 {renewPanel}
+                <SelfMoney />
                 {best}
                 {methods}
               </View>

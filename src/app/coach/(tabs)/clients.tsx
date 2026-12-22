@@ -1,5 +1,5 @@
-import { router, useFocusEffect } from 'expo-router';
-import React, { useCallback, useMemo, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { TextInput, View } from 'react-native';
 
 import { Chip, HScroll } from '../../../components/Build';
@@ -30,6 +30,13 @@ export default function CoachClients() {
   const [filter, setFilter] = useState<Filter>('all');
   const [sort, setSort] = useState<{ by: Sort; up: boolean }>({ by: 'status', up: true });
   const [view, setView] = useState<'active' | 'expired' | 'self'>('active');
+  // opened from Today on one list ("?view=self"): shown once, then the switch is the coach's again
+  const { view: asked } = useLocalSearchParams<{ view?: string }>();
+  useEffect(() => {
+    if (asked !== 'self') return;
+    setView('self');
+    router.setParams({ view: undefined });
+  }, [asked]);
   const self = useSelfUsers();
   const loadSelf = self.load;
   useFocusEffect(

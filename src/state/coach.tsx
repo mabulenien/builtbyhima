@@ -28,6 +28,7 @@ import {
   demoSlips,
   type Slip,
 } from "../data/coach";
+import { Board, demoBoard, NO_BOARD } from "../data/board";
 import { demoPayments, Payment } from "../data/money";
 import type { PlanDay } from "../data/plan";
 import type { Meal } from "../data/sample";
@@ -48,6 +49,10 @@ type Ctx = {
   weights: Record<string, WeighIn[]>;
   /** slips and make-ups of the last 2 weeks, newest first */
   slips: Slip[];
+  /** what the list does not say: last opens, unused invites, app problems, what happened */
+  board: Board;
+  /** the client's last message needs no answer (until they write again) */
+  replyOk: (clientId: string) => void;
   /** the first load has finished */
   loaded: boolean;
   /** the last load failed and nothing was loaded before (show an error with retry, not "0 clients") */
@@ -169,6 +174,9 @@ export async function openReports(): Promise<ReportRow[]> {
 /** A sample reported post, so the coach can see the review screen in the preview. */
 export const DEMO_REPORT_ID = "demo-report-1";
 
+/** client id -> the message (its time) the coach marked "no reply needed", kept on this phone. */
+const REPLY_OK_KEY = "bbh:reply-ok";
+
 const sortPays = (list: Payment[]) =>
   [...list].sort(
     (a, b) =>
@@ -239,6 +247,18 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
   const [weights, setWeights] = useState<Record<string, WeighIn[]>>({});
   const [slips, setSlips] = useState<Slip[]>([]);
   const [reports, setReports] = useState(0);
+  const [board, setBoard] = useState<Board>(NO_BOARD);
+  const [replied, setReplied] = useState<Record<string, string>>({});
+  useEffect(() => {
+    AsyncStorage.getItem(REPLY_OK_KEY).then(
+      (v) => {
+        try {
+          setReplied(v ? JSON.parse(v) : {});
+        } catch {}
+      },
+      () => {},
+    );
+  }, []);
   const [renewIds, setRenewIds] = useState<Record<string, true>>({});
   const demoReportOpen = useRef(true);
   useEffect(() => {
@@ -311,6 +331,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
         }));
       setWeights(w);
       setSlips(demoSlips(store.rows));
+      setBoard(demoBoard(store.rows));
       setLoadError(false);
       loadedRef.current = true;
       setLoaded(true);
@@ -321,8 +342,16 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       setPayments([]);
       setWeights({});
       setSlips([]);
+      setBoard(NO_BOARD);
       return;
     }
+    // beside the list: a server without it, or a failed call, only leaves the extra warnings out
+    supabase.rpc("coach_board").then(
+      ({ data, error }) => {
+        if (!error && data) setBoard({ ...NO_BOARD, ...(data as Partial<Board>) });
+      },
+      () => {},
+    );
     let o: { data: Record<string, unknown>[]; error: unknown };
     let p: { data: Payment[]; error: unknown };
     let w: { data: unknown[]; error: unknown };
@@ -849,18 +878,33 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       const cur = newest.get(x.client_id);
       if (!cur || x.made > cur.made) newest.set(x.client_id, x);
     }
-    const withSlips = newest.size ? rows.map((r) => (newest.has(r.id) ? { ...r, last_slip: newest.get(r.id)! } : r)) : rows;
+    const watch = new Map(board.watch.map((x) => [x.id, x]));
+    const full = rows.map((r) => ({
+      ...r,
+      ...(newest.has(r.id) ? { last_slip: newest.get(r.id)! } : {}),
+      ...(watch.has(r.id) ? { watch: watch.get(r.id)! } : {}),
+      reply_ok: !!r.last_message_at && replied[r.id] === r.last_message_at,
+    }));
+    const replyOk = (clientId: string) => {
+      const at = client(clientId)?.last_message_at;
+      if (!at) return;
+      const next = { ...replied, [clientId]: at };
+      setReplied(next);
+      AsyncStorage.setItem(REPLY_OK_KEY, JSON.stringify(next)).catch(() => {});
+    };
     return {
       isCoach,
       demo,
-      rows: withSlips,
+      rows: full,
+      board,
+      replyOk,
       payments,
       weights,
       slips,
       loaded,
       loadError,
       refresh,
-      client,
+      client: (id: string) => full.find((r) => r.id === id),
       loadClient,
       review,
       savePackage,
@@ -888,7 +932,7 @@ export function CoachProvider({ children }: { children: React.ReactNode }) {
       touched,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, payments, weights, slips, loaded, loadError, demo, isCoach, refresh, patch, renewIds, setRenewId, reports, refreshReports, app.lang]);
+  }, [rows, payments, weights, slips, board, replied, loaded, loadError, demo, isCoach, refresh, patch, renewIds, setRenewId, reports, refreshReports, app.lang]);
 
   return (
     <CoachContext.Provider value={value}>{children}</CoachContext.Provider>

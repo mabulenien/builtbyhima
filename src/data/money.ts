@@ -4,7 +4,7 @@
 
 import { addDays, ARCHIVE_DAYS, ClientRow, DAY_MS, daysSince, pkg, ymd } from './coach';
 
-export const CURRENCIES = ['EGP', 'USD', 'SAR', 'AED', 'KWD', 'QAR', 'BHD', 'OMR'] as const;
+export const CURRENCIES = ['EGP', 'USD', 'EUR', 'GBP', 'SAR', 'AED', 'KWD', 'QAR', 'BHD', 'OMR'] as const;
 export type Currency = (typeof CURRENCIES)[number];
 export const METHODS = ['instapay', 'vodafone', 'paymob', 'bank', 'cash', 'card', 'other', 'apple'] as const;
 /** What the coach can pick when recording a payment by hand ('apple' is written by the server from App Store purchases). */
@@ -34,7 +34,7 @@ export const MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل'
 /** Percent change from `prev` to `now` (null when there is nothing to compare). */
 export const change = (now: number, prev: number) => (prev > 0 ? (now - prev) / prev : null);
 
-const SYMBOL: Partial<Record<Currency, string>> = { USD: '$' };
+const SYMBOL: Partial<Record<Currency, string>> = { USD: '$', EUR: '€', GBP: '£' };
 
 /** Currencies split in 1000 (fils / baisa): amounts keep 3 decimals. */
 export const DECIMALS3: readonly Currency[] = ['KWD', 'BHD', 'OMR'];

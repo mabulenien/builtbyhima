@@ -681,6 +681,18 @@ export default function CoachClient() {
       <Rise i={8} style={{ gap: sc(8) }}>
         <Label>{k('about')}</Label>
         <Card padV={2} padH={12}>
+          {row.watch ? (
+            <>
+              {info(k('lastOpen'), row.watch.last_open ? when.stamp(row.watch.last_open) : k('signedOut'))}
+              <Divider />
+              {info(k('pushOn'), k(row.watch.push_on ? 'on' : 'off'))}
+              <Divider />
+              {info(k('workoutSet'), when.ago(row.watch.workout_at))}
+              <Divider />
+              {info(k('mealsSet'), when.ago(row.watch.meals_at))}
+              <Divider />
+            </>
+          ) : null}
           {info(k('height'), row.height_cm != null ? `${n(row.height_cm)} ${k('cm')}` : '–')}
           <Divider />
           {info(k('startWeight'), row.start_weight_kg != null ? `${n(row.start_weight_kg)} ${k('kg')}` : '–')}

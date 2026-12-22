@@ -271,7 +271,7 @@ export function Kpi({ icon, label, value, sub, delta, good, spark, tone, onPress
   const wide = useWide();
   const accent = tone === 'red' ? c.red : tone === 'orange' ? c.orange : tone === 'lime' ? c.limeText : c.fg;
   const body = (
-    <View style={{ borderRadius: sc(18), backgroundColor: c.panel, borderWidth: 1, borderColor: tone === 'lime' ? c.hlBorder : c.cardBorder, padding: sc(wide ? 14 : 12), gap: sc(6), minHeight: sc(wide ? 118 : 112) }}>
+    <View style={{ borderRadius: sc(18), backgroundColor: c.panel, borderWidth: 1, borderColor: tone === 'lime' ? c.hlBorder : c.cardBorder, padding: sc(wide ? 14 : 12), gap: sc(6), minHeight: sc(wide ? 118 : 112), flexGrow: 1 }}>
       <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(7) }}>
         <View style={{ width: sc(22), height: sc(22), borderRadius: sc(7), backgroundColor: c.panel2, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name={icon} size={sc(12)} color={tone ? accent : c.muted} strokeWidth={2} />
@@ -279,11 +279,14 @@ export function Kpi({ icon, label, value, sub, delta, good, spark, tone, onPress
         <Txt size={wide ? 11.5 : 10.5} w={600} muted numberOfLines={2} style={{ flex: 1 }}>
           {label}
         </Txt>
-        {wide && delta !== undefined ? <Delta pct={delta} good={good} /> : null}
       </View>
-      <Txt v="num" size={wide ? 25 : 21} color={accent} numberOfLines={1}>
-        {value}
-      </Txt>
+      <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(8) }}>
+        <Txt v="num" size={wide ? 25 : 21} color={accent} numberOfLines={1} style={{ flexShrink: 1 }}>
+          {value}
+        </Txt>
+        {/* no room beside the money when the tiles are narrow: without a trend line it sits at the bottom */}
+        {wide && delta != null && spark ? <Delta pct={delta} good={good} /> : null}
+      </View>
       {!wide && delta != null ? (
         <View style={{ flexDirection: d.row }}>
           <Delta pct={delta} good={good} />
@@ -293,6 +296,7 @@ export function Kpi({ icon, label, value, sub, delta, good, spark, tone, onPress
         <Txt size={wide ? 11 : 10} muted numberOfLines={2} style={{ flex: 1 }}>
           {sub ?? ' '}
         </Txt>
+        {wide && delta != null && !spark ? <Delta pct={delta} good={good} /> : null}
         {wide && spark && spark.length > 1 ? (
           <View style={{ width: sc(70) }}>
             <Sparkline points={spark} height={26} color={tone === 'red' ? c.red : c.limeText} />
@@ -302,7 +306,7 @@ export function Kpi({ icon, label, value, sub, delta, good, spark, tone, onPress
     </View>
   );
   return onPress ? (
-    <Press onPress={onPress} accessibilityLabel={label}>
+    <Press onPress={onPress} accessibilityLabel={label} style={{ flexGrow: 1 }}>
       {body}
     </Press>
   ) : (

@@ -4,7 +4,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Linking, View } from 'react-native';
 
 import { ymd } from '../data/coach';
-import { Face, faceOf } from '../data/faces';
+import { faceOf } from '../data/faces';
+import { selfPlan, type SelfPerson, type SelfRow } from '../data/self';
 import { useK } from '../i18n/coach';
 import { supabase } from '../lib/supabase';
 import { useDir, useUI } from '../state/app';
@@ -15,32 +16,6 @@ import { Tag } from './Dash';
 import { Icon } from './Icon';
 import { Txt } from './Txt';
 import { Avatar, Card, Pill, Press } from './ui';
-
-type SelfRow = {
-  id: string;
-  full_name: string | null;
-  email: string | null;
-  avatar: string | null;
-  joined_at: string;
-  free_until: string | null;
-  product_id: string | null;
-  price: number | null;
-  currency: string | null;
-  environment: string | null;
-  purchased_at: string | null;
-  expires_at: string | null;
-  revoked_at: string | null;
-  auto_renew: boolean | null;
-};
-export type SelfPerson = SelfRow & { face: Face | null };
-
-/** monthly / yearly = paying now; trial = Apple's free days; free = Hima gave access; ended = paid before; none = never paid */
-export function selfPlan(p: SelfRow, now = Date.now()): { state: 'paid' | 'trial' | 'free' | 'ended' | 'none'; period: 'monthly' | 'yearly' | null } {
-  const period = p.product_id?.endsWith('.yearly') ? 'yearly' : p.product_id?.endsWith('.monthly') ? 'monthly' : null;
-  if (period && !p.revoked_at && p.expires_at && Date.parse(p.expires_at) > now) return { state: p.price === 0 ? 'trial' : 'paid', period };
-  if (p.free_until && p.free_until >= ymd(new Date(now))) return { state: 'free', period: null };
-  return { state: period ? 'ended' : 'none', period };
-}
 
 const inDays = (days: number) => new Date(Date.now() + days * 86400000).toISOString();
 const demoPeople = (): SelfPerson[] => {
@@ -92,7 +67,8 @@ export function SelfUsers({ people, failed, retry, query = '' }: { people: SelfP
 
   const needle = query.trim().toLowerCase();
   const shown = people.filter((p) => !needle || `${p.full_name ?? ''} ${p.email ?? ''}`.toLowerCase().includes(needle));
-  const paying = people.filter((p) => selfPlan(p).state === 'paid');
+  // a TestFlight purchase is no money: never counted
+  const paying = people.filter((p) => selfPlan(p).state === 'paid' && p.environment === 'Production');
   const count = (period: 'monthly' | 'yearly') => n(paying.filter((p) => selfPlan(p).period === period).length);
 
   return (
@@ -132,7 +108,7 @@ export function SelfUsers({ people, failed, retry, query = '' }: { people: SelfP
                   {p.email ?? ''}
                 </Txt>
                 <View style={{ flexDirection: d.row, marginTop: sc(5) }}>
-                  <Tag text={label} tone={state === 'paid' ? 'lime' : 'orange'} />
+                  <Tag text={p.environment && p.environment !== 'Production' && period ? `${label} · ${k('feedTest')}` : label} tone={state === 'paid' ? 'lime' : 'orange'} />
                 </View>
               </View>
               <View style={{ transform: [{ rotate: on ? '-90deg' : '90deg' }] }}>

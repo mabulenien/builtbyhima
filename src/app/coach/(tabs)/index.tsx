@@ -2,17 +2,21 @@ import { router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
+import { FeedPanel, JobList } from '../../../components/Board';
 import { PicturePrompt } from '../../../components/AvatarPicker';
 import { FlagLine, Initials, shortDate } from '../../../components/CoachUI';
 import { chatPreview } from '../../../components/Chat';
 import { ActionBtn, BarChart, Cols, DashHeader, DashPage, Empty, Kpi, Panel, Tag, TileGrid, useWide, LoadError } from '../../../components/Dash';
 import { Icon } from '../../../components/Icon';
+import { useSelfUsers } from '../../../components/SelfUsers';
 import { Txt } from '../../../components/Txt';
 import { Bar, Card, Divider, IconBtn, Pill, Press, Rise, Row, Seg } from '../../../components/ui';
 import { adherence, ClientRow, daysSince, Flag, flags, status, todo } from '../../../data/coach';
+import { jobs as jobsOf } from '../../../data/board';
 import { longDate } from '../../../data/date';
 import { byClient, byMonth, change, currenciesOf, Currency, expected, money, MONTHS_AR, MONTHS_EN, monthToDate, monthTotal, renewals, renewalsIn } from '../../../data/money';
 import { goalProgress } from '../../../data/progress';
+import { selfPlan } from '../../../data/self';
 import { useK } from '../../../i18n/coach';
 import { useApp, useDir, useUI } from '../../../state/app';
 import { useCoach } from '../../../state/coach';
@@ -27,7 +31,10 @@ export default function CoachToday() {
   const d = useDir();
   const k = useK();
   const wide = useWide();
-  const { rows, payments, weights, loaded, loadError, demo, refresh, reports, refreshReports } = useCoach();
+  const { rows, payments, weights, loaded, loadError, demo, refresh, reports, refreshReports, board } = useCoach();
+  const self = useSelfUsers();
+  const loadSelf = self.load;
+  const [listBy, setListBy] = useState<'job' | 'client'>('job');
   // nothing could be loaded: show only the error with a retry, never a business of zeros
   const failed = loadError && !loaded;
   // load once per focus. Both loaders are stable callbacks from the provider (useCallback on
@@ -36,7 +43,8 @@ export default function CoachToday() {
     useCallback(() => {
       refresh();
       refreshReports();
-    }, [refresh, refreshReports]),
+      loadSelf();
+    }, [refresh, refreshReports, loadSelf]),
   );
 
   const curs = currenciesOf(payments);
@@ -59,6 +67,11 @@ export default function CoachToday() {
   const share = (a: number) => (active.length ? a / active.length : 0);
 
   const pays = useMemo(() => byClient(payments), [payments]);
+  const jobs = useMemo(() => jobsOf({ rows, pays, payments, board, self: self.people ?? [], reports }), [rows, pays, payments, board, self.people, reports]);
+  const openJobs = jobs.filter((j) => j.group !== 'know').reduce((a, j) => a + j.items.length, 0);
+  // a TestFlight purchase is no money: such a person is only in the total
+  const selfStates = (self.people ?? []).map((p) => (p.environment && p.environment !== 'Production' ? 'none' : selfPlan(p).state));
+  const selfPaying = selfStates.filter((x) => x === 'paid').length;
   const thisMonth = monthTotal(payments, cur, 0);
   const lastMonth = monthTotal(payments, cur, 1);
   const chart = byMonth(payments, cur, 6);
@@ -94,8 +107,19 @@ export default function CoachToday() {
   );
 
   const needsYou = (
-    <Panel title={k('needsYou')} right={list.length ? <Txt size={11} muted>{k('needsCount', { n: n(list.length) })}</Txt> : undefined} flush>
-      {list.length ? (
+    <Panel
+      title={k('todoTitle')}
+      right={
+        <Row gap={8}>
+          {wide && openJobs ? <Txt size={11} muted>{k('todoCount', { n: n(openJobs) })}</Txt> : null}
+          <Seg tight options={[{ value: 'job' as const, label: k('byJob') }, { value: 'client' as const, label: k('byClientSeg') }]} value={listBy} onChange={setListBy} />
+        </Row>
+      }
+      flush
+    >
+      {listBy === 'job' ? (
+        loaded ? <JobList jobs={jobs} /> : null
+      ) : list.length ? (
         <View style={{ paddingHorizontal: sc(14), paddingBottom: sc(4) }}>
           {list.slice(0, wide ? 9 : 7).map(({ row, flags: fl }, i) => (
             <View key={row.id}>
@@ -262,20 +286,6 @@ export default function CoachToday() {
       {failed ? null : (
       <>
 
-      {reports > 0 ? (
-        <Rise i={0}>
-          <Card pad={11} highlight onPress={() => router.push('/coach/reports' as never)}>
-            <Row gap={8}>
-              <Icon name="flag" size={sc(15)} color={c.orange} />
-              <Txt size={12.5} w={700} style={{ flex: 1 }}>
-                {k('reportsBanner', { n: n(reports) })}
-              </Txt>
-              <Icon name="chev" size={sc(14)} color={c.muted} />
-            </Row>
-          </Card>
-        </Rise>
-      ) : null}
-
       {demo && !wide ? (
         <Rise i={0}>
           <Card pad={11} dashed>
@@ -306,11 +316,12 @@ export default function CoachToday() {
       ) : null}
 
       <Rise i={1}>
-        <TileGrid per={5} phone={2}>
+        <TileGrid per={6} phone={2}>
           <Kpi icon="users" label={k('kpiActive')} value={n(withPkg.length)} sub={k('kpiActiveSub', { n: n(rows.length), m: n(newThisMonth) })} onPress={() => router.navigate('/coach/clients')} />
-          <Kpi icon="wallet" label={k('kpiMonth')} value={fmt(thisMonth, true)} sub={k('vsLastMonth', { v: fmt(lastMonth, true) })} delta={change(thisMonth, monthToDate(payments, cur, 1))} spark={chart.map((x) => x.total)} tone="lime" onPress={() => router.navigate('/coach/money')} />
+          <Kpi icon="wallet" label={k('kpiMonth')} value={fmt(thisMonth, true)} sub={k('vsLastMonth', { v: fmt(lastMonth, true) })} delta={change(thisMonth, monthToDate(payments, cur, 1))} tone="lime" onPress={() => router.navigate('/coach/money')} />
           <Kpi icon="calendar" label={k('kpiRenew')} value={n(due.length)} sub={dueMoney ? k('kpiRenewSub', { v: fmt(dueMoney, true) }) : k('next30')} tone={due.some((x) => x.overdue) ? 'orange' : undefined} onPress={() => router.navigate('/coach/money')} />
           <Kpi icon="bell" label={k('kpiInbox')} value={n(toReview + unread)} sub={k('kpiInboxSub', { r: n(toReview), u: n(unread) })} tone={toReview + unread ? 'lime' : undefined} onPress={() => router.navigate(unread ? '/coach/chats' : '/coach/clients')} />
+          <Kpi icon="trophy" label={k('kpiSelf')} value={n(selfPaying)} sub={k('kpiSelfSub', { t: n(selfStates.filter((x) => x === 'trial').length), a: n(selfStates.length) })} onPress={() => router.push('/coach/clients?view=self' as never)} />
           {wide ? <Kpi icon="fire" label={k('kpiTraining')} value={`⁦${n(Math.round(training * 100))}%⁩`} sub={k('kpiTrainingSub', { a: n(inWeek), b: n(active.length) })} tone={training && training < 0.5 ? 'red' : undefined} onPress={() => router.navigate('/coach/progress')} /> : null}
         </TileGrid>
       </Rise>
@@ -318,20 +329,19 @@ export default function CoachToday() {
       <Rise i={2}>
         <Cols cols={[3, 2]}>
           {needsYou}
-          {wide ? (
-            <>
-              {revenue}
-              {renewPanel}
-            </>
-          ) : (
-            revenue
-          )}
+          <FeedPanel feed={board.feed} first={wide ? 12 : 6} />
         </Cols>
       </Rise>
 
       <Rise i={3}>
+        <Cols cols={[3, 2]}>
+          {revenue}
+          {renewPanel}
+        </Cols>
+      </Rise>
+
+      <Rise i={4}>
         <Cols cols={[1, 1, 1]}>
-          {wide ? null : renewPanel}
           {active.length ? week : null}
           {leaders}
           {wide ? <InboxPanel /> : null}

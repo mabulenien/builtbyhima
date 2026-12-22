@@ -44,6 +44,32 @@ export type ClientRow = {
   last_from_client: boolean | null;
   /** the coach has made this client's own plan (not the starter one); undefined on an old server */
   coach_plan?: boolean;
+  /** what the server saw beside the list (last time in the app, meals, waiting messages); missing on an old server */
+  watch?: Watch;
+  /** the coach said the last message needs no answer */
+  reply_ok?: boolean;
+};
+
+export type Watch = {
+  id: string;
+  /** the app was last opened (null: signed out, or never signed in) */
+  last_open: string | null;
+  /** meals ticked and planned over the last 3 full days */
+  meals_done: number | null;
+  meals_planned: number | null;
+  meal_days: number;
+  /** the client's first message after the coach's last one */
+  waiting_since: string | null;
+  /** the last time the coach (not the client) changed the plan */
+  workout_at: string | null;
+  meals_at: string | null;
+  /** how they felt in the last check-in, 1 to 5 */
+  energy: number | null;
+  sleep: number | null;
+  stress: number | null;
+  felt_on: string | null;
+  /** notifications reach their phone */
+  push_on: boolean;
 };
 
 export type CoachCheckin = {
@@ -177,7 +203,7 @@ export function renewStart(r: PkgDates, paidOn: string) {
 export const adherence = (r: ClientRow) => (r.planned_days ? Math.min(1, r.trained_7d / r.planned_days) : null);
 
 export type Flag = {
-  kind: 'plan' | 'review' | 'unread' | 'slip' | 'late' | 'inactive' | 'ended' | 'ending' | 'new' | 'setup';
+  kind: 'plan' | 'review' | 'unread' | 'reply' | 'food' | 'quiet' | 'tough' | 'oldplan' | 'slip' | 'late' | 'inactive' | 'ended' | 'ending' | 'new' | 'setup';
   /** red = the client is slipping, lime = something to answer, soft = good to know */
   tone: 'red' | 'lime' | 'soft';
   text: CoachKey;
@@ -236,12 +262,23 @@ export function wipeOn(r: ClientRow) {
   return end ? addDays(end, WIPE_DAYS + 1) : null;
 }
 
+/** Days without opening the app before the coach is told. */
+export const QUIET_DAYS = 4;
+/** A workout plan this old is due a change. */
+export const OLD_PLAN_DAYS = 42;
+
 /** Everything about one client that needs the coach, most urgent first. */
 export function flags(r: ClientRow): Flag[] {
   const out: Flag[] = [];
   if (archived(r)) return out;
   if (r.to_review > 0) out.push({ kind: 'review', tone: 'lime', text: r.to_review > 1 ? 'fReviewN' : 'fReview', n: r.to_review });
   if (r.unread > 0) out.push({ kind: 'unread', tone: 'lime', text: r.unread > 1 ? 'fUnreadN' : 'fUnread', n: r.unread });
+  const w = r.watch;
+  // opened by the coach but never answered (3 hours of peace first, forgotten after 2 weeks)
+  if (w?.waiting_since && r.last_from_client !== false && !r.unread && !r.reply_ok) {
+    const hours = (Date.now() - Date.parse(w.waiting_since)) / 3600000;
+    if (hours >= 3 && hours <= 24 * 14) out.push(hours < 24 ? { kind: 'reply', tone: 'lime', text: 'fReplyH', n: Math.floor(hours) } : { kind: 'reply', tone: 'lime', text: 'fReplyD', n: Math.floor(hours / 24) });
+  }
   const p = pkg(r);
   // paid for 1-on-1 and still waiting for Hima's own plan: the first thing to do for a new client
   if (r.coach_plan === false && (p.state === 'active' || p.state === 'ending')) out.push({ kind: 'plan', tone: 'lime', text: 'fMakePlan' });
@@ -270,6 +307,18 @@ export function flags(r: ClientRow): Flag[] {
     const idle = r.last_trained ? daysSince(r.last_trained) : daysSince(r.created_at);
     if (idle >= 4) out.push(r.last_trained ? { kind: 'inactive', tone: 'red', text: 'fInactive', n: idle } : { kind: 'inactive', tone: 'red', text: 'fNeverTrained' });
   }
+  if (w && (p.state === 'active' || p.state === 'ending')) {
+    // the app itself was not opened: nothing they do can be seen, and no message is read
+    if (!w.last_open) out.push({ kind: 'quiet', tone: 'red', text: 'fSignedOut' });
+    else if (daysSince(w.last_open) >= QUIET_DAYS) out.push({ kind: 'quiet', tone: 'red', text: 'fQuiet', n: daysSince(w.last_open) });
+    // fewer than half of the planned meals ticked over the last 3 full days (at least 2 of them seen)
+    if (w.meals_planned && w.meal_days >= 2 && (w.meals_done ?? 0) / w.meals_planned < 0.5) out.push({ kind: 'food', tone: 'red', text: 'fFood', n: Math.round(((w.meals_done ?? 0) / w.meals_planned) * 100) });
+    if (w.felt_on && daysSince(w.felt_on) <= 7) {
+      const bad = [(w.energy ?? 3) <= 2 ? 'fLowEnergy' : null, (w.sleep ?? 3) <= 2 ? 'fLowSleep' : null, (w.stress ?? 3) >= 4 ? 'fHighStress' : null].filter((x) => x) as CoachKey[];
+      if (bad.length) out.push({ kind: 'tough', tone: 'red', text: bad.length > 1 ? 'fToughWeek' : bad[0] });
+    }
+    if (r.coach_plan !== false && w.workout_at && daysSince(w.workout_at) >= OLD_PLAN_DAYS) out.push({ kind: 'oldplan', tone: 'soft', text: 'fOldPlan', n: Math.floor(daysSince(w.workout_at) / 7) });
+  }
   if (p.state === 'ending') out.push({ kind: 'ending', tone: 'soft', text: p.daysLeft === 0 ? 'fEndsToday' : p.daysLeft === 1 ? 'fEnding1' : 'fEnding', n: p.daysLeft });
   if (p.state === 'none') out.push({ kind: 'new', tone: 'soft', text: 'fNoPackage' });
   return out;
@@ -283,7 +332,7 @@ export function status(f: Flag[]): Status {
 }
 
 /** Order for the "Needs you" list: things to answer first, then slipping clients, then notes. */
-const weight = (f: Flag) => ({ plan: 0, review: 0, unread: 1, slip: 2, late: 2, inactive: 3, ended: 4, ending: 5, new: 6, setup: 7 })[f.kind];
+const weight = (f: Flag) => ({ plan: 0, review: 0, unread: 1, reply: 1, slip: 2, late: 2, quiet: 2, inactive: 3, food: 3, tough: 3, ended: 4, ending: 5, oldplan: 6, new: 6, setup: 7 })[f.kind];
 /** The client needs the coach (the same test for Today's "Needs you" and the Clients filter). */
 export const needsYou = (r: ClientRow) => flags(r).length > 0;
 
