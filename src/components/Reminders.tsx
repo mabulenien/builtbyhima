@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 
 import { ymd } from "../data/coach";
+import { backMessage, missedMessage } from "../data/dayCount";
 import { daySlots, messageText, motivKey, planMotivation } from "../data/motivationPick";
 import { ramadanNames } from "../data/sample";
 import { arCount } from "../i18n/arCount";
@@ -122,8 +123,9 @@ export function Reminders() {
     waterLog,
     goal,
     makeups,
+    sex,
   } = useApp();
-  const { week, meals, streak, workoutsDone, trainedDates, workoutWaiting, mealsWaiting } = useData();
+  const { week, meals, streak, workoutsDone, trainedDates, workoutWaiting, mealsWaiting, missedNow, backRun, backGap } = useData();
   // trained today = any set logged today (the workout does not have to be finished)
   const trainedToday = workoutDone || trainedDates.includes(ymd(new Date()));
   const ar = lang === "ar";
@@ -304,6 +306,38 @@ export function Reminders() {
         cat: string;
         mealId?: string;
       }[] = [];
+      // counted mornings (owner, Dec 22): while training is missed, each morning counts the missed days and gives one
+      // step back; the morning after a training day that ended a break counts the days back. Worked out ahead for the
+      // next 7 days as if nothing more is trained (a training day plans them all again). It takes the place of
+      // that morning's "word", so the person gets one message, not two.
+      const counted: ({ title: string; body: string; url: string } | null)[] = Array(7).fill(null);
+      if (reminders.workout && !workoutWaiting && missedNow != null) {
+        const turn = workoutsDone; // a different variant on every break
+        let m = trainedToday ? 0 : missedNow;
+        let k = 0; // the plan slot of day i (the plan waits on a missed training day, moves on over rest days)
+        let grew = !trainedToday && missedNow > 0 && !week[0]?.rest;
+        for (let i = 0; i < 7 && i < week.length; i++) {
+          if (i > 0) {
+            const slot = week[k % week.length];
+            if (i === 1 && trainedToday) {
+              k++;
+              grew = false;
+              const b = backMessage(backRun, backGap, lang, sex);
+              if (b) counted[i] = { ...b, url: "/(tabs)/train" };
+            } else if (slot?.rest) {
+              k++;
+              grew = false;
+            } else {
+              m++;
+              grew = true;
+            }
+          }
+          if (grew && m > 0) {
+            const msg = missedMessage(m, lang, sex, coached, turn);
+            if (msg) counted[i] = { ...msg, url: coached && (m === 4 || m === 7) && turn % 2 === 1 ? "/(tabs)/coach" : "/(tabs)/train" };
+          }
+        }
+      }
       // meals and water follow the food day (noon to noon in Ramadan), so day 0 is the day being ticked now
       const foodStart = foodDayStart(ramadan, now);
       // the next 7 days, one by one, so each reminder can name that day's workout
@@ -316,7 +350,16 @@ export function Reminders() {
         if (!plan) continue;
         const name = ar ? plan.ar : plan.en;
         const word = messageText(motiv?.plan[motivKey(lang, day)], lang);
-        if ((reminders.motivation ?? true) && word) {
+        const cnt = counted[i];
+        if (cnt) {
+          jobs.push({
+            id: `${PREFIX}count:${i}`,
+            title: cnt.title,
+            body: cnt.body,
+            date: at(day, ramadan ? 14 : 8, 0),
+            url: cnt.url, cat: "word",
+          });
+        } else if ((reminders.motivation ?? true) && word) {
           jobs.push({
             id: `${PREFIX}motiv:${i}`,
             title: coached
@@ -534,6 +577,11 @@ export function Reminders() {
     Object.keys(mealsDone).filter((k) => mealsDone[k]).join(","),
     waterMl >= waterGoal,
     streak,
+    missedNow,
+    backRun,
+    backGap,
+    workoutsDone,
+    sex,
     lang,
     ramadan,
     checkinDay,

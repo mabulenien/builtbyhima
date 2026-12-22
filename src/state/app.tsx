@@ -63,6 +63,12 @@ type Persisted = {
   pictureLater?: boolean;
   /** longest run of training days so far */
   bestStreak?: number;
+  /** days (YYYY-MM-DD) the Home ring reached 100%, the last 60 (counts full days in a row) */
+  fullDays?: string[];
+  /** the day the full-day message went out (a phone notification, or Hima's chat message) */
+  dayDoneSent?: string;
+  /** how many full-day notifications were shown (each one a new line) */
+  fullK?: number;
   /** self-coached users: the program they are running */
   program: string;
   workoutDone: boolean;

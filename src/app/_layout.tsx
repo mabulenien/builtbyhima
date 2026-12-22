@@ -20,6 +20,7 @@ import { DataProvider, useData } from '../state/data';
 import { WatchSync } from '../components/WatchSync';
 import { Intro } from '../components/Intro';
 import { Reminders } from '../components/Reminders';
+import { DayDone } from '../components/DayDone';
 import { PushToken } from '../components/PushToken';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { TourAuto, TourOverlay } from '../components/Tour';
@@ -137,6 +138,7 @@ function Root() {
       <WatchSync />
       {/* reminders belong to an account: none are scheduled while signed out */}
       {session ? <Reminders /> : null}
+      {session ? <DayDone /> : null}
       <PushToken />
       <PreviewSync />
       <TourOverlay />

@@ -24,21 +24,18 @@ import { prefetch3d } from '../../data/model3d';
 import { useK } from '../../i18n/coach';
 import { StringKey } from '../../i18n/strings';
 import { useApp, useDir, useUI } from '../../state/app';
-import { countExercises, goalProgress, useData, workoutProgress } from '../../state/data';
+import { countExercises, goalProgress, useData } from '../../state/data';
+import { useTodayRing } from '../../state/todayRing';
 import { sc } from '../../theme/scale';
 
 // 03 · Home dashboard (12 · the same screen in Arabic)
 export default function Home() {
-  const { c, t, n, lang, sex, name, mealsDone, waterMl, waterGoal, workoutDone, workoutFinished, cardioDone, checkinDay, coached, goalWeight, goal, isCoach, set, motiv } = useApp();
+  const { c, t, n, lang, sex, name, waterGoal, workoutDone, cardioDone, checkinDay, coached, goalWeight, goal, isCoach, set, motiv } = useApp();
   const k = useK();
   const dir = useDir();
-  const { meals: mealPlan, todayWorkout, weights, streak, workoutWaiting, mealsWaiting, checkins, todaySets, workoutsDone, daysAway, lastTrained, comebackOn } = useData();
+  const { todayWorkout, weights, streak, workoutWaiting, checkins, workoutsDone, daysAway, lastTrained, comebackOn } = useData();
   const { comeback, comebackFor, pausedDays, bestStreak } = useApp();
-  // one ticked set is not a finished workout: until Finish (or every set) it is "Continue (n/N)"
-  const wp = workoutProgress(todayWorkout, (id) => todaySets(id));
-  const d0 = new Date();
-  const todayYmd = `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, '0')}-${String(d0.getDate()).padStart(2, '0')}`;
-  const finished = workoutDone && (wp.complete || workoutFinished === todayYmd || !wp.total);
+  const { today, workoutPart, mealsPart, waterPart, wp, finished, mealsCount, mealsTotal, waterL, goalL, restDay, restCardio } = useTodayRing();
   const resumeEx = wp.resume ?? todayWorkout.exercises[0];
 
   // get today's 3D exercises ready in the background, so each one opens instantly
@@ -47,20 +44,6 @@ export default function Home() {
     prefetch3d(todayIds.split(',').map((id) => live3d[id]).filter((m): m is string => !!m), sex);
   }, [todayIds, sex]);
 
-  const mealsCount = mealPlan.meals.filter((m) => mealsDone[m.id]).length;
-  const mealsTotal = mealPlan.meals.length;
-  const waterL = waterMl / 1000;
-  const goalL = waterGoal / 1000;
-  // no meals in the plan (or no water goal) must not turn the ring into NaN%
-  // a part that does not apply today is left out (never the sample plan of a client still waiting for Hima's):
-  // the workout while the plan is on its way; on a rest day only its cardio counts (none = left out)
-  const restDay = !!todayWorkout.rest;
-  const restCardio = restDay && (todayWorkout.cardio?.minutes ?? 0) > 0;
-  const workoutPart = workoutWaiting || (restDay && !restCardio) ? null : restDay ? Number(cardioDone) : finished ? 1 : wp.total ? wp.done / wp.total : 0;
-  const mealsPart = mealsWaiting || mealsTotal === 0 ? null : mealsCount / mealsTotal;
-  const waterPart = goalL > 0 ? Math.min(1, waterL / goalL) : null;
-  const parts = [workoutPart, mealsPart, waterPart].filter((x): x is number => x != null);
-  const today = parts.length ? parts.reduce((a, b) => a + b, 0) / parts.length : 0;
   // the goal written exactly as the Water screen writes it (3, 2.5, 2.25)
   const goalText = goalL.toFixed(waterGoal % 1000 === 0 ? 0 : waterGoal % 100 === 0 ? 1 : 2);
   // first name only, so a long name never pushes the bell off the screen
