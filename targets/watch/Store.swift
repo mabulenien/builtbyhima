@@ -1271,6 +1271,26 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
     saveForWidget()
   }
 
+  /// The phone sent an empty week: that person signed out. Their workout, sets, meals and numbers
+  /// leave the watch and its widgets (the next login sends its own week).
+  private func forgetPerson() {
+    if inWorkout { return }
+    day = nil
+    stats = nil
+    log = [:]
+    kgPick = [:]
+    repsPick = [:]
+    swaps = [:]
+    removedLive = [:]
+    peerRemoved = [:]
+    pending = []
+    recordsToday = 0
+    summary = nil
+    path = []
+    UserDefaults.standard.removeObject(forKey: dayKey)
+    save()
+  }
+
   private func apply(_ ctx: [String: Any]) {
     let weekData = (ctx["week"] as? String)?.data(using: .utf8)
     let todayData = (ctx["today"] as? String)?.data(using: .utf8)
@@ -1283,6 +1303,7 @@ final class Store: NSObject, ObservableObject, WCSessionDelegate {
     DispatchQueue.main.async {
       if let w, let weekData {
         self.week = w.days
+        if w.days.isEmpty && w.stats == nil { self.forgetPerson() }
         if let st = w.stats { self.setStats(st) }
         if let sx = w.sex { self.sex = sx == "f" ? "f" : "m" }
         UserDefaults.standard.set(weekData, forKey: self.weekKey)
