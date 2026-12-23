@@ -3,7 +3,7 @@
     "name": "BuiltByHima",
     "slug": "builtbyhima",
     "scheme": "builtbyhima",
-    "version": "1.0.0",
+    "version": "0.7.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -193,8 +193,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "BuiltByHima uses the microphone to record voice notes you send to your coach.",
-          "enableBackgroundPlayback": false
+          "microphonePermission": "BuiltByHima uses the microphone to record voice notes you send to your coach."
         }
       ],
       "expo-secure-store",
@@ -202,7 +201,7 @@
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "BuiltByHima reads your steps, active calories, exercise minutes, sleep, resting heart rate and heart rate variability from Apple Health (including Apple Watch and other watches or rings you connect) to show your daily activity and how recovered you are. If you train 1-on-1 with Hima, your coach sees these numbers too, to guide your plan. Steps are only put on the community leaderboard if you choose to.",
+          "NSHealthShareUsageDescription": "BuiltByHima reads your steps, active calories, exercise minutes, sleep, resting heart rate and heart rate variability from Apple Health (including Apple Watch and other watches or rings you connect) to show your daily activity and how recovered you are. Steps are only put on the community leaderboard if you choose to.",
           "NSHealthUpdateUsageDescription": "BuiltByHima can save your workouts to Apple Health, only if you allow it.",
           "background": false
         }
@@ -258,7 +257,7 @@
         "NSPhotoLibraryAddUsageDescription": "يحفظ BuiltByHima بطاقات التقدّم والصور التي تختار حفظها في مكتبة الصور.",
         "NSMicrophoneUsageDescription": "يستخدم BuiltByHima الميكروفون لتسجيل الرسائل الصوتية التي ترسلها إلى مدربك.",
         "NSFaceIDUsageDescription": "يستخدم BuiltByHima بصمة الوجه للحفاظ على خصوصية خطتك وصور تقدّمك.",
-        "NSHealthShareUsageDescription": "يقرأ BuiltByHima خطواتك، والسعرات النشطة، ودقائق التمرين، والنوم، ونبض القلب أثناء الراحة، وتقلّب نبض القلب من تطبيق Apple Health (بما في ذلك Apple Watch والساعات أو الخواتم الأخرى التي تربطها) لعرض نشاطك اليومي ومدى تعافيك. إذا كنت تتدرّب مع هيما مباشرة، يرى مدربك هذه الأرقام أيضاً ليوجّه خطتك. لا تظهر خطواتك في لوحة صدارة المجتمع إلا إذا اخترت ذلك.",
+        "NSHealthShareUsageDescription": "يقرأ BuiltByHima خطواتك، والسعرات النشطة، ودقائق التمرين، والنوم، ونبض القلب أثناء الراحة، وتقلّب نبض القلب من تطبيق Apple Health (بما في ذلك Apple Watch والساعات أو الخواتم الأخرى التي تربطها) لعرض نشاطك اليومي ومدى تعافيك. لا تظهر خطواتك في لوحة صدارة المجتمع إلا إذا اخترت ذلك.",
         "NSHealthUpdateUsageDescription": "يمكن لـ BuiltByHima حفظ تمارينك في Apple Health، فقط إذا سمحت بذلك."
       }
     }
