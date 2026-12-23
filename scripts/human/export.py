@@ -107,8 +107,8 @@ fitw=np.load('out/l1.npz')['w'];U_=np.load('out/uv1.npz');uvt=np.concatenate([U_
 y=Y[T1][:,:,1];keep=~(((y>.785)&(y<1.06)&(C['cover'][T1]>.003)&(armw[T1]<.3)).all(1)|(y<.10).all(1));tb=T1[keep];uvt=uvt[keep];okt=okt[keep]
 # give every corner its place on the picture: a vertex on a seam is doubled
 kk=np.concatenate([tb.reshape(-1,1),np.round(uvt.reshape(-1,2)*30000)*np.repeat(okt,3)[:,None]],1);uq,inv=np.unique(kk,axis=0,return_inverse=True);bv=uq[:,0].astype(int);UVB=np.concatenate([uq[:,1:]/30000,(uq[:,1:].sum(1)>0)[:,None]],1);tb=inv.reshape(-1,3)
-np.savez('out/bv.npz',bv=bv,tb=tb);cav=np.clip(det/.003,-1,1);cav=np.where(cav<0,cav*.27,cav*.05)
-hand=np.minimum(grp('LeftHand','RightHand'),1);cav=np.clip(cav,-.34,.05)
+np.savez('out/bv.npz',bv=bv,tb=tb);cav=np.clip(det/.003,-1,1);cav=np.where(cav<0,cav*.40,cav*.05)
+hand=np.minimum(grp('LeftHand','RightHand'),1);cav=np.clip(cav,-.42,.05)
 cav=cav*(1-np.clip((fitw-.35)/.4,0,1))
 part((Yr+(YB-Y))[bv],NR[bv],Y[bv],W1[bv],tb,(SK*(1+cav)[:,None])[bv],M[:,bv],G[:,bv],UVB)
 V=C['V'];Tc=C['T'];tr=cKDTree(Y);dd,ii=tr.query(V,k=6);q=1/(dd+.004)**2;q/=q.sum(1,keepdims=True)

@@ -80,6 +80,8 @@ if __name__=='__main__':
     ez=np.maximum(1-sm(X[:,1],.775,.79),sm(X[:,1],1.02,1.04))
     for _ in range(4):X=X+.5*ez[:,None]*((A@X)/dg[:,None]-X)
     fz=np.exp(-((X[:,0]/.065)**4))*np.clip((.935-X[:,1])/.05,0,1)*np.clip((X[:,1]-.78)/.04,0,1)
+    fb=(1-sm(abs(X[:,0]),.05,.095))*sm(X[:,1],.80,.84)*(1-sm(X[:,1],.93,.99))*(X[:,2]>.0)      # calm cloth in front
+    for _ in range(260):X=X+.5*fb[:,None]*((A@X)/dg[:,None]-X)
     for _ in range(60):X=X+.5*fz[:,None]*((A@X)/dg[:,None]-X)
     q=np.clip((.07-X[:,2])/.13,0,1);top=1.0705+.030*q*q*(3-2*q);q=np.clip((.05-X[:,2])/.12,0,1);hem=.7515+.0215*q*q*(3-2*q)
     k=abs(X[:,1]-top)<.0014;X[k,1]=top[k];k=abs(X[:,1]-hem)<.0014;X[k,1]=hem[k];f=np.minimum(top-X[:,1],X[:,1]-hem);f[abs(f)<1e-6]=0
