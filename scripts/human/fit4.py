@@ -34,6 +34,25 @@ ang=ANG*(desc('Left')-desc('Right'))
 Sall=S2@S1;ang2=Sall@ang;RR=about(np.array([0,0,1.]),ang2)
 Zr=Sall@rr+rot(RR,Z-Sall@raw)
 Yr=Zr[:n1]
+# --- calm ankles: just above the shoe the leg is one smooth rounded column (the old shoe's edge had left a groove there)
+def ankle(P):
+    P=P.copy();sm=lambda x,lo,hi:(lambda t:t*t*(3-2*t))(np.clip((x-lo)/(hi-lo),0,1))
+    for sg in(1,-1):
+        m=(P[:,0]*sg>.04)&(P[:,1]>.1333)&(P[:,1]<.3808)&used2;q=P[m];ys=np.linspace(.1368,.3689,14);c=np.array([[(q[abs(q[:,1]-y)<.0095][:,k].max()+q[abs(q[:,1]-y)<.0095][:,k].min())/2 for k in(0,2)] for y in ys]);pc=[np.polyfit(ys-.2,c[:,k],3) for k in(0,1)]
+        def polar(q):cx,cz=(np.polyval(p,np.maximum(q[:,1],.1333)-.2) for p in pc);return cx,cz,np.hypot(q[:,0]-cx,q[:,2]-cz),np.arctan2(q[:,0]-cx,q[:,2]-cz)
+        def base(t,y):y=(np.maximum(y,.1333)-.2)*10;return np.stack([y**i*f for i in range(5) for f in(np.ones_like(t),np.cos(t),np.sin(t),np.cos(2*t),np.sin(2*t),np.cos(3*t),np.sin(3*t))],1)
+        _,_,r,t=polar(q);k=np.linalg.lstsq(base(t,q[:,1]),r,rcond=None)[0];print('ankle fit off by mm',1000*abs(base(t,q[:,1])@k-r).mean())
+        m=np.where((P[:,0]*sg>.04)&(P[:,1]<.3808)&(P[:,1]>.0357)&used2)[0];q=P[m];cx,cz,r,t=polar(q);f=base(t,q[:,1])@k;lowr=np.minimum(r,f*.96);w=(1-sm(q[:,1],.2618,.3689));r2=np.where(q[:,1]<.1333,lowr,r+(f-r)*w);b=sm(q[:,1],.1261,.1428);r2=np.where(q[:,1]<.1428,lowr*(1-b)+f*b,r2)
+        # the skin had a sharp fold here: spread the points evenly first, then put them on the column
+        Gm=GA[m][:,m];dm=np.maximum(np.asarray(Gm.sum(1)).ravel(),1);fr=(sm(q[:,1],.143,.155)*(1-sm(q[:,1],.27,.34))*(np.asarray(GA[m].sum(1)).ravel()==dm))[:,None];q0=q
+        for _ in range(150):q=q+.5*fr*((Gm@q)/dm[:,None]-q)
+        r=np.where(fr[:,0]>0,0,1)*r;cx,cz,rq,t=polar(q);f=base(t,q[:,1])@k;r2=np.where(fr[:,0]>0,f*w+rq*(1-w),r2);r=np.maximum(rq,1e-6);P[m]=q
+        P[m,0]=cx+(q[:,0]-cx)*r2/np.maximum(r,1e-6);P[m,2]=cz+(q[:,2]-cz)*r2/np.maximum(r,1e-6)
+    return P
+used2=np.zeros(len(Z),bool);used2[np.unique(T2)]=1
+import scipy.sparse as sp_
+e_=np.concatenate([T2[:,[0,1]],T2[:,[1,2]],T2[:,[2,0]]]);GA=sp_.coo_matrix((np.ones(len(e_)),(e_[:,0],e_[:,1])),(len(Z),)*2);GA=((GA+GA.T)>0).astype(float).tocsr()
+Z=ankle(Z);Zr=ankle(Zr);Yr=Zr[:n1]
 np.savez('out/rest.npz',F0=F,Zr=Zr,Yr=Yr,Z=Z,Y=Z[:n1],F1=F1,F2=F2,W1=W1,W2=S2@W1,ang=ANG,hf=np.asarray(Sall@hf.astype(float)))
 lib.render('out/f.jpg',[(Zr,T2)],cam=(0,40,90,180),W=520,H=620,z=2.0,look=(0,1.3,0))
 lib.render('out/e4.jpg',[(Z,T2),(Z,T2)],cam=(0,40,90,-120),W=520,H=620,z=(2.4,5),look=((0,.5,0),(0,1.56,0)))

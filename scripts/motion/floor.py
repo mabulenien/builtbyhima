@@ -10,6 +10,7 @@ from rig import Arm, Ex, about, between, inv, mul, nlerp, rot, unit
 MAT = 0.008
 FINGERS = ('Index', 'Middle', 'Ring', 'Pinky')
 X = np.array([1.0, 0, 0])
+SIZE = 1.0                                                        # his measures; she is .9 of them
 
 
 def sm(x, a, b):
@@ -85,12 +86,12 @@ def tuck(ex, s, w, toe, ball_dir):
 
 def press(ex, stand, palm, elbow=None, slide=True, knee_up=0, hands=None, back=0):
     """push-up family: hands (or forearms) and toes on the mat, the body one straight line that turns about the toes"""
-    up = np.array([0, .125, -.045])
+    up = np.array([0, .125, -.045]) * SIZE
     arms = {s: Arm(ex, s) for s in ('Left', 'Right')}
     A = {s: ex.world(s + 'Foot')[0].copy() for s in arms}
     drop = min(arms[s].H[:, 1].min() for s in arms) - palm if elbow is None else min(arms[s].E[:, 1].min() for s in arms) - elbow
     ref = {s: A[s][np.argmin(A[s][:, 2])] if not slide else A[s][0] for s in arms}
-    y = .045 + up[1]
+    y = .045 * SIZE + up[1]
     low = np.stack([A[s][:, 2] for s in arms]).min(0)              # the foot that stands furthest back carries the turn
     mid = np.stack([np.zeros(ex.n), np.where(A['Left'][:, 2] <= A['Right'][:, 2], A['Left'][:, 1], A['Right'][:, 1]), low], -1)
     goal = np.array([0, y, min(ref[s][2] for s in arms) - back])
@@ -182,7 +183,7 @@ def burpee(ex, stand, palm):
     toe = np.minimum(ex.world('LeftToeBase')[0][:, 1], ex.world('RightToeBase')[0][:, 1])
     goal = A.copy()
     goal[:, 1] -= np.maximum(toe - toe[0], 0) * w * (1 - long)      # crouching feet stay on the floor
-    goal[:, 1] += (.17 - A[:, 1]) * long
+    goal[:, 1] += (.17 * SIZE - A[:, 1]) * long
     r = S - A
     L = np.hypot(r[:, 1], r[:, 2])
     th = np.arctan2(r[:, 1], r[:, 2]) - np.arcsin(np.clip((want - goal[:, 1]) / L, -1, 1))
@@ -198,7 +199,7 @@ def burpee(ex, stand, palm):
     for s in arms:
         for b in ('UpLeg', 'Leg', 'Foot'):
             ex.set_world_rot(s + b, legs[s + b])
-        tuck(ex, s, long, stand[s], np.array([0, .125, -.045]))
+        tuck(ex, s, long, stand[s], np.array([0, .125, -.045]) * SIZE)
         a, o = Arm(ex, s), arms[s]
         H = o.H.copy()
         H[:, 1] += (palm - H[:, 1]) * w
@@ -209,14 +210,16 @@ def burpee(ex, stand, palm):
 if __name__ == '__main__':
     src, dst = sys.argv[1:3]
     sex = sys.argv[3] if len(sys.argv) > 3 else ''
+    k = .82 if sex else 1.0                                      # narrower shoulders
+    SIZE = .9 if sex else 1.0
     st = Ex(os.path.join(src, sex + 'squat.bbh'))
     stand = {s: st.world(s + 'ToeBase')[1][:1] for s in ('Left', 'Right')}
-    for f, kw in (('pushup', {'hands': (.25, 0)}), ('diamondpush', {'hands': (.105, 32)}), ('plank', {'elbow': .078, 'back': .07}), ('climber', {'slide': False, 'knee_up': 20, 'hands': (.23, 0)}), ('pikepush', {'hands': (.23, 0)})):
+    for f, kw in (('pushup', {'hands': (.25 * k, 0)}), ('diamondpush', {'hands': (.105 * k, 32)}), ('plank', {'elbow': .078 * SIZE, 'back': .07}), ('climber', {'slide': False, 'knee_up': 20, 'hands': (.23 * k, 0)}), ('pikepush', {'hands': (.23 * k, 0)})):
         e = Ex(os.path.join(src, sex + f + '.bbh'))
         press(e, stand, .036, **kw)
         e.save(os.path.join(dst, sex + f + '.bbh'))
     e = Ex(os.path.join(src, sex + 'birddog.bbh'))
-    kneel(e, .036, .046)
+    kneel(e, .036, .046 * SIZE)
     e.save(os.path.join(dst, sex + 'birddog.bbh'))
     e = Ex(os.path.join(src, sex + 'nordic.bbh'))
     nordic(e, .036)

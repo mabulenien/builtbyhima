@@ -382,6 +382,53 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
       });
     }
 
+    // --- the ponytail: a short chain that hangs from the tie, swings with the head and stays off the head, the back and the floor
+    var tail = null;
+    if (H.hair) {
+      tail = { r: H.hair.map(function (p) { return new V().fromArray(p); }), p: [], o: [], g: [], len: [], at: 0, last: new V(9, 9, 9), v: new V(), t: [0, 0, 0, 0, 0, 0], c: new V(0, 1.53, 0.008), k: [1, 1, 0.16, 0.05, 0.025, 0.015] };
+      tail.r.forEach(function (p, k) { tail.p.push(p.clone()); tail.o.push(p.clone()); tail.g.push(new V()); tail.len.push(k ? p.distanceTo(tail.r[k - 1]) : 0); });
+    }
+    var hc = new V(), hf = new V(), nk = new V(), bk = new V(), hd = new V(), hq = new Q();
+    var hs = new V(), hu = new V();
+    function off(p, c, r, o) { var d = p.distanceTo(c); if (d < r) { hs.copy(p); p.sub(c).multiplyScalar(r / Math.max(d, 1e-4)).add(c); o.add(hs.subVectors(p, hs)); return 1; } return 0; }   // a push from the body moves the hair, it does not throw it
+    function hang(h, damp) {
+      var n = tail.p.length, k, i;
+      for (k = 0; k < n; k++) {
+        var p = tail.p[k], o = tail.o[k];
+        if (k > 1) { hd.copy(p).sub(o).multiplyScalar(damp); o.copy(p); p.add(hd); p.y -= 9.8 * h * h; p.lerp(tail.g[k], 1 - Math.pow(1 - tail.k[k], h * 60)); }
+        else { o.copy(tail.g[k]); p.copy(tail.g[k]); }
+      }
+      for (i = 0; i < 3; i++) for (k = 2; k < n; k++) {
+        var a = tail.p[k - 1], b = tail.p[k]; hd.copy(b).sub(a); var l = hd.length() || 1e-4, e = (l - tail.len[k]) / l;
+        if (k > 2) { a.addScaledVector(hd, 0.35 * e); b.addScaledVector(hd, -0.65 * e); } else b.addScaledVector(hd, -e);
+        hd.copy(b).sub(a); l = hd.length() || 1e-4; hu.copy(a).sub(tail.p[k - 2]).normalize(); e = hd.dot(hu) / l; var lim = k === 2 ? -0.45 : 0.5;   // hair bends in a curve, never in a sharp fold
+        if (e < lim) { hd.addScaledVector(hu, -e * l).normalize().multiplyScalar(Math.sqrt(1 - lim * lim)).addScaledVector(hu, lim).multiplyScalar(l).add(a); hs.subVectors(hd, b).multiplyScalar(0.5); b.add(hs); tail.o[k].add(hs); }
+        tail.t[k] |= off(b, hc, 0.137, tail.o[k]);
+        hd.copy(bk).sub(nk); l = clamp(w2.copy(b).sub(nk).dot(hd) / hd.lengthSq()); tail.t[k] |= off(b, hd.multiplyScalar(l).add(nk), 0.1, tail.o[k]);
+        l = 0.03 - 0.02 * k / n; if (hf.y > 0.35) l = Math.max(l, hc.y - 0.1 + 0.02 * smooth((0.6 - hf.y) * 4) - 0.6 * smooth((0.6 - hf.y) * 4)); if (b.y < l) { b.y = l; tail.t[k] = 1; }
+      }
+      for (k = 2; k < n; k++) {   // how fast each part may move beside the head: resting hair lies still, free hair swings
+        hd.copy(tail.p[k]).sub(tail.o[k]).sub(tail.v).multiplyScalar(tail.t[k] ? 0.55 : 1); l = hd.length(); e = (tail.t[k] ? 0.9 : 2.2) * h; if (l > e) hd.multiplyScalar(e / l);
+        tail.o[k].copy(tail.p[k]).sub(hd).sub(tail.v); tail.t[k] = 0;
+      }
+    }
+    function pony(dtm) {
+      var h = at.Head, n = tail.p.length, k, i; hq.copy(dq[h]);
+      hc.copy(tail.c).applyQuaternion(hq).add(dt[h]); hf.set(0, 0, 1).applyQuaternion(hq);
+      nk.copy(J.neck).applyQuaternion(dq[at.Spine]).add(dt[at.Spine]); bk.set(0, 1.18, -0.05).applyQuaternion(dq[at.Spine]).add(dt[at.Spine]);
+      for (k = 0; k < n; k++) tail.g[k].copy(tail.r[k]).applyQuaternion(hq).add(dt[h]);
+      var moved = tail.last.distanceTo(tail.g[0]);
+      if (moved > 0.25 || (!(dtm > 0) && moved > 1e-4)) {
+        for (k = 0; k < n; k++) { tail.p[k].copy(tail.g[k]); tail.o[k].copy(tail.g[k]); }
+        tail.v.set(0, 0, 0); for (i = 0; i < 110; i++) hang(1 / 60, 0.8);
+      } else if (dtm > 0) { tail.v.lerp(w1.copy(tail.g[0]).sub(tail.last).multiplyScalar(1 / (120 * dtm)), 0.5); tail.at = Math.min(tail.at + dtm, 0.05); while (tail.at >= 1 / 120) { hang(1 / 120, 0.985); tail.at -= 1 / 120; } }
+      tail.last.copy(tail.g[0]);
+      for (k = 0; k < n - 1; k++) {
+        i = at['Pony' + k]; w1.copy(tail.r[k + 1]).sub(tail.r[k]).applyQuaternion(hq).normalize(); w2.copy(tail.p[k + 1]).sub(tail.p[k]).normalize();
+        hq.premultiply(tw.setFromUnitVectors(w1, w2)); dq[i].copy(hq); dt[i].copy(tail.p[k]).sub(w2.copy(tail.r[k]).applyQuaternion(hq)); put(i);
+      }
+    }
+
     // --- muscles: which ones work is read from the exercise itself (what each joint does while the load goes up)
     var a1 = new V(), a2 = new V(), a3 = new V(), a4 = new V(), up = new V(), fr = new V();
     function wp(n, v) { return v.setFromMatrixPosition(bones[n].matrixWorld); }
@@ -439,7 +486,7 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
       }
       return P;
     }
-    return { mesh: mesh, mus: mus, ch: H.ch, joints: H.joints, skinned: skinned, ready: function () { return ready > 3; }, learn: learn, update: function (s, dtm) { root.updateMatrixWorld(true); skin(); flex(s, dtm); } };
+    return { mesh: mesh, mus: mus, ch: H.ch, joints: H.joints, skinned: skinned, ready: function () { return ready > 3; }, learn: learn, update: function (s, dtm) { root.updateMatrixWorld(true); skin(); if (tail) pony(dtm); flex(s, dtm); } };
   }
 
   var LIFE = null, HUMAN = null, humanFile = null;
