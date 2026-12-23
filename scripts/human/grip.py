@@ -11,6 +11,7 @@ FN = ('Index', 'Middle', 'Ring', 'Pinky'); AL = ('Thumb',) + FN
 YAW = dict(Index=-1., Middle=0., Ring=4., Pinky=11.)            # degrees each finger leans to its neighbours as it closes
 MOVE = dict(Index=(0, 0, 0), Middle=(0, .001, -.001), Ring=(-.001, 0, .001), Pinky=(-.004, -.002, .003))   # the palm cups
 LIM = (88, 105, 65)
+WG = (150, 4., 5., 120., 12., .25)                                             # thumb: where its pad rests, that the pad faces the handle, that it lies across the fingers
 class Hand:
     def __init__(s, S):
         i = names.index(S + 'Hand'); M = o['bind'][i]; R = M[:3, :3] / np.linalg.norm(M[:3, :3], axis=0); s.R, s.c = R, M[:3, 3]; s.S = S
@@ -45,7 +46,7 @@ class Hand:
             for k in (1, 2, 3):
                 R, t = X.get(f, [(np.eye(3), np.zeros(3))] * 3)[k - 1]; Q = Q + s.w[f + str(k)][sub][:, None] * (P @ R.T + t)
         return Q
-    def bar(s, r, v=-.003, press=.0025, tilt=.14):
+    def bar(s, r, v=-.012, press=.0025, tilt=.14):
         """the handle lies across the palm just under the finger roots: centre, direction"""
         m = (abs(s.P[:, 0]) < .012) & (abs(s.P[:, 1] - v) < .006); return np.array([0, v, s.P[m][:, 2].max() - press + r]), unit(np.array([1., tilt, .01]))
     def gap(s, Q, c, d, r):
@@ -64,27 +65,30 @@ class Hand:
     def thumb_at(s, x):
         """thumb: base turns two ways and rolls, the two outer joints only bend"""
         j1, j2, j3 = (s.C['Thumb' + str(k)] for k in (1, 2, 3)); d1 = unit(j2 - j1); out = []
+        if not hasattr(s, 'TH'):                                      # the joints bend across the wide side of the thumb (the side the nail lies on), toward its pad
+            s.TH = {}
+            for k in (2, 3):
+                P = s.P[s.w['Thumb%d' % k] > .6]; u = unit(s.J['Thumb%d' % (k + 1)] - s.J['Thumb%d' % k]); q = P - P.mean(0); q = q - np.outer(q @ u, u); a = np.linalg.eigh(q.T @ q)[1][:, 2]; pad = np.cross(a, u); a = a * np.sign(pad[0]); s.TH[k] = a, np.cross(a, u), u
         R = s.rm([1, 0, 0], x[0]) @ s.rm([0, 1, 0], x[1]) @ s.rm(d1, x[2]); t = j1 - R @ j1; out.append((R, t))
-        n = unit(np.cross(unit(s.J['Thumb4'] - j2), s.C['Index1'] - j1)); h = n
-        c2 = R @ j2 + t; R2 = R @ s.rm(h, x[3]); t2 = c2 - R2 @ j2; out.append((R2, t2)); c3 = R2 @ j3 + t2; R3 = R2 @ s.rm(h, x[4]); out.append((R3, c3 - R3 @ j3)); return out
+        c2 = R @ j2 + t; R2 = R @ s.rm(s.TH[2][1], x[5] if len(x) > 5 else 0) @ s.rm(s.TH[2][0], x[3]); t2 = c2 - R2 @ j2; out.append((R2, t2)); c3 = R2 @ j3 + t2; R3 = R2 @ s.rm(s.TH[3][0], x[4]); out.append((R3, c3 - R3 @ j3)); return out
     def lock(s, r, c, d, X):
         """the thumb goes round the other side of the handle and rests on the index and middle fingers"""
         Q = s.skin(X); seg = lambda f, k: (X[f][k - 1][0] @ s.C[f + str(k)] + X[f][k - 1][1])
         tip = s.J['Thumb4']; end = lambda f: X[f][2][0] @ (s.C[f + '3'] + (s.J[f + '4'] - s.J[f + '3']) * .75) + X[f][2][1]
-        goal = .5 * (.6 * seg('Index', 3) + .4 * end('Index')) + .5 * (.6 * seg('Middle', 3) + .4 * end('Middle')); out_ = unit(goal - c - d * ((goal - c) @ d)); goal = goal + out_ * .0175
+        goal = .62 * (.6 * seg('Index', 3) + .4 * end('Index')) + .38 * (.6 * seg('Middle', 3) + .4 * end('Middle')); out_ = unit(goal - c - d * ((goal - c) @ d)); goal = goal + out_ * .0175; T_ = s.TH if hasattr(s, 'TH') else (s.thumb_at(np.zeros(6)), s.TH)[1]
         caps = []
         for f, R_ in (('Index', .0095), ('Middle', .0095), ('Ring', .009)):
             p2, p3 = seg(f, 2), seg(f, 3); R3, t3 = X[f][2]; p4 = R3 @ (s.C[f + '3'] + (s.J[f + '4'] - s.J[f + '3']) * .75) + t3; caps += [(p2, p3, R_), (p3, p4, R_ - .001)]
         def F(x):
-            X1 = s.thumb_at(x); p2, p3 = X1[1][0] @ s.C['Thumb2'] + X1[1][1], X1[2][0] @ s.C['Thumb3'] + X1[2][1]; t = p3 + (X1[2][0] @ (tip - s.C['Thumb3'])) * .8
-            e = [180 * (t - goal)]
+            X1 = s.thumb_at(x); p2, p3 = X1[1][0] @ s.C['Thumb2'] + X1[1][1], X1[2][0] @ s.C['Thumb3'] + X1[2][1]; t = p3 + (X1[2][0] @ (tip - s.C['Thumb3'])) * .8; pc = p3 + (t - p3) * .72; pad = X1[2][0] @ T_[3][1]; al = X1[2][0] @ T_[3][2]; q = pc - c; q = unit(q - d * (q @ d))
+            e = [WG[0] * (pc - goal), WG[1] * (1 + pad @ q), WG[2] * min(0, al @ d - .8), WG[4] * max(0, al @ q + WG[5])]; m_ = (p2 + p3) / 2 - c; e.append(WG[3] * max(0, np.linalg.norm(m_ - d * (m_ @ d)) - r - .0115))
             for p, R_ in ((p2, .012), ((p2 + p3) / 2, .0105), (p3, .0105), ((p3 + t) / 2, .0095), (t, .0085)):
                 q = p - c; e.append(1500 * min(0, np.linalg.norm(q - d * (q @ d)) - r - R_))
                 for a, b, rr in caps:
                     k = np.clip((p - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1); e.append(1500 * min(0, np.linalg.norm(p - a - k * (b - a)) - rr - R_))
-            lim = lambda a, lo, hi: .1 * (max(0, a - hi) + min(0, a - lo)); e.append([lim(x[3], 0, 50), lim(x[4], 0, 55), lim(x[2], -45, 45), lim(x[0], -45, 45), lim(x[1], -60, 60), .01 * x[0], .01 * x[1], .012 * x[2], .01 * (x[3] - 25), .01 * (x[4] - 25)])
+            lim = lambda a, lo, hi: .1 * (max(0, a - hi) + min(0, a - lo)); e.append([.02 * x[5], lim(x[3], 5, 50), lim(x[4], 10, 65), lim(x[2], -45, 45), lim(x[0], -45, 45), lim(x[1], -60, 60), .01 * x[0], .01 * x[1], .012 * x[2], .006 * (x[3] - 30), .006 * (x[4] - 45)])
             return np.concatenate([np.atleast_1d(np.asarray(k, float)) for k in e])
-        best = min((least_squares(F, x0, diff_step=.001, bounds=([-55, -20, -50, 0, 0], [55, 75, 50, 55, 60])) for x0 in [(a, b, g, 25, 25) for a in (-35, 5, 35) for b in (0, 40) for g in (-25, 25)]), key=lambda q: q.cost); return s.thumb_at(best.x), best
+        best = min((least_squares(F, x0, diff_step=.001, bounds=([-55, -20, -60, 0, 0, -18], [55, 75, 60, 55, 75, 18])) for x0 in [(a, b, g, 25, 35, 0) for a in (-35, 5, 35) for b in (0, 40) for g in (-25, 25)]), key=lambda q: q.cost); return s.thumb_at(best.x), best
 def show(h, items, out, z=9, W=420):
     """items: (transforms, bar) -> pictures from the palm side, the front, the back, below"""
     L = []

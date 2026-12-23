@@ -1,0 +1,12 @@
+// node handscan.js part n : close-ups of both hands of every exercise -> /tmp/h/hs_<part>_<k>.jpg
+const fs=require('fs');const {chromium}=require('playwright');let g=fs.readFileSync('hand.js','utf8');const a=g.indexOf('const src='),b=g.indexOf('const W=');eval(g.slice(a,b).replace('const H','var H').replace('let T','var T').replace('const src','var src'));
+const [part,n]=process.argv.slice(2).map(Number),D=process.env.DIR||'/home/user/builtbyhima/assets/3d/';const all=process.env.ONLY?process.env.ONLY.split(','):fs.readdirSync(D).filter(f=>f.endsWith('.bbh')).map(f=>f.slice(0,-4));const fl=all.filter((f,i)=>i%n===part);
+const Q=+(process.env.T||.3),SZ=+(process.env.S||170);
+(async()=>{const br=await chromium.launch({args:['--use-gl=swiftshader','--enable-webgl','--ignore-gpu-blocklist']});const ch=fs.readFileSync('out/man.bin').toString('base64');const out={};
+for(const f of fl){const p=await br.newPage({viewport:{width:SZ,height:SZ}});const fn='/tmp/h/q'+process.pid+'.html';p.on('pageerror',e=>console.log('ERR',f,String(e).slice(0,200)));
+fs.writeFileSync(fn,H+'<style>.play,.hint,.views{display:none!important}</style><script>window.__BBH='+JSON.stringify({model:fs.readFileSync(D+f+'.bbh','utf8'),id:f,char:'data:application/octet-stream;base64,'+ch,look:'shaded',views:['','','','']}).replace(/</g,'\\u003c')+';</script>'+T);
+try{await p.goto('file://'+fn);await p.waitForFunction(()=>window.__bbh&&window.__bbh.ready(),null,{timeout:30000,polling:100});
+out[f]=await p.evaluate(Q=>{const R=[],c=window.__mx._actions[0]._clip.duration;window.__zoom(17,0);window.__bbh.seek(c*Q);window.__draw();const B={};window.__root().traverse(x=>{if(x.isBone)B[x.name]=x});const w=n=>new THREE.Vector3().setFromMatrixPosition(B[n].matrixWorld);
+for(const S of['Left','Right']){const m=w(S+'HandMiddle1'),i=w(S+'HandIndex1'),k=w(S+'HandPinky1'),h=w(S+'Hand'),t=w(S+'HandThumb3');const nn=new THREE.Vector3().crossVectors(k.clone().sub(i),m.clone().sub(h));if(nn.dot(t.sub(m))<0)nn.negate();nn.normalize();const y=m.clone().sub(h).normalize();
+ if(Math.hypot(nn.x,nn.z)<.5)nn.add(y.multiplyScalar(nn.y<0?1:1));const az=Math.atan2(nn.x,nn.z)*180/Math.PI;for(const da of[20,200]){window.__draw();window.__at(m.clone().addScaledVector(nn,.03));window.__az(az+da);window.__draw();R.push(document.getElementById('view').toDataURL('image/jpeg',.93));}}return R;},Q);}catch(e){console.log('fail',f,String(e).slice(0,90));}await p.close();}
+fs.writeFileSync((process.env.OUT||'/tmp/h/hs_')+part+'.json',JSON.stringify(out));await br.close();})();

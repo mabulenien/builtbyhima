@@ -83,6 +83,15 @@ if __name__=='__main__':
     fb=(1-sm(abs(X[:,0]),.05,.095))*sm(X[:,1],.80,.84)*(1-sm(X[:,1],.93,.99))*(X[:,2]>.0)      # calm cloth in front
     for _ in range(260):X=X+.5*fb[:,None]*((A@X)/dg[:,None]-X)
     for _ in range(60):X=X+.5*fz[:,None]*((A@X)/dg[:,None]-X)
+    # the front hangs straight down to the fork like the approved shorts: no dent, no bulge
+    from scipy.ndimage import gaussian_filter as gf
+    from scipy.interpolate import RegularGridInterpolator as RG
+    gx,gy=np.linspace(0,.16,33),np.linspace(.74,1.10,73);tx=[0,.03,.06,.09,.12];ty=[.76,.78,.80,.82,.84,.86,.88,.90,.92,.94,.98,1.02,1.06]
+    tab=np.array([[.030,.046,.062,.077,.090,.101,.110,.117,.122,.125,.126,.126,.126],[.079,.085,.092,.098,.103,.107,.112,.117,.121,.123,.123,.123,.122],[.096,.101,.105,.107,.108,.110,.113,.115,.117,.118,.118,.117,.116],[.101,.104,.107,.109,.110,.111,.112,.112,.112,.111,.110,.107,.104],[.101,.103,.105,.106,.106,.105,.105,.104,.102,.100,.098,.090,.086]])
+    A_,B_g=np.meshgrid(gx,gy,indexing='ij');fr_=X[:,2]>0;kt=cKDTree(np.c_[abs(X[fr_,0]),X[fr_,1]]);zf=np.array([X[fr_,2][j].max() if len(j) else .02 for j in kt.query_ball_point(np.c_[A_.ravel(),B_g.ravel()],.0065)]).reshape(A_.shape);zf=gf(np.maximum(zf,.02),1.2,mode='nearest')
+    q2=np.c_[np.clip(abs(X[:,0]),0,.16),np.clip(X[:,1],.74,1.10)];now=RG((gx,gy),zf)(q2);want=RG((tx,ty),tab)(np.c_[np.clip(q2[:,0],0,.12),np.clip(q2[:,1],.76,1.06)])
+    wz=(1-sm(abs(X[:,0]),.085,.12))*sm(X[:,1],.745,.775)*(1-sm(X[:,1],1.0,1.04));X[:,2]=np.where(X[:,2]>0,X[:,2]*(1+wz*(np.clip(want/now,.9,3.2)-1)),X[:,2])
+    for _ in range(25):X=X+.5*(wz*(X[:,2]>.0))[:,None]*((A@X)/dg[:,None]-X)
     q=np.clip((.07-X[:,2])/.13,0,1);top=1.0705+.030*q*q*(3-2*q);q=np.clip((.05-X[:,2])/.12,0,1);hem=.7515+.0215*q*q*(3-2*q)
     k=abs(X[:,1]-top)<.0014;X[k,1]=top[k];k=abs(X[:,1]-hem)<.0014;X[k,1]=hem[k];f=np.minimum(top-X[:,1],X[:,1]-hem);f[abs(f)<1e-6]=0
     XS,TS,(WS,),_=clip(X,T,f,[BW]);_,cl=sp.csgraph.connected_components(graph3(TS,len(XS)));kp=cl==np.bincount(cl).argmax();TS=TS[kp[TS].all(1)];n=len(XS);A=graph3(TS,n);dg=np.maximum(np.asarray(A.sum(1)).ravel(),1)
