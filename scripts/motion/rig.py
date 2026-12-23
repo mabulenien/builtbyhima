@@ -80,7 +80,7 @@ class Ex:
         self.id = {n.get('name'): i for i, n in enumerate(self.N)}
         self.parent = {c: i for i, n in enumerate(self.N) for c in n.get('children', [])}
         a = g['animations'][0]
-        self.q, self.p, self.t = {}, {}, None
+        self.q, self.p, self.k, self.t = {}, {}, {}, None          # turns, places, sizes (cables and ropes stretch)
         for c in a['channels']:
             s = a['samplers'][c['sampler']]
             t = self.acc(s['input'])[:, 0]
@@ -89,13 +89,12 @@ class Ex:
         self.n = len(self.t)
         for c in a['channels']:
             s, name, path_ = a['samplers'][c['sampler']], self.N[c['target']['node']]['name'], c['target']['path']
+            self.id[name] = c['target']['node']              # a cable has a bone and a mesh with the same name: the bone is the one that moves
             v = self.acc(s['output'])
-            if path_ == 'scale':
-                continue
             if len(v) != self.n:
                 assert np.allclose(v, v[0], atol=1e-3), (path, name)
                 v = np.repeat(v[:1], self.n, 0)
-            (self.q if path_ == 'rotation' else self.p)[name] = np.array(v, float)
+            {'rotation': self.q, 'translation': self.p, 'scale': self.k}[path_][name] = np.array(v, float)
 
     def acc(self, i):
         a = self.g['accessors'][i]
@@ -108,7 +107,7 @@ class Ex:
     def resize(self, n, dt):
         """start a new movement of n frames from the first frame of this one"""
         self.n, self.t = n, dt * (1 + np.arange(n))
-        for d in (self.q, self.p):
+        for d in (self.q, self.p, self.k):
             for k in d:
                 d[k] = np.repeat(d[k][:1], n, 0)
 
@@ -156,7 +155,7 @@ class Ex:
         full = add(self.t[:, None], 'SCALAR')
         ends = add(self.t[[0, -1]][:, None], 'SCALAR')
         ch, sm = [], []
-        for path_, d, typ in (('rotation', self.q, 'VEC4'), ('translation', self.p, 'VEC3')):
+        for path_, d, typ in (('rotation', self.q, 'VEC4'), ('translation', self.p, 'VEC3'), ('scale', self.k, 'VEC3')):
             for nm, v in d.items():
                 v = smooth_sign(v) if typ == 'VEC4' else v
                 still = np.ptp(v, 0).max() < 1e-5

@@ -5,3 +5,6 @@ One closed body (MakeHuman base mesh, CC0) shaped to the approved BBH character,
 Order: `fit4.py`, `relax.py`, `bake.py`, `weights.py`, `cloth.py`, `export.py` (last two: `C=1 bash go.sh`). They read and write `out/`, kept with the base mesh in the project folder `bbh/human-character`. `rig` helpers come from `scripts/motion`.
 
 Checks: `grid.js` (stills), `scan.js` (every exercise), `probe.js` (what touches the floor), `film.js` (old and new side by side).
+
+## Hands
+`handles.js` (props near each hand) -> `fitbar.py` (handle line and thickness) -> `handbake.py` (human grip, flat palms, hand seat; reads the files from before this step in /tmp/cur, a copy is in the project folder `bbh/human-character/hands`). `grip.py` holds the hand itself: finger lengths, joint centres and contact. Check with `bash hs.sh all .3 170` (close-ups of both hands in every exercise). Never run `handbake.py` on files that already have the grip.
