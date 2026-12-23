@@ -203,6 +203,7 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
       if (u < a + hold) return A + (u - a);
       return C + (dur - C) * ((u - a - hold) / c || 0);
     }
+    var state = { lift: 0, breath: 0.5, work: 0.5 };
     function apply(dt) {
       var ct = Math.min(rep ? clipTime() : u, dur - 1e-4); filePose(ct);
       // breath and effort follow the rep: in on the way down, out (and a harder grip) on the lift; a calm breath otherwise
@@ -210,6 +211,7 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
         var pA = Math.min(1, u / a), pC = Math.max(0, Math.min(1, (u - a - hold) / c)), out = lift === 1 ? pA : pC, inn = lift === 1 ? pC : pA;
         effort = Math.sin(Math.PI * out); breath = lift === 1 ? 1 - ease(pA) + ease(pC) : ease(pA) - ease(pC);
       } else { effort = 0; breath = 0.5 - 0.5 * Math.cos(t * (id === 'run' ? 3.9 : 1.75)); }
+      state.lift = lift; state.breath = breath; state.work = lift && u > a && u < a + hold ? 0.85 : 0.55 + 0.45 * effort;
       wp(bones.neck, up).sub(wp(bones.Hips, x)).normalize();
       wp(bones.headfront, F).sub(wp(bones.Head, y)); F.addScaledVector(up, -F.dot(up)).normalize();
       R.crossVectors(F, up).normalize();             // his right-hand side; + angle about R = lean back
@@ -246,6 +248,7 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
       });
     }
     return {
+      state: state,
       info: { rep: rep, lift: lift, len: len, dur: dur, turn: turn / N, hanging: hanging },
       update: function (dt) {
         dt *= mixer.timeScale || 1; t += dt; u += dt * rate; var L = rep ? len : dur;
@@ -258,11 +261,196 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
     };
   }
 
-  var LIFE = null;
+  // ---- The new man (Dec 23): one skin, made to bend like a body -------------------------------------------------
+  // His file holds a single seamless mesh with real hands, plus how every muscle swells. Each frame the bones of the
+  // exercise move him with dual quaternions (joints keep their volume instead of folding like a pipe), the turn of a
+  // wrist or shoulder is spread along the whole limb the way skin does it, and muscles, tendons and belly follow what
+  // the joints are doing and how hard the rep is.
+  function decodeHuman(uri) {
+    if (!uri || uri.indexOf('data:') !== 0) return null;
+    var s = atob(uri.slice(uri.indexOf(',') + 1)); if (s.slice(0, 4) !== 'BBH1') return null;
+    var b = new Uint8Array(s.length); for (var i = 0; i < b.length; i++) b[i] = s.charCodeAt(i);
+    return b.buffer;
+  }
+  function makeHuman(buf, root) {
+    var hl = new DataView(buf).getUint32(4, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, hl))), base = 8 + hl;
+    var V = THREE.Vector3, Q = THREE.Quaternion, M4 = THREE.Matrix4, TY = { i2: Int16Array, i1: Int8Array, u1: Uint8Array, u4: Uint32Array };
+    var geo = new THREE.BufferGeometry(), names = { position: 3, normal: 3, col: 3 };
+    H.at.forEach(function (a) {
+      var arr = new TY[a.t](buf, base + a.o, a.c);
+      if (a.n === 'index') geo.setIndex(new THREE.BufferAttribute(arr, 1));
+      else geo.setAttribute(a.n === 'col' ? 'color' : a.n, new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(arr, a.k), names[a.n] || 4, 0, !!a.z));
+    });
+    var nj = H.joints.length, nb = H.nb, nm = H.ch.length, bones = {};
+    root.traverse(function (o) { if (o.isBone) bones[o.name] = o; });
+    var bq = [], bt = [], mus = [], i;
+    for (i = 0; i < nj; i++) { bq.push(new THREE.Vector4(0, 0, 0, 1)); bt.push(new THREE.Vector4(0, 0, 0, 0)); }
+    for (i = 0; i < nm; i++) mus.push(0);
+    var U = { bq: { value: bq }, bt: { value: bt }, mus: { value: mus } };
+    var HEAD = 'attribute vec4 bi, bw, fi, f0, f1, f2; uniform vec4 bq[' + nj + ']; uniform vec4 bt[' + nj + ']; uniform float mus[' + nm + '];\n' +
+      'void human(out vec3 p, out vec3 n, out mat3 m, out vec3 e) {\n' +
+      ' vec4 fx = f0 * mus[int(fi.x)] + f1 * mus[int(fi.y)] + f2 * mus[int(fi.z)];\n' +
+      ' vec3 nr = normalize(normal); vec3 v = position * ' + H.half.toFixed(6) + ' + vec3(' + H.mid.map(function (x) { return x.toFixed(6); }).join(',') + ') + nr * fx.w * ' + H.amt.toFixed(6) + ';\n' +
+      ' nr = normalize(nr - fx.xyz * ' + H.gr.toFixed(4) + ');\n' +
+      ' vec4 a = bq[int(bi.x)], q = a * bw.x, t = bt[int(bi.x)] * bw.x, b; float s;\n' +
+      ' b = bq[int(bi.y)]; s = dot(a, b) < 0.0 ? -bw.y : bw.y; q += b * s; t += bt[int(bi.y)] * s;\n' +
+      ' b = bq[int(bi.z)]; s = dot(a, b) < 0.0 ? -bw.z : bw.z; q += b * s; t += bt[int(bi.z)] * s;\n' +
+      ' b = bq[int(bi.w)]; s = dot(a, b) < 0.0 ? -bw.w : bw.w; q += b * s; t += bt[int(bi.w)] * s;\n' +
+      ' float l = 1.0 / length(q); q *= l; t *= l;\n' +
+      ' p = v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v) + 2.0 * (q.w * t.xyz - t.w * q.xyz + cross(q.xyz, t.xyz));\n' +
+      ' m = mat3(1.0 - 2.0 * (q.y * q.y + q.z * q.z), 2.0 * (q.x * q.y + q.w * q.z), 2.0 * (q.x * q.z - q.w * q.y), 2.0 * (q.x * q.y - q.w * q.z), 1.0 - 2.0 * (q.x * q.x + q.z * q.z), 2.0 * (q.y * q.z + q.w * q.x), 2.0 * (q.x * q.z + q.w * q.y), 2.0 * (q.y * q.z - q.w * q.x), 1.0 - 2.0 * (q.x * q.x + q.y * q.y));\n' +
+      ' n = m * nr; e = fx.xyz * ' + H.gr.toFixed(4) + ';\n}\n';
+    // the carved detail lies in a picture of directions, turned with the skin under it; a second picture darkens the grooves
+    var pics = {};
+    ['normal', 'shade', 'cloth', 'clothShade'].forEach(function (k) {
+      var b = new Uint8Array(buf, base + H.img[k][0], H.img[k][1]), t = '', im = new Image(); for (var i = 0; i < b.length; i += 8192) t += String.fromCharCode.apply(null, b.subarray(i, i + 8192));
+      var tx = pics[k] = new THREE.Texture(im); tx.flipY = false; tx.anisotropy = 4; tx.format = THREE.RGBFormat; im.onload = function () { tx.needsUpdate = true; ready++; }; im.src = 'data:image/jpeg;base64,' + btoa(t);
+    });
+    var ready = 0;
+    var VARY = 'varying mat3 vTurn; varying vec3 vSwell, vPic;\n';
+    function patch(mat, lit) {
+      mat.onBeforeCompile = function (sh) {
+        sh.uniforms.bq = U.bq; sh.uniforms.bt = U.bt; sh.uniforms.mus = U.mus;
+        var vs = sh.vertexShader.replace('#include <common>', '#include <common>\n' + HEAD);
+        if (lit) {
+          vs = VARY + 'attribute vec4 nuv;\n' + vs.replace('#include <beginnormal_vertex>', 'vec3 hp, objectNormal; human(hp, objectNormal, vTurn, vSwell); vPic = nuv.xyz;').replace('#include <begin_vertex>', 'vec3 transformed = hp;');
+          sh.uniforms.pN = { value: pics.normal }; sh.uniforms.pS = { value: pics.shade }; sh.uniforms.cN = { value: pics.cloth }; sh.uniforms.cS = { value: pics.clothShade };
+          sh.fragmentShader = VARY + 'uniform sampler2D pN, pS, cN, cS;\n' + sh.fragmentShader
+            .replace('#include <color_fragment>', '#include <color_fragment>\n float gs = min(1.05, (vPic.z < 0.0 ? texture2D(cS, vPic.xy).g : texture2D(pS, vPic.xy).g) * 1.05); diffuseColor.rgb *= mix(1.0, gs * gs, abs(vPic.z));')
+            .replace('#include <normal_fragment_maps>', 'vec3 dn = (vPic.z < 0.0 ? texture2D(cN, vPic.xy).xyz : texture2D(pN, vPic.xy).xyz) * 2.0 - 1.0; dn = normalize(vTurn * normalize(normalize(dn) - vSwell)); normal = normalize(mix(normal, normalize((viewMatrix * vec4(dn, 0.0)).xyz), abs(vPic.z)));');
+        } else vs = vs.replace('#include <begin_vertex>', 'vec3 transformed, hn, he; mat3 hm; human(transformed, hn, hm, he);');
+        sh.vertexShader = vs;
+      };
+      return mat;
+    }
+    var mesh = new THREE.Mesh(geo, patch(new THREE.MeshStandardMaterial({ vertexColors: true, color: 0xffffff, roughness: 0.62, metalness: 0 }), true));
+    mesh.customDepthMaterial = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), false);
+    mesh.frustumCulled = false; mesh.castShadow = !dark; mesh.name = 'human';
+
+    // --- bones: the skin was made with the arms lifted a little, so the shoulder never has to bend far from its rest
+    var inv = [], R = new M4(), T = new M4(), J = {};
+    Object.keys(H.J).forEach(function (k) { J[k] = new V().fromArray(H.J[k]); });
+    for (i = 0; i < nb; i++) {
+      var n = H.joints[i], m = new M4().fromArray(H.bind[i]), side = n.indexOf('Left') === 0 ? 'Left' : 'Right';
+      if (/^(Left|Right)(Arm$|ForeArm$|Hand)/.test(n)) {
+        var sh = new V().fromArray(H.shoulder[side]), g = side === 'Left' ? 1 : -1;
+        R.makeTranslation(sh.x, sh.y, sh.z).multiply(T.makeRotationZ(-g * H.lift)).multiply(T.makeTranslation(-sh.x, -sh.y, -sh.z)); m.multiply(R);
+        if (J[n]) J[n].sub(sh).applyAxisAngle(new V(0, 0, 1), g * H.lift).add(sh);
+      }
+      inv.push(m);
+    }
+    var at = {}; H.joints.forEach(function (n, k) { at[n] = k; });
+    var dq = [], dt = []; for (i = 0; i < nj; i++) { dq.push(new Q()); dt.push(new V()); }
+    function put(k) {
+      var q = dq[k], t = dt[k]; bq[k].set(q.x, q.y, q.z, q.w);
+      bt[k].set(0.5 * (t.x * q.w + t.y * q.z - t.z * q.y), 0.5 * (-t.x * q.z + t.y * q.w + t.z * q.x), 0.5 * (t.x * q.y - t.y * q.x + t.z * q.w), -0.5 * (t.x * q.x + t.y * q.y + t.z * q.z));
+    }
+    var pos = new V(), scl = new V(), rel = new Q(), tw = new Q(), w1 = new V(), w2 = new V(), W = new M4();
+    function twist(a, b, ax) {   // how far bone b is turned about its own length, seen from bone a; w1.x gets the bend that is left
+      rel.copy(dq[a]).invert().multiply(dq[b]); var d = rel.x * ax.x + rel.y * ax.y + rel.z * ax.z, r = 2 * Math.atan2(d, rel.w);
+      w1.x = 2 * Math.acos(Math.min(1, Math.hypot(d, rel.w))); return r > Math.PI ? r - 2 * Math.PI : r <= -Math.PI ? r + 2 * Math.PI : r;
+    }
+    function helper(k, src, pivot, ax, ang) {   // the same bone, turned about its own length
+      dq[k].copy(dq[src]).multiply(tw.setFromAxisAngle(ax, ang));
+      dt[k].copy(pivot).applyQuaternion(dq[src]).add(dt[src]).sub(w2.copy(pivot).applyQuaternion(dq[k])); put(k);
+    }
+    function half(k, a, b, pivot, on) {   // half way between two bones, turning about the joint itself
+      dq[k].copy(dq[a]).slerp(dq[b], 0.5); dt[k].copy(pivot).applyQuaternion(dq[on]).add(dt[on]).sub(w2.copy(pivot).applyQuaternion(dq[k])); put(k);
+    }
+    function dir(a, b) { return J[b].clone().sub(J[a]).normalize(); }
+    var sides = ['Left', 'Right'].map(function (s) {
+      return { s: s, S: at[s + 'Shoulder'], A: at[s + 'Arm'], F: at[s + 'ForeArm'], H: at[s + 'Hand'], T: at[s + 'UpLeg'], up: new V(0, 1, 0), out: new V(s === 'Left' ? 1 : -1, 0, 0), fa: dir(s + 'ForeArm', s + 'Hand'), aa: dir(s + 'Arm', s + 'ForeArm'), ta: dir(s + 'UpLeg', s + 'Leg'), h: ['Fore0', 'Fore1', 'Fore2', 'Arm0', 'Thigh0', 'ArmH', 'ThighH'].map(function (k) { return at[s + k]; }) };
+    });
+    function clamp(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
+    function smooth(x) { x = clamp(x); return x * x * (3 - 2 * x); }
+    function scapula(o) {   // the shoulder blade and collarbone rise with a lifted arm; the exercise files keep them low
+      w1.copy(o.aa).applyQuaternion(dq[o.A]); w2.copy(o.up).applyQuaternion(dq[at.Spine]); var h = smooth((w1.dot(w2) + 0.35) / 1.3);
+      if (h < 0.001) return; w2.copy(o.out).applyQuaternion(dq[o.S]); w1.crossVectors(w2, w1.copy(o.up).applyQuaternion(dq[at.Spine])).normalize();
+      pos.copy(J[o.s + 'Shoulder']).applyQuaternion(dq[o.S]).add(dt[o.S]); dq[o.S].premultiply(tw.setFromAxisAngle(w1, SCAP * h));
+      dt[o.S].copy(pos).sub(w2.copy(J[o.s + 'Shoulder']).applyQuaternion(dq[o.S])); put(o.S);
+    }
+    var SCAP = window.__scap || 0.24;
+    function skin() {
+      for (var k = 0; k < nb; k++) { var b = bones[H.joints[k]]; if (!b) continue; W.multiplyMatrices(b.matrixWorld, inv[k]).decompose(dt[k], dq[k], scl); put(k); }
+      sides.forEach(function (o) {
+        var tF = twist(o.A, o.F, o.fa), tH = twist(o.F, o.H, o.fa), e = J[o.s + 'ForeArm'];
+        helper(o.h[0], o.F, e, o.fa, -tF); helper(o.h[1], o.F, e, o.fa, (tH - tF) / 2); helper(o.h[2], o.F, e, o.fa, tH);
+        scapula(o);
+        var tA = twist(o.S, o.A, o.aa), f = 1 - smooth((w1.x - 2.2) / 0.6); helper(o.h[3], o.A, J[o.s + 'Arm'], o.aa, -tA * 0.7 * f);
+        var tT = twist(at.Hips, o.T, o.ta); f = 1 - smooth((w1.x - 2.2) / 0.6); helper(o.h[4], o.T, J[o.s + 'UpLeg'], o.ta, -tT * 0.8 * f);
+        half(o.h[5], o.S, o.h[3], J[o.s + 'Arm'], o.A); half(o.h[6], at.Hips, o.h[4], J[o.s + 'UpLeg'], o.T);
+      });
+    }
+
+    // --- muscles: which ones work is read from the exercise itself (what each joint does while the load goes up)
+    var a1 = new V(), a2 = new V(), a3 = new V(), a4 = new V(), up = new V(), fr = new V();
+    function wp(n, v) { return v.setFromMatrixPosition(bones[n].matrixWorld); }
+    function bend(a, b, c) { wp(b, a1); wp(a, a2).sub(a1).normalize(); wp(c, a3).sub(a1).normalize(); return Math.PI - Math.acos(Math.max(-1, Math.min(1, a2.dot(a3)))); }
+    function read(o) {
+      wp('neck', up).sub(wp('Hips', a4)).normalize(); wp('headfront', fr).sub(wp('Head', a4)); fr.addScaledVector(up, -fr.dot(up)).normalize();
+      ['Left', 'Right'].forEach(function (s, k) {
+        var r = o[k] || (o[k] = {}); r.elbow = bend(s + 'Arm', s + 'ForeArm', s + 'Hand'); r.knee = bend(s + 'UpLeg', s + 'Leg', s + 'Foot'); r.hip = bend('Spine', s + 'UpLeg', s + 'Leg');
+        wp(s + 'ForeArm', a1).sub(wp(s + 'Arm', a2)).normalize(); r.raise = Math.acos(Math.max(-1, Math.min(1, -a1.dot(up)))); r.reach = a1.dot(fr);
+        r.ankle = Math.PI - bend(s + 'Leg', s + 'Foot', s + 'ToeBase');
+        r.grip = 0; ['Index1', 'Middle1', 'Ring1', 'Index2', 'Middle2', 'Ring2'].forEach(function (f) { r.grip += bendOf(s + 'Hand' + f); }); r.grip = clamp(r.grip / 6 / 1.0);
+      });
+      o.trunk = bend('Hips', 'Spine01', 'neck'); o.flat = 1 - Math.abs(up.y); o.down = fr.y < -0.6 ? 1 : 0;
+      return o;
+    }
+    function bendOf(n) { var k = at[n], p = at[n.replace(/\d$/, function (d) { return +d - 1 || ''; }).replace(/(Index|Middle|Ring)$/, '')]; rel.copy(dq[p]).invert().multiply(dq[k]); return 2 * Math.acos(Math.min(1, Math.abs(rel.w))); }
+    var load = null, now = [], act = {};
+    function learn(poseAt, life) {   // poseAt(0..1) puts the exercise at the start / the turn of the rep
+      var a = [], b = []; poseAt(0); root.updateMatrixWorld(true); skin(); read(a); poseAt(1); root.updateMatrixWorld(true); skin(); read(b);
+      var sg = life && life.lift ? life.lift : 0; load = [0, 1].map(function (k) {
+        var p = a[k], q = b[k], d = function (n) { return sg * (q[n] - p[n]); }, m = {};
+        m.biceps = clamp(d('elbow') / 0.8); m.triceps = clamp(-d('elbow') / 0.8);
+        m.delt = clamp(d('raise') / 0.7) + 0.5 * clamp(d('reach') / 0.6); m.lat = clamp(-d('raise') / 0.7) + clamp(-d('reach') / 0.5); m.pec = clamp(d('reach') / 0.5);
+        m.quad = clamp(-d('knee') / 0.7); m.ham = clamp(-d('hip') / 0.8) * 0.8 + clamp(d('knee') / 0.7); m.calf = clamp(-d('ankle') / 0.25) + 0.3 * m.quad; m.trap = 0.6 * m.delt + 0.5 * m.lat; return m;
+      });
+      load.abs = clamp(sg * (b.trunk - a.trunk) / 0.35) + clamp(sg * (b[0].hip - a[0].hip) / 0.9) * 0.7;
+    }
+    function flex(s, dtm) {
+      read(now); var kk = dtm > 0 ? 1 - Math.exp(-dtm / 0.09) : 1;
+      var e = s.lift ? s.work : 0.45, hold = now.flat > 0.75 && now.down ? 1 : 0, exhale = 1 - s.breath;
+      function set(n, v) { var i = H.ch.indexOf(n); if (i < 0) return; v = Math.max(-0.6, Math.min(1.15, v)); mus[i] += (v - mus[i]) * kk; }
+      ['Left', 'Right'].forEach(function (sd, k) {
+        var r = now[k], m = load ? load[k] : {}, w = function (n) { return Math.min(1, m[n] || 0) * e; }, el = clamp(r.elbow / 2.4), g = r.grip * (0.45 + 0.55 * e);
+        set('biceps' + sd, 0.55 * el * el * (0.4 + 0.6 * Math.max(w('biceps'), 0.3 * g)) + 0.6 * w('biceps') + 0.1 * g);
+        set('triceps' + sd, w('triceps') * (0.45 + 0.65 * (1 - el)) + 0.25 * hold * (1 - el) - 0.15 * el);
+        set('flexor' + sd, 0.85 * g + 0.15 * w('biceps')); set('extensor' + sd, 0.7 * g + 0.25 * w('lat'));
+        set('tendon' + sd, 0.25 + 0.85 * g); set('knuckle' + sd, 0.35 + 0.55 * Math.max(g, hold));
+        set('delt' + sd, 0.3 * clamp(r.raise / 1.8) + 0.8 * w('delt') + 0.3 * w('pec') + 0.2 * hold); set('pec' + sd, w('pec') + 0.25 * w('lat') + 0.3 * hold); set('lat' + sd, w('lat')); set('trap' + sd, 0.25 * clamp(r.raise / 2) + 0.8 * w('trap'));
+        set('quad' + sd, 0.15 + 0.85 * w('quad') + 0.35 * hold); set('ham' + sd, 0.1 + 0.8 * w('ham')); set('calf' + sd, 0.12 + 0.9 * w('calf') + 0.25 * hold);
+      });
+      var core = Math.min(1, (load ? load.abs * e : 0) + 0.7 * hold + 0.35 * e + 0.25 * exhale);
+      set('abs', core); set('chest', s.breath); set('belly', 0.8 * s.breath - 0.55 * core); set('neck', 0.3 + 0.8 * e * (s.lift ? 1 : 0.3));
+    }
+    function skinned() {   // the same skinning on the processor, for the checks
+      var g = geo.attributes, P = new Float32Array(g.bi.count * 3), q = new THREE.Vector4(), t = new THREE.Vector4(), v = new V(), n = new V(), c = new V(), u = new V(), gx = ['X', 'Y', 'Z', 'W'];
+      for (var i = 0; i < g.bi.count; i++) {
+        var a = bq[g.bi.getX(i)], f = 0; q.set(0, 0, 0, 0); t.set(0, 0, 0, 0);
+        for (var k = 0; k < 4; k++) { var j = g.bi['get' + gx[k]](i), w = g.bw['get' + gx[k]](i) / 255; if (a.dot(bq[j]) < 0) w = -w; q.addScaledVector(bq[j], w); t.addScaledVector(bt[j], w); }
+        for (k = 0; k < 3; k++) f += g['f' + k].getW(i) / 127 * mus[g.fi['get' + gx[k]](i)];
+        var l = 1 / q.length(); q.multiplyScalar(l); t.multiplyScalar(l);
+        n.fromBufferAttribute(g.normal, i).normalize(); v.fromBufferAttribute(g.position, i).multiplyScalar(H.half / 32767); v.x += H.mid[0]; v.y += H.mid[1]; v.z += H.mid[2]; v.addScaledVector(n, f * H.amt);
+        u.set(q.x, q.y, q.z); c.crossVectors(u, v).addScaledVector(v, q.w); c.crossVectors(u, c); v.addScaledVector(c, 2);
+        n.set(t.x, t.y, t.z); c.crossVectors(u, n).addScaledVector(n, q.w).addScaledVector(u, -t.w); v.addScaledVector(c, 2);
+        P[i * 3] = v.x; P[i * 3 + 1] = v.y; P[i * 3 + 2] = v.z;
+      }
+      return P;
+    }
+    return { mesh: mesh, mus: mus, ch: H.ch, joints: H.joints, skinned: skinned, ready: function () { return ready > 3; }, learn: learn, update: function (s, dtm) { root.updateMatrixWorld(true); skin(); flex(s, dtm); } };
+  }
+
+  var LIFE = null, HUMAN = null, humanFile = null;
+  function draw(dt) {   // dt 0: a still, everything settles at once
+    if (HUMAN) HUMAN.update(LIFE ? LIFE.state : { lift: 0, breath: 0.5, work: 0.5 }, dt);
+    renderer.render(scene, camera);
+  }
   function onLoad(gltf) {
     var meshes = []; gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse(function (o) { if (o.isMesh) meshes.push(o); });
-    if (!meshes.length) { statusEl.textContent = B.failed; return; }
+    if (!meshes.length && !humanFile) { statusEl.textContent = B.failed; return; }
     meshes.forEach(function (o) {
       o.frustumCulled = false; o.castShadow = !dark;
       if (o.name.indexOf('strokes') === 0) { o.visible = false; return; }
@@ -278,15 +466,21 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
     current = gltf.scene; scene.add(current);
     if (B.pose) { startPose(gltf.scene); }
     else if (gltf.animations && gltf.animations.length) { mixer = new THREE.AnimationMixer(gltf.scene); mixer.clipAction(gltf.animations[0]).play(); mixer.timeScale = B.hero ? 0.6 : 1; try { LIFE = makeLife(gltf.scene, gltf.animations[0], B.id); } catch (e) { LIFE = null; } mixer.setTime(0); }
+    if (humanFile) {
+      HUMAN = makeHuman(humanFile, gltf.scene); humanFile = null; scene.add(HUMAN.mesh);
+      if (LIFE && LIFE.info.rep) { HUMAN.learn(function (k) { LIFE.seek(k * LIFE.info.turn * LIFE.info.dur); }, LIFE.info); LIFE.seek(0); }
+    }
     fitCamera(gltf);
     statusEl.hidden = true; requestAnimationFrame(function () { document.body.classList.add('in'); });
   }
   try {
     var g = JSON.parse(B.model);
+    humanFile = decodeHuman(B.char);
+    if (humanFile) g.nodes.forEach(function (n) { if (n.name === 'body') { delete n.mesh; delete n.skin; } });   // the new man brings his own body
     if (g.buffers[1] && g.buffers[1].uri && g.buffers[1].uri.indexOf('data:') !== 0) g.buffers[1].uri = B.char;   // the shared character
     B.model = null; B.char = null;
-    new THREE.GLTFLoader().parse(JSON.stringify(g), '', onLoad, function () { statusEl.textContent = B.failed; });
-  } catch (e) { statusEl.textContent = B.failed; }
+    new THREE.GLTFLoader().parse(JSON.stringify(g), '', onLoad, function (e) { console.log('viewer: ' + (e && e.stack)); statusEl.textContent = B.failed; });
+  } catch (e) { console.log('viewer: ' + (e && e.stack)); statusEl.textContent = B.failed; }
 
   // Welcome screen: the character holds a classic back double biceps and "breathes" the flex (no exercise file motion).
   var poseTick = null;
@@ -327,7 +521,7 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
   function setPlaying(p) { playing = p; playBtn.innerHTML = p ? ICON_PAUSE : ICON_PLAY; playBtn.setAttribute('aria-label', p ? 'Pause' : 'Play'); }
   playBtn.addEventListener('click', function () { setPlaying(!playing); });
   setPlaying(!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches));
-  window.__bbh = { seek: function (t) { setPlaying(false); if (LIFE) LIFE.seek(t); else if (mixer) mixer.setTime(t); }, life: function () { return LIFE; }, ready: function () { return !!current; } };
+  window.__bbh = { seek: function (t) { setPlaying(false); if (LIFE) LIFE.seek(t); else if (mixer) mixer.setTime(t); }, life: function () { return LIFE; }, ready: function () { return !!current && (!HUMAN || HUMAN.ready()); } };
 
   var chips = Array.prototype.slice.call(document.querySelectorAll('.chip'));
   function press(el) { chips.forEach(function (c) { c.setAttribute('aria-pressed', c === el ? 'true' : 'false'); }); }
@@ -340,7 +534,7 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
     if (mixer && playing) { if (LIFE) LIFE.update(dt); else mixer.update(dt); }
     if (poseTick) { var pt = clock.elapsedTime; poseTick(pt); if (B.hero) setAzimuth(currentAz + 9 * Math.sin(pt * 0.35), false); }
     controls.update();
-    renderer.render(scene, camera);
+    draw(dt);
   })();
 })();
 </script></body></html>

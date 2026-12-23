@@ -94,6 +94,20 @@ def fix(name, hold=0, turn=0, elbow=2, prop=None, side_of=0, write=True):
         ex.save()
 
 
+def close_loop(name, frames):
+    """the last frame did not lead back into the first one: add a few frames that glide there"""
+    ex = Ex(ROOT + name + '.bbh')
+    k = np.arange(1, frames + 1) / (frames + 1)
+    for q in ex.q:
+        ex.q[q] = np.concatenate([ex.q[q], rig.nlerp(np.repeat(ex.q[q][-1:], frames, 0), ex.q[q][0], k)])
+    for p in ex.p:
+        ex.p[p] = np.concatenate([ex.p[p], ex.p[p][-1:] + (ex.p[p][:1] - ex.p[p][-1:]) * k[:, None]])
+    ex.t = np.concatenate([ex.t, ex.t[-1] + np.median(np.diff(ex.t)) * np.arange(1, frames + 1)])
+    ex.n += frames
+    ex.save()
+
+
+# second round, also done once: fix('cgpulldown', elbow=5), close_loop('frontsquat', 5), close_loop('dbstepup', 5)
 if __name__ == '__main__':
     only = [x for x in sys.argv[1:] if x != '--dry']
     for k, v in JOBS.items():
