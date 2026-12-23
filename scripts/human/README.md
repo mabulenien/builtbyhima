@@ -8,3 +8,5 @@ Checks: `grid.js` (stills), `scan.js` (every exercise), `probe.js` (what touches
 
 ## Hands
 `handles.js` (props near each hand) -> `fitbar.py` (handle line and thickness) -> `handbake.py` (human grip, flat palms, hand seat; reads the files from before this step in /tmp/cur, a copy is in the project folder `bbh/human-character/hands`). `grip.py` holds the hand itself: finger lengths, joint centres and contact. Check with `bash hs.sh all .3 170` (close-ups of both hands in every exercise). Never run `handbake.py` on files that already have the grip.
+
+After `cloth.py` run `shoes.py` (it replaces the shoes inside out/cloth.npz), then `export.py`.
