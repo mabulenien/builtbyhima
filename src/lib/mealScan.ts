@@ -14,7 +14,7 @@
 // so this file is safe to ship by OTA.
 import { decode as decodeJpeg } from 'jpeg-js';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import { type Food, foodFinder } from '../data/foods';
+import { type Food, foodById, foodFinder } from '../data/foods';
 import { norm } from '../data/search';
 
 export type ScanItem = {
@@ -121,8 +121,9 @@ async function platePixels(uri: string): Promise<Float32Array> {
 
 // Food names, step 1: the chat model says what it sees in plain words (with the Arabic name). Asked to pick ids
 // from our list it guessed badly (egg whites -> "potato", yam -> "burger"); in plain words it named eggs, bacon,
-// broccoli, apple, carrots and greens right. The answer is forced to this JSON shape (llama.rn json_schema).
-const NAME_PROMPT = `Look at this meal photo. Name each different food you can see on the plate, in plain words (1 to 3 words each, like "scrambled eggs", "broccoli", "bacon", "white rice"), and the same name in Modern Standard Arabic. Only foods you can clearly see; do not add foods that are not visible. Biggest first, at most 6. For each, say what share of the plate's food weight it is (0 to 1). If there is no food, give an empty list.`;
+// broccoli, apple, carrots and greens right. Example food names in the prompt made it add those foods ("white rice"
+// on 5 of 8 plates), so the prompt has none. The answer is forced to this JSON shape (llama.rn json_schema).
+const NAME_PROMPT = `Look at this meal photo. Name each different food you can see on the plate, in plain words (1 to 3 words each), and the same name in Modern Standard Arabic. Only foods you can clearly see; do not add foods that are not visible. Biggest first, at most 6. For each, say what share of the plate's food weight it is (0 to 1). If there is no food, give an empty list.`;
 
 const NAME_SCHEMA = {
   type: 'object',
@@ -154,17 +155,91 @@ export type Named = {
 // Food names, step 2: find each name in our food list with the app's own search. Only a sure match counts: every
 // real word of the name must be in the food's names (so "green leafy vegetables" is not "green peas"). Cooking
 // words are dropped first. A food not in our list stays under the model's own name, with the plate's average values.
-const FILLER = new Set(['cooked', 'fried', 'grilled', 'boiled', 'steamed', 'roasted', 'baked', 'scrambled', 'mashed', 'poached', 'sauteed', 'plain', 'fresh', 'sliced', 'chopped', 'small', 'big', 'large', 'pieces', 'piece', 'of', 'some', 'with', 'and', 'a', 'the']);
+const FILLER = new Set([
+  'cooked',
+  'fried',
+  'grilled',
+  'boiled',
+  'steamed',
+  'roasted',
+  'baked',
+  'scrambled',
+  'mashed',
+  'poached',
+  'sauteed',
+  'plain',
+  'fresh',
+  'sliced',
+  'chopped',
+  'small',
+  'big',
+  'large',
+  'pieces',
+  'piece',
+  'of',
+  'some',
+  'with',
+  'and',
+  'a',
+  'the',
+]);
 const finder = foodFinder([], 'en');
 // too vague to pick one of our foods ("meat" is not chicken shawarma): kept under the model's own name
+// Not a food, or only a shape / colour / garnish: the model says these when it doesn't know (Arab test photos:
+// falafel -> "brown balls", molokhia -> "green sauce", kunafa -> "food"). Dropped; the client adds the real food.
+const NOT_FOOD = new Set([
+  'plate',
+  'bowl',
+  'dish',
+  'food',
+  'table',
+  'balls',
+  'ball',
+  'garnish',
+  'spice',
+  'spices',
+  'herb',
+  'herbs',
+  'brown',
+  'green',
+  'white',
+  'red',
+  'yellow',
+  'orange',
+]);
+const notFood = (name: string) =>
+  norm(name)
+    .split(' ')
+    .filter(Boolean)
+    .every((w) => NOT_FOOD.has(w) || FILLER.has(w) || w === 'sauce');
 const VAGUE = new Set(['meat', 'vegetable', 'vegetables', 'veg', 'sauce', 'food', 'dish', 'greens', 'fruit']);
 // plural to singular, roughly: tomatoes -> tomato, carrots -> carrot, eggs -> egg
 const stem = (w: string) => (w.length > 5 && w.endsWith('oes') ? w.slice(0, -2) : w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
+// One plain word means the everyday food, not the first search hit ("rice" was matched to rice cakes, "salad" to
+// fattoush on the test plates).
+const PLAIN: Record<string, string> = {
+  rice: 'white-rice',
+  salad: 'salad',
+  chicken: 'chicken-breast',
+  beef: 'lean-beef',
+  steak: 'lean-beef',
+  fish: 'white-fish',
+  egg: 'egg',
+  bread: 'arabic-bread',
+  flatbread: 'arabic-bread',
+  potato: 'potato',
+  pasta: 'pasta',
+  nut: 'mixed-nuts',
+  yogurt: 'yogurt',
+  tomato: 'tomato',
+};
 function ourFood(name: string): Food | undefined {
   const words = norm(name)
     .split(' ')
     .filter((w) => w.length > 1 && !FILLER.has(w));
   if (!words.length || (words.length === 1 && VAGUE.has(words[0]))) return undefined;
+  const plain = words.length === 1 ? PLAIN[stem(words[0])] : undefined;
+  if (plain) return foodById(plain);
   const top = finder(words.join(' '), 1)[0];
   if (!top || top.cat === 'drinks') return undefined;
   const text = norm(`${top.en} ${top.alt}`);
@@ -201,7 +276,7 @@ export function parseNames(raw: string): Named[] {
       const name = String(x.name ?? '')
         .trim()
         .slice(0, 40);
-      if (!name || out.some((y) => y.name.toLowerCase() === name.toLowerCase())) continue;
+      if (!name || notFood(name) || out.some((y) => y.name.toLowerCase() === name.toLowerCase())) continue;
       const food = ourFood(name);
       if (food && out.some((y) => y.food?.id === food.id)) continue;
       const ar = String(x.name_ar ?? '')
@@ -215,7 +290,10 @@ export function parseNames(raw: string): Named[] {
       });
       if (out.length >= 6) break;
     }
-    return out;
+    // On 20 weighed test plates most foods that weren't there came as small extras (share 0.1 or less: "avocado",
+    // "bread", "basil", "fried onions"), so with 3+ foods the small ones are left out. Calories don't change: the
+    // plate total comes from the photo, the names only split it.
+    return out.length >= 3 ? out.filter((x, i) => i === 0 || x.share > 0.1) : out;
   } catch {
     return [];
   }
