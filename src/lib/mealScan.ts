@@ -46,8 +46,10 @@ export type ScanError = 'not_ready' | 'failed';
 
 /** Grape 1: 1x3x224x224 pixels in, [kcal, grams, protein, carbs, fat] for the whole plate out. */
 export type PlateModel = { run: (pixels: Float32Array) => Promise<number[]> };
-/** The on-phone chat model looking at the photo and answering a text prompt (llama.rn multimodal). */
-export type FoodNamer = { look: (photoUri: string, prompt: string, maxTokens: number) => Promise<string> };
+/** The on-phone chat model looking at the photo and answering a text prompt (llama.rn multimodal). The answer must be
+ *  forced to the JSON schema (llama.rn: response_format { type: 'json_schema', json_schema: { schema } }): without it
+ *  Gemma 4 E2B gave no usable answer on 8 of 8 test plates; with it the names were right on about half. */
+export type FoodNamer = { look: (photoUri: string, prompt: string, maxTokens: number, jsonSchema: object) => Promise<string> };
 
 let plate: PlateModel | null = null;
 let namer: FoodNamer | null = null;
@@ -101,16 +103,27 @@ async function platePixels(uri: string): Promise<Float32Array> {
   return out;
 }
 
-const FOOD_LINES = foods
-  .filter((f) => f.cat !== 'drinks')
-  .map((f) => `${f.id} = ${f.en}${f.unit === 'pc' ? ` (count ${f.piece?.en ?? 'pieces'})` : ''}`)
+const NAMEABLE = foods.filter((f) => f.cat !== 'drinks');
+const FOOD_LINES = NAMEABLE.map((f) => `${f.id} = ${f.en}${f.unit === 'pc' ? ` (count ${f.piece?.en ?? 'pieces'})` : ''}`)
   .join('\n');
 
 const NAME_PROMPT = `Look at this meal photo. Which foods from the list below are on the plate?
-Answer only with JSON: {"foods":[{"id":"<id from the list>","share":<part of the plate's weight, 0 to 1>,"count":<pieces, only for foods marked count>}]}
-Use only ids from the list, pick the closest one, at most 6 foods, biggest first. If it is not food, answer {"foods":[]}.
+Use only ids from the list, pick the closest one, at most 6 foods, biggest first. share = that food's part of the plate's weight (0 to 1). count = number of pieces, only for foods marked count, else 1.
+Example answer: {"foods":[{"id":"white-rice","share":0.5,"count":1},{"id":"chicken-breast","share":0.4,"count":1}]}
 List:
 ${FOOD_LINES}`;
+
+const NAME_SCHEMA = {
+  type: 'object',
+  properties: {
+    foods: {
+      type: 'array',
+      maxItems: 6,
+      items: { type: 'object', properties: { id: { enum: NAMEABLE.map((f) => f.id) }, share: { type: 'number' }, count: { type: 'integer' } }, required: ['id', 'share', 'count'] },
+    },
+  },
+  required: ['foods'],
+};
 
 type Named = { food: Food; share: number; count: number };
 
@@ -118,7 +131,7 @@ type Named = { food: Food; share: number; count: number };
 async function nameFoods(uri: string): Promise<Named[]> {
   if (!namer) return [];
   try {
-    const raw = await Promise.race([namer.look(uri, NAME_PROMPT, 250), new Promise<string>((_, no) => setTimeout(() => no(new Error('slow')), 30_000))]);
+    const raw = await Promise.race([namer.look(uri, NAME_PROMPT, 250, NAME_SCHEMA), new Promise<string>((_, no) => setTimeout(() => no(new Error('slow')), 30_000))]);
     const m = raw.match(/\{[\s\S]*\}/);
     const list = m ? (JSON.parse(m[0]) as { foods?: { id?: string; share?: number; count?: number }[] }).foods : [];
     const seen = new Set<string>();
