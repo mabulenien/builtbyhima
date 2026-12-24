@@ -1,11 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, useIsFocused } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Keyboard, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAi, type AiKey } from '../i18n/ai';
-import { callFunction, supabase } from '../lib/supabase';
+import { answer } from '../lib/brain';
 import { useApp, useDir } from '../state/app';
 import { useData } from '../state/data';
 import { openPlans } from '../state/preview';
@@ -14,12 +14,13 @@ import { textDir } from './Chat';
 import { Icon, type IconName } from './Icon';
 import { TAB_SPACE } from './Screen';
 import { Txt } from './Txt';
-import { Btn, Press, thud } from './ui';
+import { Press, thud } from './ui';
 
 // Coach yourself's AI coach (Dec 24, owner: "a smart chat that answers any gym question, built on how people
-// really behave when they diet"). The answers come from the server (supabase/functions/ai-coach), which knows
-// Hima's way of coaching; the phone sends the question with a small picture of the person's day so the answer
-// fits their own plan. Under an answer: up to 2 buttons into the app and 2-3 follow-up questions to tap.
+// really behave when they diet"; then "built in the app itself", nothing outside). The answers come from BBH
+// AI's on-phone brain (src/lib/brain): Hima's library of expert answers, filled with the person's own day. The
+// question, the day and the chat never leave the phone (the chat is kept on the phone, per account).
+// Under an answer: up to 2 buttons into the app and up to 3 follow-up questions to tap.
 
 type Msg = {
   id: string;
@@ -146,19 +147,10 @@ export function AiCoach({ tabs = true }: { tabs?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState('');
   const [suggest, setSuggest] = useState<string[]>([]);
-  const [left, setLeft] = useState<number | null>(null);
   const [kb, setKb] = useState(false);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  // the person's yes to sending their question and day to the AI provider (asked once per account)
-  const consentKey = `bbh:aiConsent:${uid ?? 'none'}`;
-  const [consent, setConsent] = useState<boolean | null>(null);
-  const [asking, setAsking] = useState<string | null>(null);
-  useEffect(() => {
-    AsyncStorage.getItem(consentKey).then(
-      (v) => setConsent(v === 'yes'),
-      () => setConsent(false),
-    );
-  }, [consentKey]);
+  // the chat lives on this phone only, one per account (the newest 60 messages)
+  const chatKey = `bbh:aiChat:${uid ?? 'none'}`;
 
   useEffect(() => {
     const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKb(true));
@@ -169,91 +161,54 @@ export function AiCoach({ tabs = true }: { tabs?: boolean }) {
     };
   }, []);
 
-  // the conversation so far (the newest 60)
+  // the conversation so far
   useEffect(() => {
-    if (!uid) {
-      setReady(true);
-      return;
-    }
     let live = true;
-    supabase
-      .from('ai_messages')
-      .select('id, role, body, actions')
-      .eq('user_id', uid)
-      .order('created_at', { ascending: false })
-      .limit(60)
-      .then(
-        ({ data }) => {
-          if (!live) return;
-          setMsgs(((data ?? []) as Msg[]).reverse());
-          setReady(true);
-        },
-        () => live && setReady(true),
-      );
+    AsyncStorage.getItem(chatKey).then(
+      (v) => {
+        if (!live) return;
+        try {
+          setMsgs(v ? (JSON.parse(v) as Msg[]).filter((m) => !m.state) : []);
+        } catch {
+          setMsgs([]);
+        }
+        setReady(true);
+      },
+      () => live && setReady(true),
+    );
     return () => {
       live = false;
     };
-  }, [uid]);
+  }, [chatKey]);
+  useEffect(() => {
+    if (ready && uid) AsyncStorage.setItem(chatKey, JSON.stringify(msgs.filter((m) => !m.state).slice(-60))).catch(() => {});
+  }, [msgs, ready, uid, chatKey]);
 
   const ask = useCallback(
-    async (q: string, retryId?: string) => {
+    (q: string) => {
       const body = q.trim();
       if (!body || busy) return;
       if (preview || !session) {
         openPlans();
         return;
       }
-      if (!consent) {
-        Keyboard.dismiss();
-        setAsking(body);
-        return;
-      }
       thud();
       Keyboard.dismiss();
       setSuggest([]);
-      const id = retryId ?? `local-${Date.now()}`;
-      setMsgs((m) => (retryId ? m.map((x) => (x.id === id ? { ...x, state: 'sending' } : x)) : [...m, { id, role: 'user', body, state: 'sending' }]));
+      const id = `m-${Date.now()}`;
+      setMsgs((m) => [...m, { id, role: 'user', body }]);
       setBusy(true);
-      const local = new Date();
-      const res = await callFunction(
-        'ai-coach',
-        {
-          message: body,
-          today: today(),
-          localTime: `${local.toLocaleDateString('en-GB', { weekday: 'long' })} ${local.toTimeString().slice(0, 5)}`,
-        },
-        session.access_token,
-      );
-      setBusy(false);
-      const r = res.data as { reply?: string; actions?: string[]; suggestions?: string[]; left?: number; failed?: boolean } | undefined;
-      if (res.ok && r?.reply) {
-        setMsgs((m) => [
-          ...m.map((x) => (x.id === id ? { ...x, state: undefined } : x)),
-          { id: `${id}-ai`, role: 'ai', body: r.reply!, actions: r.actions ?? [] },
-        ]);
-        setSuggest(r.suggestions ?? []);
-        if (typeof r.left === 'number') setLeft(r.left);
-        return;
-      }
-      const note = res.error === 'limit' ? a('limit') : res.error === 'not_ready' ? a('notReady') : res.error === 'offline' ? a('offline') : null;
-      setMsgs((m) => {
-        const kept = m.map((x) => (x.id === id ? { ...x, state: 'failed' as const } : x));
-        return note ? [...kept, { id: `${id}-note`, role: 'ai', body: note }] : kept;
-      });
-      if (res.error === 'limit') setLeft(0);
+      const d = { ...today(), hour: new Date().getHours() };
+      const r = answer(body, d, lang === 'ar' ? 'ar' : 'en');
+      // a short pause so the answer reads as a reply, not a pop-up
+      setTimeout(() => {
+        setBusy(false);
+        setMsgs((m) => [...m, { id: `${id}-ai`, role: 'ai', body: r.reply, actions: r.actions }]);
+        setSuggest(r.suggestions);
+      }, 700);
     },
-    [busy, preview, session, consent, today, a],
+    [busy, preview, session, today, lang],
   );
-
-  const agree = async () => {
-    await AsyncStorage.setItem(consentKey, 'yes').catch(() => {});
-    setConsent(true);
-    const q = asking;
-    setAsking(null);
-    if (q) setTimeout(() => askRef.current(q), 0);
-  };
-  const askRef = useRef(ask);
-  askRef.current = ask;
 
   const submit = () => {
     if (!text.trim()) return;
@@ -269,8 +224,7 @@ export function AiCoach({ tabs = true }: { tabs?: boolean }) {
         text: a('clearYes'),
         style: 'destructive',
         onPress: async () => {
-          if (!uid) return;
-          await Promise.all([supabase.from('ai_messages').delete().eq('user_id', uid), supabase.from('ai_memory').delete().eq('user_id', uid)]);
+          await AsyncStorage.removeItem(chatKey).catch(() => {});
           setMsgs([]);
           setSuggest([]);
         },
@@ -412,7 +366,7 @@ export function AiCoach({ tabs = true }: { tabs?: boolean }) {
             return (
               <View key={m.id} style={{ gap: sc(6) }}>
                 {m.state === 'failed' ? (
-                  <Press onPress={() => ask(m.body, m.id)} haptic={false}>
+                  <Press onPress={() => ask(m.body)} haptic={false}>
                     {bubble}
                   </Press>
                 ) : (
@@ -456,7 +410,7 @@ export function AiCoach({ tabs = true }: { tabs?: boolean }) {
         ) : null}
         {!empty && ready ? (
           <Txt size={10} muted align="center" style={{ marginTop: sc(6) }}>
-            {left !== null && left <= 10 ? a('left', { n: left }) + ' · ' : ''}
+            
             {a('aiNote')}
           </Txt>
         ) : null}
@@ -509,41 +463,6 @@ export function AiCoach({ tabs = true }: { tabs?: boolean }) {
         </Press>
       </View>
 
-      <Modal visible={!!asking} transparent animationType="fade" onRequestClose={() => setAsking(null)}>
-        <View style={{ flex: 1, justifyContent: 'flex-end' }}>
-          <Pressable onPress={() => setAsking(null)} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)' }} />
-          <View
-            style={{
-              margin: sc(12),
-              marginBottom: insets.bottom + sc(12),
-              borderRadius: sc(24),
-              backgroundColor: c.panel,
-              borderWidth: 1,
-              borderColor: c.cardBorder,
-              padding: sc(18),
-              gap: sc(10),
-            }}
-          >
-            <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10) }}>
-              <View style={{ width: sc(34), height: sc(34), borderRadius: sc(17), backgroundColor: c.lime, alignItems: 'center', justifyContent: 'center' }}>
-                <Icon name="lock" size={sc(16)} color={c.onLime} />
-              </View>
-              <Txt w={800} size={16}>
-                {a('consentT')}
-              </Txt>
-            </View>
-            <Txt size={12.5} muted style={{ lineHeight: sc(19) }}>
-              {a('consentD')}
-            </Txt>
-            <Btn title={a('consentYes')} onPress={agree} />
-            <Press onPress={() => setAsking(null)} haptic={false}>
-              <Txt size={13} w={700} muted align="center" style={{ paddingVertical: sc(8) }}>
-                {a('consentNo')}
-              </Txt>
-            </Press>
-          </View>
-        </View>
-      </Modal>
     </KeyboardAvoidingView>
   );
 }

@@ -5,13 +5,13 @@ import { useUI } from '../state/app';
 
 const text = {
   title: ['BBH AI Coach', 'مدرب BBH الذكي'],
-  sub: ['BBH AI · trained on Hima’s way, any time', 'BBH AI · على طريقة هيما، في أي وقت'],
+  sub: ['BBH AI · Hima’s way, on your phone', 'BBH AI · على طريقة هيما، على هاتفك'],
   myPlans: ['My plans', 'برامجي'],
   hello: ['Hi {name}. Ask me anything about your training or food.', 'أهلًا {name}. اسألني أي شيء عن تمرينك أو أكلك.'],
   helloNoName: ['Hi. Ask me anything about your training or food.', 'أهلًا بك. اسألني أي شيء عن تمرينك أو أكلك.'],
   helloD: [
-    'I see your plan, today’s meals and your workout, so the answer fits your day, not anyone’s.',
-    'أرى خطتك ووجبات اليوم وتمرينك، فيأتي الرد على مقاس يومك أنت.',
+    'I see your plan, today’s meals and your workout, so the answer fits your day. Our chat stays on your phone.',
+    'أرى خطتك ووجبات اليوم وتمرينك، فيأتي الرد على مقاس يومك أنت. ومحادثتنا تبقى على هاتفك.',
   ],
   typeMsg: ['Ask your coach…', 'اسأل مدربك…'],
   thinking: ['Thinking about your day…', 'أفكّر في يومك…'],
@@ -24,7 +24,7 @@ const text = {
   lockedBtn: ['See plans', 'عرض الباقات'],
   aiNote: ['BBH AI. Not medical advice: for pain, illness or medicine, ask a doctor.', 'BBH AI. ليس نصيحة طبية: في الألم أو المرض أو الدواء استشر طبيبًا.'],
   clear: ['Clear chat', 'مسح المحادثة'],
-  clearQ: ['Clear the chat and what the coach remembers about you?', 'مسح المحادثة وما يتذكره المدرب عنك؟'],
+  clearQ: ['Clear this chat?', 'مسح هذه المحادثة؟'],
   clearYes: ['Clear', 'مسح'],
   cancel: ['Cancel', 'إلغاء'],
   remembers: ['Remembers', 'يتذكّر'],
