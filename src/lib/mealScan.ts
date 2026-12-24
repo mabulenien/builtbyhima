@@ -79,7 +79,35 @@ export const GRAPE_FILE = {
 const SIDE = 224;
 
 /** Grape's input: the photo squeezed to 224 x 224 (no crop), RGB scaled to -1..1, channels first. */
-async function platePixels(uri: string): Promise<Float32Array> {
+type PhotoCheck = 'ok' | 'too_dark' | 'blurry' | 'no_food';
+
+// The plate model gives a meal for any photo (about 600 kcal for a blank wall), so plain pixel checks come first.
+// Set on 78 good test meal photos (darkest mean 58, least sharp 187) and bad ones (dark 8, blurred 2, blank wall 0).
+export function photoCheck(rgba: Uint8Array): PhotoCheck {
+  const n = SIDE * SIDE;
+  const g = new Float32Array(n);
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += g[i] = rgba[i * 4] * 0.299 + rgba[i * 4 + 1] * 0.587 + rgba[i * 4 + 2] * 0.114;
+  const mean = sum / n;
+  let v = 0;
+  for (let i = 0; i < n; i++) v += (g[i] - mean) ** 2;
+  if (mean < 35) return 'too_dark';
+  if (Math.sqrt(v / n) < 12) return 'no_food';
+  let ls = 0;
+  let ls2 = 0;
+  let m = 0;
+  for (let y = 1; y < SIDE - 1; y++)
+    for (let x = 1; x < SIDE - 1; x++) {
+      const i = y * SIDE + x;
+      const l = 4 * g[i] - g[i - 1] - g[i + 1] - g[i - SIDE] - g[i + SIDE];
+      ls += l;
+      ls2 += l * l;
+      m++;
+    }
+  return ls2 / m - (ls / m) ** 2 < 60 ? 'blurry' : 'ok';
+}
+
+async function platePixels(uri: string): Promise<{ px: Float32Array; check: PhotoCheck }> {
   const ctx = ImageManipulator.manipulate(uri);
   let img: Awaited<ReturnType<typeof ctx.renderAsync>> | undefined;
   let b64: string | undefined;
@@ -116,18 +144,20 @@ async function platePixels(uri: string): Promise<Float32Array> {
     out[n + i] = data[i * 4 + 1] / 127.5 - 1;
     out[2 * n + i] = data[i * 4 + 2] / 127.5 - 1;
   }
-  return out;
+  return { px: out, check: photoCheck(data) };
 }
 
 // Food names, step 1: the chat model says what it sees in plain words (with the Arabic name). Asked to pick ids
 // from our list it guessed badly (egg whites -> "potato", yam -> "burger"); in plain words it named eggs, bacon,
 // broccoli, apple, carrots and greens right. Example food names in the prompt made it add those foods ("white rice"
 // on 5 of 8 plates), so the prompt has none. The answer is forced to this JSON shape (llama.rn json_schema).
-const NAME_PROMPT = `Look at this meal photo. Name each different food you can see on the plate, in plain words (1 to 3 words each), and the same name in Modern Standard Arabic. Only foods you can clearly see; do not add foods that are not visible. Biggest first, at most 6. For each, say what share of the plate's food weight it is (0 to 1). If there is no food, give an empty list.`;
+const NAME_PROMPT = `Look at this photo. First say if it is a usable photo of a meal: "ok", "no_food" (no food in it, for example a person, a screen or an empty plate), "too_dark", "blurry", or "too_close" (the plate is cut off so you cannot see all of it). Then name each different food you can see on the plate, in plain words (1 to 3 words each), and the same name in Modern Standard Arabic. Only foods you can clearly see; do not add foods that are not visible. Biggest first, at most 6. For each, say what share of the plate's food weight it is (0 to 1). If there is no food, give an empty list.`;
 
 const NAME_SCHEMA = {
   type: 'object',
   properties: {
+    // Without this first question the model named "rice, chicken" on a blank wall and on a person's photo.
+    photo: { type: 'string', enum: ['ok', 'no_food', 'too_dark', 'blurry', 'too_close'] },
     foods: {
       type: 'array',
       maxItems: 6,
@@ -142,7 +172,7 @@ const NAME_SCHEMA = {
       },
     },
   },
-  required: ['foods'],
+  required: ['photo', 'foods'],
 };
 
 export type Named = {
@@ -247,14 +277,14 @@ function ourFood(name: string): Food | undefined {
 }
 
 /** Ask the chat model what is on the plate. Any problem gives an empty list. */
-async function nameFoods(uri: string): Promise<Named[]> {
+async function nameFoods(uri: string): Promise<Named[] | 'no_food'> {
   if (!namer) return [];
   try {
     const raw = await Promise.race([
       namer.look(uri, NAME_PROMPT, 300, NAME_SCHEMA),
       new Promise<string>((_, no) => setTimeout(() => no(new Error('slow')), 30_000)),
     ]);
-    return parseNames(raw);
+    return /"photo"\s*:\s*"no_food"/.test(raw) ? 'no_food' : parseNames(raw);
   } catch {
     return [];
   }
@@ -311,14 +341,31 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
 export async function scanMeal(uri: string, hints: ScanHints): Promise<{ scan: Scan } | { error: ScanError }> {
   if (!plate) return { error: 'not_ready' };
   let total: number[];
-  let named: Named[];
+  let named: Named[] | 'no_food';
   try {
-    const px = await platePixels(uri);
+    const { px, check } = await platePixels(uri);
+    if (check !== 'ok') return { scan: retake(check) };
     [total, named] = await Promise.all([plate.run(px), nameFoods(uri)]);
   } catch {
     return { error: 'failed' };
   }
+  if (named === 'no_food') return { scan: retake('no_food') };
   return { scan: buildScan(total, named, hints) };
+}
+
+const RETAKE: Record<Exclude<PhotoCheck, 'ok'>, [string, string]> = {
+  no_food: [
+    'BBH AI could not find a meal in this photo. Take it from above with the whole plate in the circle.',
+    'لم يجد BBH AI وجبة في هذه الصورة. التقطها من الأعلى والطبق كله داخل الدائرة.',
+  ],
+  too_dark: [
+    'This photo is too dark. Move to a brighter spot or turn on a light, then take it again.',
+    'الصورة مظلمة جداً. انتقل إلى مكان أكثر إضاءة أو أشعل الضوء، ثم التقطها مرة أخرى.',
+  ],
+  blurry: ['This photo is blurry. Hold the phone still for a second and take it again.', 'الصورة غير واضحة. ثبّت الهاتف لحظة ثم التقطها مرة أخرى.'],
+};
+function retake(why: Exclude<PhotoCheck, 'ok'>): Scan {
+  return { photo_ok: false, retake_tip_en: RETAKE[why][0], retake_tip_ar: RETAKE[why][1], items: [], added_fat_g: 0, notes_en: '', notes_ar: '' };
 }
 
 /** The plate model's totals + the named foods -> the scan the person checks. */
@@ -352,10 +399,13 @@ export function buildScan(total: number[], named: Named[], hints: ScanHints): Sc
     const k = Math.min(2, Math.max(0.5, kcal / rawKcal));
     for (const { x, g } of raw) {
       const gg = Math.max(5, g * k);
-      const f = x.food;
+      // a food counted in pieces: as many pieces as its share of the calories (grams = pieces x 100, see ScanItem).
+      // Under 3/4 of a piece it stays in grams under its name: forcing 1 whole pizza slice onto a small share put
+      // 2 test plates 60% over.
+      const exact = x.food && x.food.unit === 'pc' ? (avg.kcal * gg) / 100 / x.food.kcal : 1;
+      const f = exact < 0.75 ? undefined : x.food;
       if (f && f.unit === 'pc') {
-        // a food counted in pieces: as many pieces as its share of the calories (grams = pieces x 100, see ScanItem)
-        const pieces = Math.max(1, Math.round((avg.kcal * gg) / 100 / f.kcal));
+        const pieces = Math.max(1, Math.round(exact));
         items.push({
           name_en: f.en,
           name_ar: f.ar,
@@ -387,8 +437,8 @@ export function buildScan(total: number[], named: Named[], hints: ScanHints): Sc
         });
       } else {
         items.push({
-          name_en: x.name,
-          name_ar: x.name_ar,
+          name_en: x.food?.en ?? x.name,
+          name_ar: x.food?.ar ?? x.name_ar,
           food_id: '',
           grams: gg,
           grams_low: gg * 0.75,
