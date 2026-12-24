@@ -4,8 +4,8 @@
 //     from one photo. On 40 weighed Nutrition5k plates (official test split) half its answers were within 13% of the
 //     scale and 70% within 20% (16% median through the app's own resize + JPEG path); its makers report ~27-44% median error on everyday app and home photos.
 //     Five models were tested; the general chat models were far worse (Gemma 4 E2B 74% median, Qwen3-VL-2B 42%).
-//  2. Gemma 4 E2B (the BBH AI chat model, src/lib/brain/model.ts) only names the foods, as ids from the app's own
-//     food list. The app's food table gives each food's macros, and the foods are scaled to Grape's plate total.
+//  2. Gemma 4 E2B (the BBH AI chat model, src/lib/brain/model.ts) only names the foods in plain words; the app's own
+//     search finds them in our food list, whose table gives their macros. The foods are scaled to Grape's total.
 // The person then checks the foods and amounts in the meal sheet before saving.
 //
 // The native engines (onnxruntime-react-native for Grape, llama.rn for Gemma) are NOT imported here: they change
@@ -14,7 +14,8 @@
 // so this file is safe to ship by OTA.
 import { decode as decodeJpeg } from 'jpeg-js';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import { type Food, foods } from '../data/foods';
+import { type Food, foodFinder } from '../data/foods';
+import { norm } from '../data/search';
 
 export type ScanItem = {
   name_en: string;
@@ -41,7 +42,11 @@ export type Scan = {
   notes_en: string;
   notes_ar: string;
 };
-export type ScanHints = { oil?: 'none' | 'little' | 'lots' | 'unknown'; place?: 'home' | 'restaurant' | 'delivery'; lang?: 'en' | 'ar' };
+export type ScanHints = {
+  oil?: 'none' | 'little' | 'lots' | 'unknown';
+  place?: 'home' | 'restaurant' | 'delivery';
+  lang?: 'en' | 'ar';
+};
 export type ScanError = 'not_ready' | 'failed';
 
 /** Grape 1: 1x3x224x224 pixels in, [kcal, grams, protein, carbs, fat] for the whole plate out. */
@@ -49,7 +54,9 @@ export type PlateModel = { run: (pixels: Float32Array) => Promise<number[]> };
 /** The on-phone chat model looking at the photo and answering a text prompt (llama.rn multimodal). The answer must be
  *  forced to the JSON schema (llama.rn: response_format { type: 'json_schema', json_schema: { schema } }): without it
  *  Gemma 4 E2B gave no usable answer on 8 of 8 test plates; with it the names were right on about half. */
-export type FoodNamer = { look: (photoUri: string, prompt: string, maxTokens: number, jsonSchema: object) => Promise<string> };
+export type FoodNamer = {
+  look: (photoUri: string, prompt: string, maxTokens: number, jsonSchema: object) => Promise<string>;
+};
 
 let plate: PlateModel | null = null;
 let namer: FoodNamer | null = null;
@@ -78,7 +85,13 @@ async function platePixels(uri: string): Promise<Float32Array> {
   let b64: string | undefined;
   try {
     img = await ctx.resize({ width: SIDE, height: SIDE }).renderAsync();
-    b64 = (await img.saveAsync({ compress: 1, format: SaveFormat.JPEG, base64: true })).base64;
+    b64 = (
+      await img.saveAsync({
+        compress: 1,
+        format: SaveFormat.JPEG,
+        base64: true,
+      })
+    ).base64;
   } finally {
     try {
       img?.release();
@@ -91,7 +104,10 @@ async function platePixels(uri: string): Promise<Float32Array> {
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  const { data, width, height } = decodeJpeg(bytes, { useTArray: true, formatAsRGBA: true });
+  const { data, width, height } = decodeJpeg(bytes, {
+    useTArray: true,
+    formatAsRGBA: true,
+  });
   if (width !== SIDE || height !== SIDE) throw new Error('bad size');
   const n = SIDE * SIDE;
   const out = new Float32Array(3 * n);
@@ -103,15 +119,10 @@ async function platePixels(uri: string): Promise<Float32Array> {
   return out;
 }
 
-const NAMEABLE = foods.filter((f) => f.cat !== 'drinks');
-const FOOD_LINES = NAMEABLE.map((f) => `${f.id} = ${f.en}${f.unit === 'pc' ? ` (count ${f.piece?.en ?? 'pieces'})` : ''}`)
-  .join('\n');
-
-const NAME_PROMPT = `Look at this meal photo. Which foods from the list below are on the plate?
-Use only ids from the list, pick the closest one, at most 6 foods, biggest first. share = that food's part of the plate's weight (0 to 1). count = number of pieces, only for foods marked count, else 1.
-Example answer: {"foods":[{"id":"white-rice","share":0.5,"count":1},{"id":"chicken-breast","share":0.4,"count":1}]}
-List:
-${FOOD_LINES}`;
+// Food names, step 1: the chat model says what it sees in plain words (with the Arabic name). Asked to pick ids
+// from our list it guessed badly (egg whites -> "potato", yam -> "burger"); in plain words it named eggs, bacon,
+// broccoli, apple, carrots and greens right. The answer is forced to this JSON shape (llama.rn json_schema).
+const NAME_PROMPT = `Look at this meal photo. Name each different food you can see on the plate, in plain words (1 to 3 words each, like "scrambled eggs", "broccoli", "bacon", "white rice"), and the same name in Modern Standard Arabic. Only foods you can clearly see; do not add foods that are not visible. Biggest first, at most 6. For each, say what share of the plate's food weight it is (0 to 1). If there is no food, give an empty list.`;
 
 const NAME_SCHEMA = {
   type: 'object',
@@ -119,28 +130,89 @@ const NAME_SCHEMA = {
     foods: {
       type: 'array',
       maxItems: 6,
-      items: { type: 'object', properties: { id: { enum: NAMEABLE.map((f) => f.id) }, share: { type: 'number' }, count: { type: 'integer' } }, required: ['id', 'share', 'count'] },
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          name_ar: { type: 'string' },
+          share: { type: 'number' },
+        },
+        required: ['name', 'name_ar', 'share'],
+      },
     },
   },
   required: ['foods'],
 };
 
-type Named = { food: Food; share: number; count: number };
+export type Named = {
+  name: string;
+  name_ar: string;
+  share: number;
+  food?: Food;
+};
 
-/** Ask the chat model which of our foods are on the plate. Any problem gives an empty list. */
+// Food names, step 2: find each name in our food list with the app's own search. Only a sure match counts: every
+// real word of the name must be in the food's names (so "green leafy vegetables" is not "green peas"). Cooking
+// words are dropped first. A food not in our list stays under the model's own name, with the plate's average values.
+const FILLER = new Set(['cooked', 'fried', 'grilled', 'boiled', 'steamed', 'roasted', 'baked', 'scrambled', 'mashed', 'poached', 'sauteed', 'plain', 'fresh', 'sliced', 'chopped', 'small', 'big', 'large', 'pieces', 'piece', 'of', 'some', 'with', 'and', 'a', 'the']);
+const finder = foodFinder([], 'en');
+// too vague to pick one of our foods ("meat" is not chicken shawarma): kept under the model's own name
+const VAGUE = new Set(['meat', 'vegetable', 'vegetables', 'veg', 'sauce', 'food', 'dish', 'greens', 'fruit']);
+// plural to singular, roughly: tomatoes -> tomato, carrots -> carrot, eggs -> egg
+const stem = (w: string) => (w.length > 5 && w.endsWith('oes') ? w.slice(0, -2) : w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
+function ourFood(name: string): Food | undefined {
+  const words = norm(name)
+    .split(' ')
+    .filter((w) => w.length > 1 && !FILLER.has(w));
+  if (!words.length || (words.length === 1 && VAGUE.has(words[0]))) return undefined;
+  const top = finder(words.join(' '), 1)[0];
+  if (!top || top.cat === 'drinks') return undefined;
+  const text = norm(`${top.en} ${top.alt}`);
+  return words.every((w) => text.includes(stem(w))) ? top : undefined;
+}
+
+/** Ask the chat model what is on the plate. Any problem gives an empty list. */
 async function nameFoods(uri: string): Promise<Named[]> {
   if (!namer) return [];
   try {
-    const raw = await Promise.race([namer.look(uri, NAME_PROMPT, 250, NAME_SCHEMA), new Promise<string>((_, no) => setTimeout(() => no(new Error('slow')), 30_000))]);
+    const raw = await Promise.race([
+      namer.look(uri, NAME_PROMPT, 300, NAME_SCHEMA),
+      new Promise<string>((_, no) => setTimeout(() => no(new Error('slow')), 30_000)),
+    ]);
+    return parseNames(raw);
+  } catch {
+    return [];
+  }
+}
+
+/** The chat model's answer -> foods, each matched to our list when it surely is one of ours. */
+export function parseNames(raw: string): Named[] {
+  try {
     const m = raw.match(/\{[\s\S]*\}/);
-    const list = m ? (JSON.parse(m[0]) as { foods?: { id?: string; share?: number; count?: number }[] }).foods : [];
-    const seen = new Set<string>();
+    const list = m
+      ? (
+          JSON.parse(m[0]) as {
+            foods?: { name?: string; name_ar?: string; share?: number }[];
+          }
+        ).foods
+      : [];
     const out: Named[] = [];
     for (const x of list ?? []) {
-      const food = foods.find((f) => f.id === x.id);
-      if (!food || seen.has(food.id)) continue;
-      seen.add(food.id);
-      out.push({ food, share: Math.min(1, Math.max(0.02, Number(x.share) || 0.2)), count: Math.min(12, Math.max(1, Math.round(Number(x.count) || 1))) });
+      const name = String(x.name ?? '')
+        .trim()
+        .slice(0, 40);
+      if (!name || out.some((y) => y.name.toLowerCase() === name.toLowerCase())) continue;
+      const food = ourFood(name);
+      if (food && out.some((y) => y.food?.id === food.id)) continue;
+      const ar = String(x.name_ar ?? '')
+        .trim()
+        .slice(0, 40);
+      out.push({
+        name,
+        name_ar: /[\u0600-\u06FF]/.test(ar) ? ar : name,
+        share: Math.min(1, Math.max(0.02, Number(x.share) || 0.2)),
+        food,
+      });
       if (out.length >= 6) break;
     }
     return out;
@@ -149,12 +221,11 @@ async function nameFoods(uri: string): Promise<Named[]> {
   }
 }
 
-/** Fat the photo can't see (oil, butter, sauce), from the person's answer. Grape also tends to read big restaurant plates low. */
-function hiddenFat(h: ScanHints) {
-  if (h.oil === 'none') return 0;
-  if (h.oil === 'little') return 5;
-  if (h.oil === 'lots') return 15;
-  return h.place === 'home' ? 3 : 8;
+/** Extra fat only when the person says the food is oily or fried. The plate model already counts the usual cooking
+ *  fat: on 40 weighed plates, adding a fixed amount for "a little" or "not sure" made the answer worse every time
+ *  (median 13% off with nothing added; 20% with 5 g; 27% with 8 g). "A lot / fried" adds 10% of the plate's calories. */
+function hiddenFat(h: ScanHints, kcal: number) {
+  return h.oil === 'lots' ? Math.round((kcal * 0.1) / 9) : 0;
 }
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
@@ -169,57 +240,131 @@ export async function scanMeal(uri: string, hints: ScanHints): Promise<{ scan: S
   } catch {
     return { error: 'failed' };
   }
+  return { scan: buildScan(total, named, hints) };
+}
+
+/** The plate model's totals + the named foods -> the scan the person checks. */
+export function buildScan(total: number[], named: Named[], hints: ScanHints): Scan {
   const [kcal, grams, protein, carbs, fat] = total.map((v) => Math.max(0, Number(v) || 0));
   if (kcal < 15 || grams < 10) {
     return {
-      scan: {
-        photo_ok: false,
-        retake_tip_en: 'BBH AI could not find a meal in this photo. Take it from above with the whole plate in the circle.',
-        retake_tip_ar: 'لم يجد BBH AI وجبة في هذه الصورة. التقطها من الأعلى والطبق كله داخل الدائرة.',
-        items: [],
-        added_fat_g: 0,
-        notes_en: '',
-        notes_ar: '',
-      },
+      photo_ok: false,
+      retake_tip_en: 'BBH AI could not find a meal in this photo. Take it from above with the whole plate in the circle.',
+      retake_tip_ar: 'لم يجد BBH AI وجبة في هذه الصورة. التقطها من الأعلى والطبق كله داخل الدائرة.',
+      items: [],
+      added_fat_g: 0,
+      notes_en: '',
+      notes_ar: '',
     };
   }
+  // the plate's own average per 100 g, for foods that are not in our list
+  const avg = {
+    kcal: (kcal / grams) * 100,
+    protein: (protein / grams) * 100,
+    carbs: (carbs / grams) * 100,
+    fat: (fat / grams) * 100,
+  };
   const items: ScanItem[] = [];
-  const pcs = named.filter((x) => x.food.unit === 'pc');
-  const byWeight = named.filter((x) => x.food.unit !== 'pc');
-  const pcKcal = pcs.reduce((s, x) => s + x.food.kcal * x.count, 0);
-  if (byWeight.length) {
-    // split Grape's grams by the shares, then scale so the plate's calories match Grape's total
-    const shareSum = byWeight.reduce((s, x) => s + x.share, 0) || 1;
-    const raw = byWeight.map((x) => ({ x, g: (grams * x.share) / shareSum }));
-    const rawKcal = raw.reduce((s, { x, g }) => s + (x.food.kcal * g) / 100, 0) || 1;
-    const k = Math.min(2, Math.max(0.5, Math.max(kcal - pcKcal, kcal * 0.3) / rawKcal));
+  if (named.length) {
+    // split the plate's grams by the shares, then scale so the calories add up to the plate model's total
+    const shareSum = named.reduce((s, x) => s + x.share, 0) || 1;
+    const per100 = (x: Named) => (x.food && x.food.unit !== 'pc' ? x.food.kcal : avg.kcal);
+    const raw = named.map((x) => ({ x, g: (grams * x.share) / shareSum }));
+    const rawKcal = raw.reduce((s, { x, g }) => s + (per100(x) * g) / 100, 0) || 1;
+    const k = Math.min(2, Math.max(0.5, kcal / rawKcal));
     for (const { x, g } of raw) {
       const gg = Math.max(5, g * k);
-      items.push({ name_en: x.food.en, name_ar: x.food.ar, food_id: x.food.id, grams: gg, grams_low: gg * 0.75, grams_high: gg * 1.35, pieces: 0, kcal_100: x.food.kcal, protein_100: x.food.protein, carbs_100: x.food.carbs, fat_100: x.food.fat, confidence: 'medium' });
+      const f = x.food;
+      if (f && f.unit === 'pc') {
+        // a food counted in pieces: as many pieces as its share of the calories (grams = pieces x 100, see ScanItem)
+        const pieces = Math.max(1, Math.round((avg.kcal * gg) / 100 / f.kcal));
+        items.push({
+          name_en: f.en,
+          name_ar: f.ar,
+          food_id: f.id,
+          grams: pieces * 100,
+          grams_low: pieces * 75,
+          grams_high: pieces * 135,
+          pieces,
+          kcal_100: f.kcal,
+          protein_100: f.protein,
+          carbs_100: f.carbs,
+          fat_100: f.fat,
+          confidence: 'medium',
+        });
+      } else if (f) {
+        items.push({
+          name_en: f.en,
+          name_ar: f.ar,
+          food_id: f.id,
+          grams: gg,
+          grams_low: gg * 0.75,
+          grams_high: gg * 1.35,
+          pieces: 0,
+          kcal_100: f.kcal,
+          protein_100: f.protein,
+          carbs_100: f.carbs,
+          fat_100: f.fat,
+          confidence: 'medium',
+        });
+      } else {
+        items.push({
+          name_en: x.name,
+          name_ar: x.name_ar,
+          food_id: '',
+          grams: gg,
+          grams_low: gg * 0.75,
+          grams_high: gg * 1.35,
+          pieces: 0,
+          kcal_100: avg.kcal,
+          protein_100: avg.protein,
+          carbs_100: avg.carbs,
+          fat_100: avg.fat,
+          confidence: 'low',
+        });
+      }
     }
-  }
-  for (const x of pcs) {
-    const g = x.count * 100;
-    items.push({ name_en: x.food.en, name_ar: x.food.ar, food_id: x.food.id, grams: g, grams_low: g * 0.75, grams_high: g * 1.35, pieces: x.count, kcal_100: x.food.kcal, protein_100: x.food.protein, carbs_100: x.food.carbs, fat_100: x.food.fat, confidence: 'medium' });
-  }
-  if (!byWeight.length) {
-    // no food names: the whole plate as one line, with Grape's own numbers (what remains after any counted pieces)
-    const left = Math.max(0, kcal - pcKcal) / kcal;
-    if (left > 0.15) {
-      const g = grams * left;
-      items.push({ name_en: 'My plate (photo)', name_ar: 'طبقي (صورة)', food_id: '', grams: g, grams_low: g * 0.75, grams_high: g * 1.35, pieces: 0, kcal_100: (kcal / grams) * 100, protein_100: (protein / grams) * 100, carbs_100: (carbs / grams) * 100, fat_100: (fat / grams) * 100, confidence: 'low' });
+    // foods not in our list take what is left of the plate model's totals, so the plate still adds up to its
+    // calories and macros (on 8 test plates, giving them the plate's average made protein, carbs and fat worse)
+    const own = items.filter((i) => !i.food_id);
+    const ownG = own.reduce((t, i) => t + i.grams, 0);
+    if (own.length && ownG > 0) {
+      const ours = items.filter((i) => i.food_id);
+      const used = (key: 'kcal_100' | 'protein_100' | 'carbs_100' | 'fat_100') => ours.reduce((t, i) => t + (i[key] * i.grams) / 100, 0);
+      const left = (all: number, key: 'kcal_100' | 'protein_100' | 'carbs_100' | 'fat_100', floor: number) => Math.max(floor, ((all - used(key)) / ownG) * 100);
+      const per = {
+        kcal_100: left(kcal, 'kcal_100', avg.kcal * 0.3),
+        protein_100: left(protein, 'protein_100', 0),
+        carbs_100: left(carbs, 'carbs_100', 0),
+        fat_100: left(fat, 'fat_100', 0),
+      };
+      for (const i of own) Object.assign(i, per);
     }
+  } else {
+    // no food names: the whole plate as one line, with the plate model's own numbers
+    items.push({
+      name_en: 'My plate (photo)',
+      name_ar: 'طبقي (صورة)',
+      food_id: '',
+      grams,
+      grams_low: grams * 0.75,
+      grams_high: grams * 1.35,
+      pieces: 0,
+      kcal_100: avg.kcal,
+      protein_100: avg.protein,
+      carbs_100: avg.carbs,
+      fat_100: avg.fat,
+      confidence: 'low',
+    });
   }
   return {
-    scan: {
-      photo_ok: true,
-      retake_tip_en: '',
-      retake_tip_ar: '',
-      items,
-      added_fat_g: hiddenFat(hints),
-      notes_en: byWeight.length ? `Estimated on your phone from the photo: about ${Math.round(kcal)} kcal on the plate.` : `Estimated on your phone from the photo: about ${Math.round(kcal)} kcal. Add the foods below if you want them by name.`,
-      notes_ar: byWeight.length ? `تقدير على هاتفك من الصورة: نحو ${Math.round(kcal)} سعرة في الطبق.` : `تقدير على هاتفك من الصورة: نحو ${Math.round(kcal)} سعرة. أضف الأطعمة بأسمائها أدناه إن أردت.`,
-    },
+    photo_ok: true,
+    retake_tip_en: '',
+    retake_tip_ar: '',
+    items,
+    added_fat_g: hiddenFat(hints, kcal),
+    notes_en: `Estimated on your phone from the photo: about ${Math.round(kcal)} kcal on the plate.`,
+    notes_ar: `تقدير على هاتفك من الصورة: نحو ${Math.round(kcal)} سعرة في الطبق.`,
   };
 }
 
