@@ -10,10 +10,11 @@ export const SUPABASE_URL = 'https://hsfirgbhkzzfxeabxmsq.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_NweaOOWZVvq9U_za5cYXAg_13qb8uiK';
 
 /** A request that never answers (weak gym Wi-Fi) used to spin for a minute or more: give up after a while so
- * the app can say "slow connection, try again" (Dec 22). Photo and voice uploads get longer. */
+ * the app can say "slow connection, try again" (Dec 22). Photo and voice uploads and AI answers get longer. */
 export function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
-  const ms = /\/storage\/v1\//.test(url) ? 90_000 : 25_000;
+  // the AI (meal photo scan, AI chat) can take 20-60 s to answer
+  const ms = /\/storage\/v1\/|\/functions\/v1\/(meal-scan|ai-coach)/.test(url) ? 90_000 : 25_000;
   const ctrl = new AbortController();
   const outer = init?.signal;
   if (outer) {
