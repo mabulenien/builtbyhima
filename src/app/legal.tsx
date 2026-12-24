@@ -81,6 +81,13 @@ const PRIVACY: Part[] = [
     ],
   },
   {
+    h: ['BBH AI (optional)', 'BBH AI (اختياري)'],
+    p: [
+      'BBH AI (the AI coach chat and the meal photo scan) only works after you allow it. Then what you send it goes to our AI provider, Anthropic, to write the answer: for the chat, your question and a summary of your day (plan, meals and workout today, weight, goal, sex, age, what the coach remembers); for the meal scan, the photo of your meal and your answers about it (sent only to get the estimate; BuiltByHima does not keep the photo). Anthropic does not use it to train its AI. Your AI chat and what it remembers are kept in your account; clear them in the chat, or delete your account to remove everything.',
+      'يعمل BBH AI (محادثة المدرب الذكي ومسح صورة الوجبة) فقط بعد موافقتك. عندها يذهب ما ترسله إلى مزوّد الذكاء الاصطناعي لدينا، شركة Anthropic، لكتابة الرد: في المحادثة سؤالك وملخص يومك (الخطة ووجبات اليوم وتمرينه والوزن والهدف والجنس والعمر وما يتذكّره المدرب)، وفي مسح الوجبة صورة طبقك وإجاباتك عنها (تُرسل للتقدير فقط، ولا يحتفظ BuiltByHima بالصورة). لا تدرّب Anthropic ذكاءها الاصطناعي عليها. تُحفظ محادثتك وما يتذكّره المدرب في حسابك؛ امسحها من المحادثة، أو احذف حسابك لإزالة كل شيء.',
+    ],
+  },
+  {
     h: ['Payments', 'الدفع'],
     p: [
       'Subscriptions are paid through Apple. We receive the subscription details (which plan, when it renews or ends), never your card.',

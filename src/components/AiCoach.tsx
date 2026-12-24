@@ -1,6 +1,7 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, useIsFocused } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Keyboard, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAi, type AiKey } from '../i18n/ai';
@@ -13,7 +14,7 @@ import { textDir } from './Chat';
 import { Icon, type IconName } from './Icon';
 import { TAB_SPACE } from './Screen';
 import { Txt } from './Txt';
-import { Press, thud } from './ui';
+import { Btn, Press, thud } from './ui';
 
 // Coach yourself's AI coach (Dec 24, owner: "a smart chat that answers any gym question, built on how people
 // really behave when they diet"). The answers come from the server (supabase/functions/ai-coach), which knows
@@ -148,6 +149,16 @@ export function AiCoach({ tabs = true }: { tabs?: boolean }) {
   const [left, setLeft] = useState<number | null>(null);
   const [kb, setKb] = useState(false);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  // the person's yes to sending their question and day to the AI provider (asked once per account)
+  const consentKey = `bbh:aiConsent:${uid ?? 'none'}`;
+  const [consent, setConsent] = useState<boolean | null>(null);
+  const [asking, setAsking] = useState<string | null>(null);
+  useEffect(() => {
+    AsyncStorage.getItem(consentKey).then(
+      (v) => setConsent(v === 'yes'),
+      () => setConsent(false),
+    );
+  }, [consentKey]);
 
   useEffect(() => {
     const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKb(true));
@@ -192,6 +203,11 @@ export function AiCoach({ tabs = true }: { tabs?: boolean }) {
         openPlans();
         return;
       }
+      if (!consent) {
+        Keyboard.dismiss();
+        setAsking(body);
+        return;
+      }
       thud();
       Keyboard.dismiss();
       setSuggest([]);
@@ -226,8 +242,18 @@ export function AiCoach({ tabs = true }: { tabs?: boolean }) {
       });
       if (res.error === 'limit') setLeft(0);
     },
-    [busy, preview, session, today, a],
+    [busy, preview, session, consent, today, a],
   );
+
+  const agree = async () => {
+    await AsyncStorage.setItem(consentKey, 'yes').catch(() => {});
+    setConsent(true);
+    const q = asking;
+    setAsking(null);
+    if (q) setTimeout(() => askRef.current(q), 0);
+  };
+  const askRef = useRef(ask);
+  askRef.current = ask;
 
   const submit = () => {
     if (!text.trim()) return;
@@ -482,6 +508,42 @@ export function AiCoach({ tabs = true }: { tabs?: boolean }) {
           </View>
         </Press>
       </View>
+
+      <Modal visible={!!asking} transparent animationType="fade" onRequestClose={() => setAsking(null)}>
+        <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+          <Pressable onPress={() => setAsking(null)} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)' }} />
+          <View
+            style={{
+              margin: sc(12),
+              marginBottom: insets.bottom + sc(12),
+              borderRadius: sc(24),
+              backgroundColor: c.panel,
+              borderWidth: 1,
+              borderColor: c.cardBorder,
+              padding: sc(18),
+              gap: sc(10),
+            }}
+          >
+            <View style={{ flexDirection: d.row, alignItems: 'center', gap: sc(10) }}>
+              <View style={{ width: sc(34), height: sc(34), borderRadius: sc(17), backgroundColor: c.lime, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="lock" size={sc(16)} color={c.onLime} />
+              </View>
+              <Txt w={800} size={16}>
+                {a('consentT')}
+              </Txt>
+            </View>
+            <Txt size={12.5} muted style={{ lineHeight: sc(19) }}>
+              {a('consentD')}
+            </Txt>
+            <Btn title={a('consentYes')} onPress={agree} />
+            <Press onPress={() => setAsking(null)} haptic={false}>
+              <Txt size={13} w={700} muted align="center" style={{ paddingVertical: sc(8) }}>
+                {a('consentNo')}
+              </Txt>
+            </Press>
+          </View>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }

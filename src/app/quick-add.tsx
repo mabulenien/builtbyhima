@@ -31,7 +31,7 @@ export default function QuickAdd() {
     { icon: 'pill', label: t('qa.supps'), onPress: () => go('/supplements') },
     { icon: 'cam', label: t('qa.story'), onPress: () => go('/story') },
     { icon: 'scale', label: t('qa.weight'), onPress: () => go('/checkin') },
-    { icon: coached ? 'coach' : 'spark', label: coached ? t('qa.msg') : lang === 'ar' ? 'اسأل المدرب الذكي' : 'Ask the AI coach', onPress: () => go('/(tabs)/coach') },
+    { icon: coached ? 'coach' : 'spark', label: coached ? t('qa.msg') : lang === 'ar' ? 'اسأل مدرب BBH الذكي' : 'Ask BBH AI', onPress: () => go('/(tabs)/coach') },
   ];
 
   return (
