@@ -43,3 +43,24 @@ create policy "own ai messages read" on public.ai_messages for select using (aut
 -- the person may clear their own chat
 drop policy if exists "own ai messages delete" on public.ai_messages;
 create policy "own ai messages delete" on public.ai_messages for delete using (auth.uid() = user_id);
+
+-- What the AI coach remembers about a person between chats (an injury, a food they hate, night shifts).
+-- Up to 20 short facts; the person can clear them.
+create table if not exists public.ai_memory (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  facts jsonb not null default '[]'::jsonb,
+  updated_at timestamptz not null default now()
+);
+alter table public.ai_memory enable row level security;
+drop policy if exists "own ai memory read" on public.ai_memory;
+create policy "own ai memory read" on public.ai_memory for select using (auth.uid() = user_id);
+drop policy if exists "own ai memory delete" on public.ai_memory;
+create policy "own ai memory delete" on public.ai_memory for delete using (auth.uid() = user_id);
+
+-- Who may use the AI: a running Coach yourself (paid or free week), and the coach himself (to try it).
+create or replace function public.ai_allowed(uid uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select private.self_active(uid)
+      or exists (select 1 from public.profiles p where p.id = uid and p.role = 'coach');
+$$;
+revoke all on function public.ai_allowed(uuid) from public, anon, authenticated;

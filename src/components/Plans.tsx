@@ -8,22 +8,27 @@ import { sc } from '../theme/scale';
 import { Icon } from './Icon';
 import { Screen } from './Screen';
 import { Label, Txt } from './Txt';
-import { Btn, Card, Rise, Row } from './ui';
+import { Btn, Card, IconBtn, Rise, Row } from './ui';
+import { goBack } from '../data/nav';
 
 // "Train on my own": this tab replaces the coach chat. The person picks the
 // program they run, and can move up to coaching with Hima from here.
 // On top are the two guided builders ("coach yourself"): build my workout, build my meals.
-export function Plans() {
+// Since Dec 24 the tab holds the AI coach, and this opens from its "My plans" button (`back`).
+export function Plans({ back }: { back?: boolean } = {}) {
   const { c, t } = useUI();
   const b = useB();
   const d = useDir();
 
   return (
-    <Screen tabs>
+    <Screen tabs={!back}>
       <Rise i={0}>
-        <Txt v="display" size={26}>
-          {t('plans.title')}
-        </Txt>
+        <Row gap={10}>
+          {back ? <IconBtn name="back" mirror onPress={goBack} /> : null}
+          <Txt v="display" size={26}>
+            {t('plans.title')}
+          </Txt>
+        </Row>
         <Txt size={12.5} muted style={{ marginTop: sc(4), lineHeight: sc(19) }}>
           {t('plans.sub')}
         </Txt>

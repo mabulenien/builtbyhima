@@ -14,7 +14,7 @@ import { sc } from '../theme/scale';
 
 // Quick add sheet opened by the lime + button
 export default function QuickAdd() {
-  const { c, t, coached } = useApp();
+  const { c, t, coached, lang } = useApp();
   const insets = useSafeAreaInsets();
   const { todayWorkout, workoutWaiting } = useData();
 
@@ -31,7 +31,7 @@ export default function QuickAdd() {
     { icon: 'pill', label: t('qa.supps'), onPress: () => go('/supplements') },
     { icon: 'cam', label: t('qa.story'), onPress: () => go('/story') },
     { icon: 'scale', label: t('qa.weight'), onPress: () => go('/checkin') },
-    { icon: coached ? 'coach' : 'chart', label: t(coached ? 'qa.msg' : 'qa.plans'), onPress: () => go('/(tabs)/coach') },
+    { icon: coached ? 'coach' : 'spark', label: coached ? t('qa.msg') : lang === 'ar' ? 'اسأل مدرب BBH الذكي' : 'Ask BBH AI', onPress: () => go('/(tabs)/coach') },
   ];
 
   return (

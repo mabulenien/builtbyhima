@@ -3,7 +3,7 @@ import { PanResponder, View } from "react-native";
 
 import { Chat } from "../../components/Chat";
 import { CoachChatList } from "../../components/CoachChatList";
-import { Plans } from "../../components/Plans";
+import { AiCoach } from "../../components/AiCoach";
 import { Txt } from "../../components/Txt";
 import { router } from "expo-router";
 import { Icon } from "../../components/Icon";
@@ -13,7 +13,8 @@ import { useApp } from "../../state/app";
 import { useData } from "../../state/data";
 import { useFace } from "../../data/faces";
 
-// The 4th tab: coach chat for Hima's clients, Plans for people training on their own
+// The 4th tab: coach chat for Hima's clients; the AI coach for people training on their own (Dec 24, it
+// replaced the Plans page here, which now opens from the AI coach's "My plans" button)
 export default function CoachTab() {
   const { coached } = useApp();
   const { profile } = useData();
@@ -31,7 +32,7 @@ export default function CoachTab() {
   );
   // Hima on his own account (owner, Dec 15): the list of his client chats, each opens the real conversation
   if (profile?.role === "coach") return <CoachChatList />;
-  if (!coached) return <Plans />;
+  if (!coached) return <AiCoach />;
   return (
     <View style={{ flex: 1 }} {...swipe.panHandlers}>
       <Coach />

@@ -81,6 +81,13 @@ const PRIVACY: Part[] = [
     ],
   },
   {
+    h: ['BBH AI', 'BBH AI'],
+    p: [
+      'BBH AI (the AI coach chat and the meal photo scan) runs on your phone. Your questions, the summary of your day it uses (plan, meals and workout today, weight, goal, sex, age) and your meal photos are not sent to us or to any outside AI company. Your AI chat is kept on your phone only; clear it in the chat at any time. Deleting the app removes it.',
+      'يعمل BBH AI (محادثة المدرب الذكي ومسح صورة الوجبة) على هاتفك. لا تُرسل أسئلتك ولا ملخص يومك الذي يستخدمه (الخطة ووجبات اليوم وتمرينه والوزن والهدف والجنس والعمر) ولا صور وجباتك إلينا أو إلى أي شركة ذكاء اصطناعي خارجية. تُحفظ محادثتك مع المدرب الذكي على هاتفك فقط، ويمكنك مسحها من المحادثة في أي وقت، وتُحذف بحذف التطبيق.',
+    ],
+  },
+  {
     h: ['Payments', 'الدفع'],
     p: [
       'Subscriptions are paid through Apple. We receive the subscription details (which plan, when it renews or ends), never your card.',

@@ -63,8 +63,8 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
           style={{ flex: 1, flexDirection: d.row, padding: 4, backgroundColor: c.glass }}
         >
           {state.routes.map((route, index) => {
-            // self-coached users get Plans in place of the Coach chat
-            const meta = route.name === 'coach' && !coached ? { icon: 'chart' as IconName, label: 'tab.plans' as StringKey } : TABS[route.name];
+            // self-coached users get the AI coach in place of Hima's chat (Dec 24; it used to be Plans)
+            const meta = route.name === 'coach' && !coached ? { icon: 'spark' as IconName, label: 'tab.coach' as StringKey } : TABS[route.name];
             if (!meta) return null;
             const currentName = state.routes[state.index].name;
             // Progress opens from Home, so Home stays lit there
