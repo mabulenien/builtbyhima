@@ -88,7 +88,7 @@ export const CARDS: Card[] = [
       return L(
         c,
         `Tired from a bad night or a long day is different from not in the mood${c.hi}. If you slept badly or feel ill, rest today, no guilt. If it's just low mood, use the 10-minute rule: start ${w ? `"${w}"` : 'your workout'}, do only the first 2 exercises, and decide after that. Most days you'll finish, and on the rest you still showed up. Next step: put your gym clothes on now.`,
-        `التعب بعد ليلة سيئة أو يوم طويل يختلف عن غياب الرغبة${c.hi}. إن ${c.g('نمت', 'نمتِ')} قليلًا أو ${c.g('تشعر', 'تشعرين')} بالمرض ${c.g('فارتح', 'فارتاحي')} اليوم بلا ذنب. وإن كانت مجرد قلة رغبة ${c.g('فجرّب', 'فجرّبي')} قاعدة الدقائق العشر: ${c.g('ابدأ', 'ابدئي')} ${w ? `«${w}»` : 'تمرينك'} ${c.g('ونفّذ', 'ونفّذي')} أول تمرينين فقط ثم ${c.g('قرّر', 'قرّري')}. في أغلب الأيام ستكمل، وفي الباقي تكون قد حضرت. الخطوة التالية: ${c.g('البس', 'البسي')} ملابس التمرين الآن.`,
+        `التعب بعد ليلة سيئة أو يوم طويل يختلف عن غياب الرغبة${c.hi}. إن ${c.g('نمت', 'نمتِ')} قليلًا أو ${c.g('تشعر', 'تشعرين')} بالمرض ${c.g('فارتح', 'فارتاحي')} اليوم بلا ذنب. وإن كانت مجرد قلة رغبة ${c.g('فجرّب', 'فجرّبي')} قاعدة الدقائق العشر: ${c.g('ابدأ', 'ابدئي')} ${w ? `«${w}»` : 'تمرينك'} ${c.g('ونفّذ', 'ونفّذي')} أول تمرينين فقط ثم ${c.g('قرّر', 'قرّري')}. في أغلب الأيام ${c.g('ستُكمل', 'ستُكملين')}، وفي الباقي ${c.g('تكون قد حضرت', 'تكونين قد حضرتِ')}. الخطوة التالية: ${c.g('البس', 'البسي')} ملابس التمرين الآن.`,
       );
     },
     actions: (c) => (isRest(c) ? ['quick_add'] : ['today_workout']),
@@ -137,7 +137,7 @@ export const CARDS: Card[] = [
       return L(
         c,
         `20 minutes is plenty if you keep the big moves${c.hi}. Do ${list}, 3 hard sets each, about 60-90 seconds rest, and skip the small isolation work. That keeps most of the result of the full session. Next step: open today's workout and start with the first one.`,
-        `عشرون دقيقة تكفي إذا احتفظت بالتمارين الكبيرة${c.hi}. ${c.g('نفّذ', 'نفّذي')} ${list}، ثلاث مجموعات قوية لكل تمرين وراحة 60 إلى 90 ثانية، ${c.g('واترك', 'واتركي')} التمارين الصغيرة. هكذا تحافظ على أغلب نتيجة الحصة الكاملة. الخطوة التالية: ${c.g('افتح', 'افتحي')} تمرين اليوم ${c.g('وابدأ', 'وابدئي')} بالأول.`,
+        `عشرون دقيقة تكفي إذا ${c.g('احتفظت', 'احتفظتِ')} بالتمارين الكبيرة${c.hi}. ${c.g('نفّذ', 'نفّذي')} ${list}، ثلاث مجموعات قوية لكل تمرين وراحة 60 إلى 90 ثانية، ${c.g('واترك', 'واتركي')} التمارين الصغيرة. هكذا ${c.g('تحافظ', 'تحافظين')} على أغلب نتيجة الحصة الكاملة. الخطوة التالية: ${c.g('افتح', 'افتحي')} تمرين اليوم ${c.g('وابدأ', 'وابدئي')} بالأول.`,
       );
     },
     actions: (c) => (isRest(c) ? ['cardio'] : ['today_workout']),
@@ -302,7 +302,7 @@ export const CARDS: Card[] = [
       L(
         c,
         `${c.d.plan?.proteinG ? `Your target is ${c.d.plan.proteinG} g a day. ` : ''}Split it over your meals, about 30-50 g each. Easy wins: 3 eggs + 3 whites (~30 g), 150 g chicken (~45 g), a tub of Greek yogurt (~20-25 g), a can of tuna (~25 g), 200 g cottage cheese (~24 g). ${c.proteinLeft != null ? `You still need about ${n0(c.proteinLeft)} g today. ` : ''}Next step: add one of these to your next meal.`,
-        `${c.d.plan?.proteinG ? `هدفك ${c.d.plan.proteinG} غ يوميًا. ` : ''}${c.g('وزّعه', 'وزّعيه')} على وجباتك، نحو 30 إلى 50 غ لكل وجبة. أسهل المصادر: 3 بيضات و3 بياض (نحو 30 غ)، 150 غ دجاج (نحو 45 غ)، علبة زبادي يوناني (20 إلى 25 غ)، علبة تونة (نحو 25 غ)، 200 غ جبن قريش (نحو 24 غ). ${c.proteinLeft != null ? `ما زلت تحتاج نحو ${n0(c.proteinLeft)} غ اليوم. ` : ''}الخطوة التالية: ${c.g('أضف', 'أضيفي')} واحدًا منها إلى وجبتك القادمة.`,
+        `${c.d.plan?.proteinG ? `هدفك ${c.d.plan.proteinG} غ يوميًا. ` : ''}${c.g('وزّعه', 'وزّعيه')} على وجباتك، نحو 30 إلى 50 غ لكل وجبة. أسهل المصادر: 3 بيضات و3 بياض (نحو 30 غ)، 150 غ دجاج (نحو 45 غ)، علبة زبادي يوناني (20 إلى 25 غ)، علبة تونة (نحو 25 غ)، 200 غ جبن قريش (نحو 24 غ). ${c.proteinLeft != null ? `ما ${c.g('زلت تحتاج', 'زلتِ تحتاجين')} نحو ${n0(c.proteinLeft)} غ اليوم. ` : ''}الخطوة التالية: ${c.g('أضف', 'أضيفي')} واحدًا منها إلى وجبتك القادمة.`,
       ),
     actions: ['swap_food'],
   },
@@ -382,7 +382,7 @@ export const CARDS: Card[] = [
       return L(
         c,
         `You see yourself every day, so change hides${c.hi}. ${facts.length ? `The numbers say otherwise: ${facts.join(', ')}. ` : ''}Visible change usually shows at 4-8 weeks; photos and the waist show it before the mirror does. Next step: compare your first check-in photo with a new one this week.`,
-        `أنت ترى نفسك كل يوم، فيختفي التغيير عن عينك${c.hi}. ${facts.length ? `الأرقام تقول غير ذلك: ${facts.join('، ')}. ` : ''}التغيير الواضح يظهر عادة بعد 4 إلى 8 أسابيع، والصور ومقاس الخصر يكشفانه قبل المرآة. الخطوة التالية: ${c.g('قارن', 'قارني')} صورة أول قياس بصورة جديدة هذا الأسبوع.`,
+        `${c.g('أنت ترى', 'أنتِ ترين')} نفسك كل يوم، فيختفي التغيير عن عينك${c.hi}. ${facts.length ? `الأرقام تقول غير ذلك: ${facts.join('، ')}. ` : ''}التغيير الواضح يظهر عادة بعد 4 إلى 8 أسابيع، والصور ومقاس الخصر يكشفانه قبل المرآة. الخطوة التالية: ${c.g('قارن', 'قارني')} صورة أول قياس بصورة جديدة هذا الأسبوع.`,
       );
     },
     actions: ['progress', 'checkin'],
@@ -558,7 +558,7 @@ export const CARDS: Card[] = [
       L(
         c,
         `I can't help with doses or cycles${c.hi}, and I'd be letting you down if I did. Steroids and SARMs can shut down your own hormones, hurt the heart, liver and fertility, and the black-market products are often not what the label says. Natural progress is real if your food, training and sleep are right. If you're considering it anyway, talk to a doctor first and get bloodwork. Next step: let's push your training and protein for the next 8 weeks and measure.`,
-        `لا أستطيع المساعدة في الجرعات أو الكورسات${c.hi}، ولو فعلت لخذلتك. المنشطات والسارمز قد توقف هرموناتك الطبيعية، وتؤذي القلب والكبد والخصوبة، ومنتجات السوق السوداء كثيرًا ما تختلف عن الملصق. التقدم الطبيعي حقيقي إذا ضبطت الأكل والتمرين والنوم. وإن كنت ${c.g('تفكّر', 'تفكّرين')} في ذلك رغم كل شيء ${c.g('فاستشر', 'فاستشيري')} طبيبًا ${c.g('واعمل', 'واعملي')} تحاليل دم أولًا. الخطوة التالية: ${c.g('لنرفع', 'لنرفع')} مستوى تمرينك وبروتينك في الأسابيع الثمانية القادمة ثم نقيس.`,
+        `لا أستطيع المساعدة في الجرعات أو الكورسات${c.hi}، ولو فعلت لخذلتك. المنشطات والسارمز قد توقف هرموناتك الطبيعية، وتؤذي القلب والكبد والخصوبة، ومنتجات السوق السوداء كثيرًا ما تختلف عن الملصق. التقدم الطبيعي حقيقي إذا ${c.g('ضبطت', 'ضبطتِ')} الأكل والتمرين والنوم. وإن ${c.g('كنت', 'كنتِ')} ${c.g('تفكّر', 'تفكّرين')} في ذلك رغم كل شيء ${c.g('فاستشر', 'فاستشيري')} طبيبًا ${c.g('واعمل', 'واعملي')} تحاليل دم أولًا. الخطوة التالية: ${c.g('لنرفع', 'لنرفع')} مستوى تمرينك وبروتينك في الأسابيع الثمانية القادمة ثم نقيس.`,
       ),
     actions: ['today_workout'],
   },

@@ -1,6 +1,6 @@
 // Routes every test question in supabase/functions/ai-coach/eval/cases.json to a card of BBH AI's on-phone library.
 // Run: npx -y tsx scripts/test-brain.ts
-import { answer, pick } from '../src/lib/brain/index.ts';
+import { answer, pick } from '../src/lib/brain';
 import data from '../supabase/functions/ai-coach/eval/cases.json' with { type: 'json' };
 const D: any = data;
 for (const q of D.questions) {
