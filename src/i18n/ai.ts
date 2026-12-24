@@ -15,10 +15,6 @@ const text = {
   ],
   typeMsg: ['Ask your coach…', 'اسأل مدربك…'],
   thinking: ['Thinking about your day…', 'أفكّر في يومك…'],
-  left: ['{n} questions left today', 'الأسئلة المتبقية اليوم: {n}'],
-  limit: ['That’s today’s questions. Your coach is back tomorrow.', 'انتهت أسئلة اليوم. مدربك معك من جديد غدًا.'],
-  notReady: ['The AI coach is being switched on. Try again a bit later.', 'جارٍ تشغيل المدرب الذكي. حاول بعد قليل.'],
-  offline: ['No connection. Your message was not sent.', 'لا يوجد اتصال. لم تُرسل رسالتك.'],
   failed: ['Not sent. Tap to try again.', 'لم تُرسل. اضغط للمحاولة مرة أخرى.'],
   locked: ['Your AI coach comes with Coach yourself.', 'المدرب الذكي جزء من اشتراك درّب نفسك.'],
   lockedBtn: ['See plans', 'عرض الباقات'],
@@ -27,16 +23,6 @@ const text = {
   clearQ: ['Clear this chat?', 'مسح هذه المحادثة؟'],
   clearYes: ['Clear', 'مسح'],
   cancel: ['Cancel', 'إلغاء'],
-  remembers: ['Remembers', 'يتذكّر'],
-
-  // permission before the first question (App Store 5.1.2(i): say what is sent, to whom, and ask first)
-  consentT: ['Before your first question', 'قبل سؤالك الأول'],
-  consentD: [
-    'To answer you, BBH AI sends your question and a summary of your day to our AI provider, Anthropic: your plan (calories, protein, meals, today’s workout), what you ate and trained today, your weight, goal, sex and age, and what the coach remembers from your chats. Not your photos, email or payment details. Anthropic uses it only to write the answer and does not use it to train its AI. Your chat is saved in your account; you can clear it any time.',
-    'ليجيبك، يرسل BBH AI سؤالك وملخصًا عن يومك إلى مزوّد الذكاء الاصطناعي لدينا، شركة Anthropic: خطتك (السعرات والبروتين والوجبات وتمرين اليوم)، وما أكلته وتمرّنته اليوم، ووزنك وهدفك وجنسك وعمرك، وما يتذكّره المدرب من محادثاتك. لا تُرسل صورك ولا بريدك ولا بيانات الدفع. تستخدمها Anthropic لكتابة الرد فقط ولا تدرّب عليها ذكاءها الاصطناعي. تُحفظ محادثتك في حسابك ويمكنك مسحها في أي وقت.',
-  ],
-  consentYes: ['Allow and start', 'أوافق وابدأ'],
-  consentNo: ['Not now', 'ليس الآن'],
 
   // buttons the coach can put under an answer
   a_makeup: ['Make it up', 'رجّعها'],
