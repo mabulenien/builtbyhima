@@ -41,7 +41,11 @@ const pngSize = (buf) => `${buf.readUInt32BE(16)}x${buf.readUInt32BE(20)}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const versions = (await api('GET', `apps/${APP}/appStoreVersions?filter[platform]=IOS&limit=5`)).data;
+for (const v of versions) console.log(`At Apple: ${v.attributes.versionString} ${v.attributes.appVersionState ?? v.attributes.appStoreState}`);
+if (!upload)
+  for (const r of (await api('GET', `reviewSubmissions?filter[app]=${APP}&limit=5`)).data) console.log(`Review: ${r.attributes.state}, sent ${r.attributes.submittedDate}`);
 const version = versions.find((v) => ['PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED'].includes(v.attributes.appStoreState));
+if (!version && !upload) process.exit(0);
 if (!version) throw new Error(`No version can be edited: ${versions.map((v) => v.attributes.versionString + ' ' + v.attributes.appStoreState)}`);
 console.log(`Version ${version.attributes.versionString} (${version.attributes.appStoreState})`);
 
