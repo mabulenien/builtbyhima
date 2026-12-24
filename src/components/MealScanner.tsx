@@ -66,6 +66,7 @@ export function MealScanner({ onDone, onClose }: { onDone: (s: Scan) => void; on
 
   const WHY: Record<ScanError, [string, string]> = {
     not_ready: ['The meal scan is being switched on. Try again soon, or search the food below.', 'مسح الوجبة قيد التفعيل. جرّب لاحقاً، أو ابحث عن الطعام بالأسفل.'],
+    not_allowed: ['The meal scan comes with Coach yourself and Hima coaching. Search the food below for now.', 'مسح الوجبة متاح مع «درّب نفسك» وتدريب حيما. ابحث عن الطعام بالأسفل الآن.'],
     limit: ["You've used today's meal scans. Search the food below, or scan again tomorrow.", 'استخدمت عمليات مسح اليوم. ابحث عن الطعام بالأسفل، أو امسح غداً.'],
     offline: ['No connection. Check the internet and try again.', 'لا يوجد اتصال. تحقّق من الإنترنت وحاول مرة أخرى.'],
     auth: ['Sign in again to use the meal scan.', 'سجّل الدخول مرة أخرى لاستخدام مسح الوجبة.'],

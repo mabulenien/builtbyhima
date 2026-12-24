@@ -31,7 +31,7 @@ export type Scan = {
   notes_ar: string;
 };
 export type ScanHints = { oil?: 'none' | 'little' | 'lots' | 'unknown'; place?: 'home' | 'restaurant' | 'delivery'; note?: string; lang?: 'en' | 'ar' };
-export type ScanError = 'not_ready' | 'limit' | 'offline' | 'auth' | 'failed';
+export type ScanError = 'not_ready' | 'not_allowed' | 'limit' | 'offline' | 'auth' | 'failed';
 
 /** A ~1280 px upright JPEG of the photo, as base64. */
 async function small(uri: string) {
@@ -56,6 +56,7 @@ export async function scanMeal(uris: string[], hints: ScanHints): Promise<{ scan
   if (!reason && ctx && typeof ctx.json === 'function') reason = (await ctx.json().catch(() => null))?.error;
   if (reason === 'not_ready') return { error: 'not_ready' };
   if (reason === 'limit') return { error: 'limit' };
+  if (reason === 'not_allowed') return { error: 'not_allowed' };
   if (reason === 'auth') return { error: 'auth' };
   if (error && !ctx) return { error: 'offline' };
   return { error: 'failed' };

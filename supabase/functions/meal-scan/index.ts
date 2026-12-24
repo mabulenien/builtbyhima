@@ -20,6 +20,8 @@ Deno.serve(async (req) => {
   const admin = adminClient();
   const uid = await caller(req, admin);
   if (!uid) return json({ ok: false, error: 'auth' }, 401);
+  const { data: allowed } = await admin.rpc('meal_scan_allowed', { uid });
+  if (!allowed) return json({ ok: false, error: 'not_allowed' }, 403);
 
   const body = await req.json().catch(() => ({}));
   const photos: string[] = (Array.isArray(body.photos) ? body.photos : [])
