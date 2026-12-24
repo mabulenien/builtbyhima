@@ -279,7 +279,7 @@ export function AteElseSheet({ open, title, start, onClose, onSave, onClear }: {
                     {tr('Snap your plate', 'صوّر طبقك')}
                   </Txt>
                   <Txt size={11} muted>
-                    {tr('Eating out? One photo and we estimate the grams, calories and macros.', 'تأكل خارج البيت؟ صورة واحدة ونقدّر الجرامات والسعرات والماكروز.')}
+                    {tr('Eating out? One photo and BBH AI estimates the grams, calories and macros.', 'تأكل خارج البيت؟ صورة واحدة ويقدّر BBH AI الجرامات والسعرات والماكروز.')}
                   </Txt>
                 </View>
               </Row>

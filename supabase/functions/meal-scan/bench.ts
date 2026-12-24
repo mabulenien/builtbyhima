@@ -2,15 +2,15 @@
 // CC BY 4.0: cafeteria plates photographed from above, every ingredient weighed, calories and macros from USDA).
 // It sends each photo through exactly the app's instructions (supabase/functions/meal-scan/prompt.ts) and compares.
 //
-//   ANTHROPIC_API_KEY=... deno run -A scripts/meal-scan-bench.ts [count] [model] [effort]
+//   ANTHROPIC_API_KEY=... deno run -A supabase/functions/meal-scan/bench.ts [count] [model] [effort]
 //
 // Prints each meal (estimate vs weighed) and the average error for weight, calories and macros.
-import { askClaude } from '../supabase/functions/_shared/claude.ts';
-import { FOOD_IDS } from '../supabase/functions/meal-scan/foods.ts';
-import { SCHEMA, SYSTEM, clean, totals, userText, type Scan } from '../supabase/functions/meal-scan/prompt.ts';
+import { askClaude } from '../_shared/claude.ts';
+import { FOOD_IDS } from './foods.ts';
+import { SCHEMA, SYSTEM, clean, totals, userText, type Scan } from './prompt.ts';
 
 const BASE = 'https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset';
-const ids = (await Deno.readTextFile(new URL('./meal-scan-bench-ids.txt', import.meta.url))).split(/\s+/).filter(Boolean);
+const ids = (await Deno.readTextFile(new URL('./bench-ids.txt', import.meta.url))).split(/\s+/).filter(Boolean);
 const count = Number(Deno.args[0] ?? ids.length);
 const model = Deno.args[1] ?? 'claude-opus-5-6';
 const effort = (Deno.args[2] ?? 'medium') as 'low' | 'medium' | 'high';

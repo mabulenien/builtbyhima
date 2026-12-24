@@ -242,7 +242,7 @@ export function MealScanner({ onDone, onClose }: { onDone: (s: Scan) => void; on
               <View style={{ alignItems: 'center', gap: sc(10), paddingVertical: sc(8) }}>
                 <ActivityIndicator color={LIME} />
                 <Txt w={700} size={12.5} color="#FFFFFF" align="center">
-                  {tr('Measuring your plate… this takes about 20 seconds', 'جارٍ قياس طبقك… يستغرق ذلك نحو 20 ثانية')}
+                  {tr('BBH AI is measuring your plate… about 20 seconds', 'يقيس BBH AI طبقك الآن… نحو 20 ثانية')}
                 </Txt>
               </View>
             ) : (
