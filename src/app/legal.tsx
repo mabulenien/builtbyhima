@@ -88,6 +88,13 @@ const PRIVACY: Part[] = [
     ],
   },
   {
+    h: ['BBH AI meal estimates', 'تقديرات BBH AI للوجبات'],
+    p: [
+      'The meal photo scan uses Grape 1, an open food model by Canivel LLC (NommAI), under the BigScience Open RAIL-M licence. Its calories and macros are approximate estimates from a photo, not measurements, and not medical or dietetic advice. You may not use them to dose insulin or any medicine, for clinical or medical diets (such as diabetic, renal or eating-disorder care), or to make medical decisions about anyone. By using the scan you agree to these limits.',
+      'يستخدم مسح صورة الوجبة نموذج الطعام المفتوح Grape 1 من شركة Canivel LLC (NommAI) بموجب ترخيص BigScience Open RAIL-M. السعرات والماكروز التي يعطيها تقديرات تقريبية من صورة، وليست قياساً، وليست نصيحة طبية أو غذائية علاجية. لا يجوز استخدامها لتحديد جرعة الإنسولين أو أي دواء، ولا للحميات الطبية أو العلاجية (مثل رعاية السكري أو الكلى أو اضطرابات الأكل)، ولا لاتخاذ قرارات طبية تخص أي شخص. باستخدامك المسح توافق على هذه الحدود.',
+    ],
+  },
+  {
     h: ['Payments', 'الدفع'],
     p: [
       'Subscriptions are paid through Apple. We receive the subscription details (which plan, when it renews or ends), never your card.',

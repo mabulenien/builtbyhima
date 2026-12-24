@@ -10,7 +10,7 @@ import { Icon } from './Icon';
 import { NumField } from './NumField';
 import { LabelScanner } from './LabelScanner';
 import { MealScanner } from './MealScanner';
-import { type Scan, scanTotals } from '../lib/mealScan';
+import { type Scan, scanReady, scanTotals } from '../lib/mealScan';
 import type { LabelRead } from '../lib/labelParse';
 import { Label, Txt } from './Txt';
 import { Btn, Card, Press, Row, success } from './ui';
@@ -134,7 +134,7 @@ export function AteElseSheet({ open, title, start, onClose, onSave, onClear }: {
       text: [why, tip].filter(Boolean).join(' '),
       range: ar ? `التقدير بين ${n(String(Math.round(t.low / 10) * 10))} و${n(String(Math.round(t.high / 10) * 10))} سعرة` : `Likely between ${Math.round(t.low / 10) * 10} and ${Math.round(t.high / 10) * 10} kcal`,
     });
-    showToast(tr('Check the amounts and fix anything that looks off.', 'راجع الكميات وعدّل أي شيء لا يبدو صحيحاً.'));
+    showToast(tr('Check the foods and amounts, and fix anything that looks off.', 'راجع الأطعمة والكميات، وعدّل أي شيء لا يبدو صحيحاً.'));
   };
 
   const saveOwn = () => {
@@ -271,6 +271,8 @@ export function AteElseSheet({ open, title, start, onClose, onSave, onClear }: {
             </Card>
           ) : (
             <>
+            {/* shown only on the App Store build that carries the on-phone engines (see lib/mealScan.ts) */}
+            {scanReady() ? (
             <Card pad={12} dashed onPress={() => setSnapping(true)}>
               <Row gap={10}>
                 <Icon name="cam" size={sc(20)} color={c.limeText} />
@@ -284,6 +286,7 @@ export function AteElseSheet({ open, title, start, onClose, onSave, onClear }: {
                 </View>
               </Row>
             </Card>
+            ) : null}
             <Row gap={8}>
               <Card pad={12} dashed onPress={() => setScanning(true)} style={{ flex: 1 }}>
                 <Row gap={8}>
