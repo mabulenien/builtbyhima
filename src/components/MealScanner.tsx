@@ -3,12 +3,14 @@
 // and the AI sends back each food with its grams, calories and macros. The result opens as an editable list in
 // "I ate something else", so any amount can be fixed before it counts. Tips on how to take the photo are shown
 // over the camera, because the photo decides how close the estimate gets to a kitchen scale.
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { supabase } from '../lib/supabase';
 import { scanMeal, type Scan, type ScanError, type ScanHints } from '../lib/mealScan';
 import { useApp } from '../state/app';
 import { sc } from '../theme/scale';
@@ -19,7 +21,10 @@ const INK = '#030A0D';
 const LIME = '#D4FF3F';
 const GLASS = 'rgba(3,10,13,0.72)';
 
-type Step = 'shoot' | 'side' | 'ask' | 'busy';
+type Step = 'shoot' | 'side' | 'ask' | 'consent' | 'busy';
+
+// App Store rule 5.1.2(i): before a photo goes to an outside AI company, say what is sent and to whom, and ask once.
+const consentKey = async () => `bbh:aiConsent:meal:${(await supabase.auth.getSession()).data.session?.user.id ?? 'anon'}`;
 
 export function MealScanner({ onDone, onClose }: { onDone: (s: Scan) => void; onClose: () => void }) {
   const { lang } = useApp();
@@ -66,7 +71,9 @@ export function MealScanner({ onDone, onClose }: { onDone: (s: Scan) => void; on
     auth: ['Sign in again to use the meal scan.', 'سجّل الدخول مرة أخرى لاستخدام مسح الوجبة.'],
     failed: ['Something went wrong. Try again.', 'حدث خطأ ما. حاول مرة أخرى.'],
   };
-  const run = async () => {
+  const run = async (agreed = false) => {
+    if (!agreed && (await AsyncStorage.getItem(await consentKey()).catch(() => null)) !== '1') return setStep('consent');
+    if (agreed) await AsyncStorage.setItem(await consentKey(), '1').catch(() => {});
     setStep('busy');
     setProblem('');
     const r = await scanMeal(shots, { oil, place, note, lang });
@@ -247,7 +254,27 @@ export function MealScanner({ onDone, onClose }: { onDone: (s: Scan) => void; on
               </View>
             ) : (
               <>
-                <Btn title={tr('Get the numbers', 'احسب القيم')} onPress={run} />
+                {step === 'consent' ? (
+                  <View style={{ gap: sc(10), padding: sc(14), borderRadius: sc(16), backgroundColor: 'rgba(255,255,255,0.08)' }}>
+                    <Txt w={800} size={14} color={LIME}>
+                      {tr('Before your first scan', 'قبل أول مسح')}
+                    </Txt>
+                    <Txt size={12.5} color="#FFFFFF" style={{ lineHeight: sc(19) }}>
+                      {tr(
+                        'To estimate your meal, BBH AI sends the photo of your meal and your answers above (oil, where it is from, your note) to Anthropic, the AI company that runs it. Nothing else is sent: no name, email or body data. The photo is not kept by BBH and is used only to answer you.',
+                        'لتقدير وجبتك، يرسل BBH AI صورة وجبتك وإجاباتك أعلاه (الزيت، مصدر الوجبة، ملاحظتك) إلى شركة Anthropic، شركة الذكاء الاصطناعي التي تشغّله. لا يُرسل شيء آخر: لا اسم ولا بريد ولا بيانات جسم. لا تحتفظ BBH بالصورة، وتُستخدم فقط للرد عليك.',
+                      )}
+                    </Txt>
+                    <Btn title={tr('Allow and scan', 'أوافق، امسح')} onPress={() => run(true)} />
+                    <Pressable onPress={onClose} hitSlop={8}>
+                      <Txt w={700} size={12.5} color="#FFFFFF" align="center" style={{ textDecorationLine: 'underline' }}>
+                        {tr('Not now', 'ليس الآن')}
+                      </Txt>
+                    </Pressable>
+                  </View>
+                ) : (
+                  <Btn title={tr('Get the numbers', 'احسب القيم')} onPress={() => run()} />
+                )}
                 <Pressable
                   onPress={() => {
                     setShots([]);
