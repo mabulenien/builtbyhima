@@ -110,7 +110,8 @@ export const isArabic = (s: string) => /[\u0600-\u06FF]/.test(s);
 
 export function makeCtx(q: string, d: Day, lang: Lang): Ctx {
   const ar = lang === 'ar';
-  const female = d.sex === 'female';
+  // no sex on the profile: an Arabic question often says it ("أنا تعبانة", "ملتزمة", "حاسة")
+  const female = d.sex ? d.sex === 'female' : /(تعبانه|تعبانة|ملتزمه|ملتزمة|حاسه|حاسة|قادره|قادرة|جعانه|جعانة|جوعانه|جوعانة|متعبه|متعبة|حامل|زعلانه|زعلانة|مرهقه|مرهقة|متوتره|متوترة|مسافره|مسافرة|كسلانه|كسلانة)/.test(q);
   const plan = d.plan ?? {};
   const mealsLeft = (plan.meals ?? []).filter((m) => !m.eaten);
   const kcalLeft = plan.kcal != null && d.eatenSoFar ? Math.max(0, plan.kcal - d.eatenSoFar.kcal) : null;
