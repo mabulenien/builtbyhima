@@ -1,9 +1,20 @@
-// Routes every test question in supabase/functions/ai-coach/eval/cases.json to a card of BBH AI's on-phone library.
-// Run: npx -y tsx scripts/test-brain.ts
-import { answer, pick } from '../src/lib/brain';
-import data from '../supabase/functions/ai-coach/eval/cases.json' with { type: 'json' };
-const D: any = data;
-for (const q of D.questions) {
-  const r = answer(q.q, D.profiles[q.profile], D.profiles[q.profile].appLanguage);
-  console.log(q.id.padEnd(12), r.cards.join('+').padEnd(26), '|', q.q.slice(0, 60));
+// BBH AI on-phone library: checks that every test question finds the right answer card.
+// Questions: scripts/brain-routes.txt ("question | card"). Run: npx -y tsx scripts/test-brain.ts
+import { readFileSync } from 'node:fs';
+
+import { pick } from '../src/lib/brain';
+
+const lines = readFileSync(new URL('./brain-routes.txt', import.meta.url), 'utf8')
+  .split('\n')
+  .filter((l) => l.trim() && !l.startsWith('#'));
+let ok = 0;
+const bad: string[] = [];
+for (const l of lines) {
+  const [q, want] = l.split('|').map((x) => x.trim());
+  const got = pick(q)[0].id;
+  if (got === want) ok++;
+  else bad.push(`  ${q}  ->  ${got}  (want ${want})`);
 }
+console.log(`${ok}/${lines.length} questions find the right answer`);
+if (bad.length) console.log(bad.join('\n'));
+process.exitCode = bad.length ? 1 : 0;

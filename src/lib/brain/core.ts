@@ -141,7 +141,11 @@ export function rank(cards: Card[], q: string): { card: Card; score: number }[] 
       const [w, wt] = typeof k === 'string' ? [k, 1] : k;
       const n = norm(w);
       // whole-word match for short words, substring for phrases (Arabic words take prefixes like ال / و / ب)
-      const hit = n.trim().length <= 3 ? t.includes(n) : t.includes(n.trim());
+      const w0 = n.trim();
+      const hit =
+        w0.length <= 3
+          ? t.includes(n) || (/[\u0600-\u06FF]/.test(w0) && (t.includes(` ال${w0} `) || t.includes(` و${w0} `) || t.includes(` بال${w0} `)))
+          : t.includes(w0);
       if (hit) score += wt;
     }
     if (score > 0) out.push({ card, score: score + (card.safety ? 100 : 0) });

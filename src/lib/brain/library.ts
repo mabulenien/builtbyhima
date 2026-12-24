@@ -429,7 +429,7 @@ export const CARDS: Card[] = [
   {
     id: 'chest_feel',
     topic: 'feel chest working in bench press, mind muscle',
-    kw: [['feel my chest', 5], ['feel chest', 5], ['bench', 2], ['chest press', 3], ['اشعر بالصدر', 5], ['احس بالصدر', 5], ['احس بصدري', 5], ['البنش', 3], ['بنش', 2]],
+    kw: [['feel my chest', 5], ['عضله الصدر', 5], ['صدري', 2], ['feel chest', 5], ['bench', 2], ['chest press', 3], ['اشعر بالصدر', 5], ['احس بالصدر', 5], ['احس بصدري', 5], ['البنش', 3], ['بنش', 2]],
     answer: (c) =>
       L(
         c,
@@ -611,6 +611,254 @@ export const CARDS: Card[] = [
         `Around your period it's normal to hold 1-2 kg of water, feel hungrier and weaker${c.hi}. That isn't fat. Train if you feel OK, a bit lighter is fine, and walking helps cramps. If you're hungrier, add 100-200 kcal of protein or fruit rather than fighting it. Next step: ignore the scale this week and compare after it ends.`,
         `حول موعد الدورة من الطبيعي أن ${c.g('تحتفظ', 'تحتفظي')} بكيلو أو كيلوين من الماء ${c.g('وتشعر', 'وتشعري')} بجوع وضعف أكثر${c.hi}. هذا ليس دهونًا. ${c.g('تمرّن', 'تمرّني')} إن ${c.g('شعرت', 'شعرتِ')} أنك بخير، والأخف لا بأس به، والمشي يخفف التقلصات. وإن زاد الجوع ${c.g('فأضف', 'فأضيفي')} 100 إلى 200 سعرة من البروتين أو الفاكهة بدل مقاومته. الخطوة التالية: ${c.g('تجاهل', 'تجاهلي')} الميزان هذا الأسبوع ${c.g('وقارن', 'وقارني')} بعد انتهائها.`,
       ),
+  },
+
+  // ───────────── more food ─────────────
+  {
+    id: 'sweets',
+    topic: 'sugar cravings, sweets, chocolate, dessert on a diet',
+    kw: [['sweet', 3], ['sugar craving', 6], ['sugar', 3], ['chocolate', 3], ['dessert', 2], ['ice cream', 3], ['حلو', 2], ['حلويات', 3], ['سكر', 2], ['شوكولاته', 3], ['شيكولاته', 3], ['ايس كريم', 3], ['جيلاتي', 3], ['نفسي في حاجه حلوه', 4], ['كنافه', 3], ['بسبوسه', 3]],
+    not: ['ate too much', 'اكلت كتير', 'diabetes', 'سكري'],
+    answer: (c) =>
+      L(
+        c,
+        `You don't have to ban sweets${c.hi}; banned foods are the ones people binge on. Plan a small portion (about 150-200 kcal) inside your day, eat it slowly after a meal, not on an empty stomach, and pick it on purpose rather than grazing. Greek yogurt with honey or fruit, or 2 squares of dark chocolate, are easy wins. Next step: log it before you eat it.`,
+        `لا ${c.g('تحتاج', 'تحتاجين')} إلى منع الحلويات${c.hi}؛ فالممنوع هو ما يُفرط فيه الناس. ${c.g('خطّط', 'خطّطي')} لحصة صغيرة (نحو 150 إلى 200 سعرة) داخل يومك، ${c.g('وتناولها', 'وتناوليها')} ببطء بعد وجبة لا على معدة فارغة، ${c.g('واخترها', 'واختاريها')} عن قصد بدل الأكل المتقطع. زبادي يوناني بالعسل أو فاكهة، أو مربعان من الشوكولاتة الداكنة، خيارات سهلة. الخطوة التالية: ${c.g('سجّلها', 'سجّليها')} قبل أن ${c.g('تأكلها', 'تأكليها')}.`,
+      ),
+    actions: ['quick_add'],
+  },
+  {
+    id: 'alcohol',
+    topic: 'alcohol, beer, drinking on a diet',
+    kw: [['alcohol', 5], ['beer', 4], ['wine', 4], ['drinking tonight', 4], ['vodka', 4], ['كحول', 5], ['بيره', 4], ['خمر', 4], ['نبيذ', 4]],
+    answer: (c) =>
+      L(
+        c,
+        `Alcohol adds calories with no fullness (a beer is about 150 kcal, a cocktail 200-300), lowers your guard around food and hurts sleep and recovery${c.hi}. If you drink, eat a protein meal first, alternate with water, choose plain spirits with a zero-calorie mixer over sweet cocktails, and keep it to 1-2. Next step: decide your limit before you go.`,
+        `الكحول يضيف سعرات بلا شبع (البيرة نحو 150 سعرة والكوكتيل 200 إلى 300)، ويضعف السيطرة على الأكل، ويؤذي النوم والتعافي${c.hi}. إن ${c.g('شربت', 'شربتِ')} ${c.g('فتناول', 'فتناولي')} وجبة بروتين أولًا، ${c.g('وبادل', 'وبادلي')} بكوب ماء، ${c.g('وتجنّب', 'وتجنّبي')} الكوكتيلات السكرية، ولا ${c.g('تتجاوز', 'تتجاوزي')} كأسًا أو اثنين. الخطوة التالية: ${c.g('حدّد', 'حدّدي')} حدّك قبل أن ${c.g('تخرج', 'تخرجي')}.`,
+      ),
+  },
+  {
+    id: 'intermittent',
+    topic: 'intermittent fasting, 16:8, OMAD, meal timing, eating late',
+    kw: [['intermittent', 5], ['after 6', 4], ['after 8', 4], ['16 8', 4], ['omad', 5], ['one meal a day', 5], ['meal timing', 4], ['eat after 6', 4], ['eating late', 3], ['late dinner', 3], ['الصيام المتقطع', 5], ['صيام متقطع', 5], ['وجبه واحده', 4], ['الاكل بعد 6', 4], ['الاكل متاخر', 3], ['العشا متاخر', 3]],
+    answer: (c) =>
+      L(
+        c,
+        `Fasting windows work only because they make it easier to eat less; they don't burn extra fat${c.hi}. Eating late is fine too; total calories and protein decide the result, not the clock. Use whatever timing you can keep. If you fast, still hit your protein in the window. Next step: pick the schedule that fits your life, and keep your plan's meals inside it.`,
+        `الصيام المتقطع ينجح فقط لأنه يسهّل الأكل الأقل، ولا يحرق دهونًا إضافية${c.hi}. والأكل المتأخر لا بأس به أيضًا؛ مجموع السعرات والبروتين هو ما يحدد النتيجة لا الساعة. ${c.g('استخدم', 'استخدمي')} التوقيت الذي ${c.g('تستطيع', 'تستطيعين')} الاستمرار عليه، وإن ${c.g('صمت', 'صمتِ')} ${c.g('فالتزم', 'فالتزمي')} بالبروتين داخل نافذة الأكل. الخطوة التالية: ${c.g('اختر', 'اختاري')} الجدول الذي يناسب حياتك ${c.g('وضع', 'وضعي')} وجبات خطتك داخله.`,
+      ),
+    actions: ['build_meals'],
+  },
+  {
+    id: 'coffee',
+    topic: 'coffee, caffeine, energy drinks, pre-workout',
+    kw: [['coffee', 4], ['caffeine', 4], ['energy drink', 4], ['red bull', 4], ['pre workout', 4], ['preworkout', 4], ['قهوه', 4], ['كافيين', 4], ['مشروب طاقه', 4], ['ريد بول', 4], ['بري ورك اوت', 4], ['نسكافيه', 3]],
+    answer: (c) =>
+      L(
+        c,
+        `Coffee is fine and can help training${c.hi}: about 3 mg per kg of body weight 30-60 minutes before is the useful range, and stay under about 400 mg a day (around 4 cups). Watch the sugar and milk in coffee-shop drinks, that's where calories hide. Stop caffeine about 8 hours before bed. Pre-workouts are mostly caffeine; skip ones with long secret blends. Next step: have it black or with a little milk before training.`,
+        `القهوة لا بأس بها وقد تساعد التمرين${c.hi}: نحو 3 ملغ لكل كيلوغرام من الوزن قبل التمرين بنصف ساعة إلى ساعة، ولا ${c.g('تتجاوز', 'تتجاوزي')} نحو 400 ملغ يوميًا (قرابة 4 أكواب). ${c.g('انتبه', 'انتبهي')} للسكر والحليب في مشروبات المقاهي، ففيها السعرات الخفية. ${c.g('أوقف', 'أوقفي')} الكافيين قبل النوم بثماني ساعات تقريبًا. ومكملات ما قبل التمرين أغلبها كافيين. الخطوة التالية: ${c.g('اشربها', 'اشربيها')} سادة أو بقليل من الحليب قبل التمرين.`,
+      ),
+  },
+  {
+    id: 'fruit',
+    topic: 'is fruit sugar bad, bananas, dates on a diet',
+    kw: [['fruit', 4], ['banana', 3], ['dates', 3], ['فاكهه', 4], ['فواكه', 4], ['موز', 3], ['تمر', 3], ['بلح', 3], ['مانجو', 3]],
+    not: ['ramadan', 'رمضان'],
+    answer: (c) =>
+      L(
+        c,
+        `Fruit doesn't make you fat${c.hi}. Its sugar comes with fibre and water, which fill you up. 2-3 portions a day fit any plan; just count them like other food (a banana is about 100 kcal, 3 dates about 70). Fruit before training is a great fuel. Next step: swap a packaged snack for a fruit today.`,
+        `الفاكهة لا تسبب السمنة${c.hi}. سكرها يأتي مع الألياف والماء، وهما يشبعانك. من حصتين إلى ثلاث يوميًا تناسب أي خطة، فقط ${c.g('احسبها', 'احسبيها')} كأي طعام (الموزة نحو 100 سعرة، و3 تمرات نحو 70). والفاكهة قبل التمرين وقود ممتاز. الخطوة التالية: ${c.g('استبدل', 'استبدلي')} وجبة خفيفة معلّبة بفاكهة اليوم.`,
+      ),
+    actions: ['swap_food'],
+  },
+  {
+    id: 'eggs_cholesterol',
+    topic: 'eggs cholesterol, how many eggs a day',
+    kw: [['eggs', 3], ['egg yolk', 4], ['cholesterol', 4], ['بيض', 3], ['صفار', 4], ['الكوليسترول', 4], ['كوليسترول', 4]],
+    answer: (c) =>
+      L(
+        c,
+        `For most healthy people, eggs are fine: research shows 1-3 a day doesn't raise heart risk in most people${c.hi}, and the yolk holds much of the nutrition. If you have high cholesterol or diabetes, follow your doctor's advice, and use more whites. Next step: keep eggs in your plan as they are.`,
+        `البيض لا بأس به لأغلب الأصحاء: الأبحاث تُظهر أن بيضة إلى ثلاث يوميًا لا ترفع خطر القلب عند أغلب الناس${c.hi}، والصفار فيه معظم القيمة الغذائية. وإن كان لديك كوليسترول مرتفع أو سكري ${c.g('فاتبع', 'فاتبعي')} نصيحة طبيبك ${c.g('وأكثر', 'وأكثري')} من البياض. الخطوة التالية: ${c.g('أبقِ', 'أبقي')} البيض في خطتك كما هو.`,
+      ),
+  },
+  {
+    id: 'medical',
+    topic: 'diabetes, blood pressure, thyroid, PCOS, kidney, heart, medicine',
+    kw: [['diabet', 5], ['عندي ضغط', 6], ['blood pressure', 5], ['thyroid', 5], ['pcos', 5], ['kidney', 4], ['insulin', 4], ['medication', 3], ['medicine', 3], ['سكري', 5], ['السكر عندي', 5], ['الضغط', 4], ['ضغط الدم', 5], ['الغده', 5], ['تكيس', 5], ['الكلي', 4], ['انسولين', 4], ['دواء', 3], ['علاج', 2]],
+    answer: (c) =>
+      L(
+        c,
+        `With a medical condition or regular medicine, your doctor comes first${c.hi}: some plans and supplements interact with medicines (for example insulin, blood pressure or thyroid medicine). Training and a moderate, protein-rich diet help almost all of these conditions, so show your plan to your doctor and ask what to adjust. Next step: book that check, and tell me what the doctor says so we fit the plan to it.`,
+        `مع أي حالة صحية أو دواء منتظم يأتي طبيبك أولًا${c.hi}: بعض الخطط والمكمّلات تتداخل مع الأدوية (مثل الإنسولين أو أدوية الضغط أو الغدة). التمرين والأكل المعتدل الغني بالبروتين يفيدان أغلب هذه الحالات، ${c.g('فاعرض', 'فاعرضي')} خطتك على طبيبك ${c.g('واسأله', 'واسأليه')} عمّا يجب تعديله. الخطوة التالية: ${c.g('احجز', 'احجزي')} هذه المراجعة ${c.g('وأخبرني', 'وأخبريني')} بما قاله الطبيب لنضبط الخطة عليه.`,
+      ),
+  },
+  {
+    id: 'constipation',
+    topic: 'constipation, bloating, digestion on a diet',
+    kw: [['constipat', 5], ['bloat', 4], ['gas', 2], ['digestion', 4], ['امساك', 5], ['انتفاخ', 4], ['غازات', 3], ['الهضم', 3], ['بطني منفوخه', 4]],
+    not: ['period', 'الدوره'],
+    answer: (c) =>
+      L(
+        c,
+        `This is common when food changes${c.hi}. Raise fibre slowly (vegetables at 2 meals, oats, fruit, beans), drink your water goal, and walk 10 minutes after meals. Big protein days with little fibre are the usual cause. If it lasts more than a couple of weeks or comes with pain or blood, see a doctor. Next step: add vegetables and a glass of water to your next meal.`,
+        `هذا شائع عند تغيير الأكل${c.hi}. ${c.g('زِد', 'زيدي')} الألياف تدريجيًا (خضار في وجبتين، شوفان، فاكهة، بقوليات)، ${c.g('واشرب', 'واشربي')} هدفك من الماء، ${c.g('وامشِ', 'وامشي')} 10 دقائق بعد الوجبات. الأيام الغنية بالبروتين والقليلة الألياف هي السبب المعتاد. وإن استمر أكثر من أسبوعين أو صاحبه ألم أو دم ${c.g('فراجع', 'فراجعي')} الطبيب. الخطوة التالية: ${c.g('أضف', 'أضيفي')} خضارًا وكوب ماء إلى وجبتك القادمة.`,
+      ),
+    actions: ['water'],
+  },
+
+  // ───────────── more training ─────────────
+  {
+    id: 'abs',
+    topic: 'six pack, abs, flat stomach',
+    kw: [['six pack', 5], ['sixpack', 5], ['abs', 3], ['flat stomach', 5], ['flat belly', 5], ['سكس باك', 5], ['البطن مسطح', 5], ['بطن مشدود', 5], ['عضلات البطن', 4], ['بطني', 2]],
+    not: ['pain', 'الم', 'bloat', 'انتفاخ', 'منفوخ'],
+    answer: (c) =>
+      L(
+        c,
+        `Everyone has abs; they show when body fat is low enough (roughly under 12-14% for men, 18-20% for women)${c.hi}. Crunches won't burn belly fat; your calorie deficit does. Train abs 2-3 times a week for strength and shape, and let the diet do the reveal. Next step: keep your plan and do the abs part of your workouts.`,
+        `عضلات البطن موجودة عند الجميع، وتظهر حين تنخفض الدهون بما يكفي (تقريبًا أقل من 12 إلى 14% للرجال و18 إلى 20% للنساء)${c.hi}. تمارين البطن لا تحرق دهون البطن؛ عجز السعرات هو ما يفعل. ${c.g('درّب', 'درّبي')} البطن 2 إلى 3 مرات أسبوعيًا للقوة والشكل، ${c.g('واترك', 'واتركي')} للدايت مهمة الإظهار. الخطوة التالية: ${c.g('التزم', 'التزمي')} بخطتك ${c.g('ونفّذ', 'ونفّذي')} جزء البطن في تمارينك.`,
+      ),
+    actions: ['today_workout'],
+  },
+  {
+    id: 'glutes',
+    topic: 'grow glutes, hips, shape lower body',
+    kw: [['glute', 4], ['booty', 4], ['hip thrust', 4], ['bigger butt', 4], ['جلوتس', 4], ['الجلوتس', 4], ['هيب ثرست', 4], ['شد الهيبس', 4], ['الهيبس', 3]],
+    answer: (c) =>
+      L(
+        c,
+        `Glutes grow like any muscle${c.hi}: heavy-enough hip thrusts or glute bridges, Romanian deadlifts, and squats or lunges, 2-3 times a week, adding a little weight or reps each week. Eat enough protein; a big deficit makes growing harder. Expect visible change in 8-12 weeks. Next step: make sure your workout has a hip thrust and an RDL, and log your weights.`,
+        `الجلوتس ينمو مثل أي عضلة${c.hi}: Hip thrust أو Glute bridge بوزن كافٍ، وRomanian deadlift، وSquat أو Lunges، من 2 إلى 3 مرات أسبوعيًا مع زيادة بسيطة في الوزن أو التكرارات كل أسبوع. ${c.g('تناول', 'تناولي')} بروتينًا كافيًا؛ فالعجز الكبير يصعّب البناء. التغيير الواضح يظهر خلال 8 إلى 12 أسبوعًا. الخطوة التالية: ${c.g('تأكد', 'تأكدي')} أن تمرينك فيه Hip thrust وRDL ${c.g('وسجّل', 'وسجّلي')} أوزانك.`,
+      ),
+    actions: ['build_workout'],
+  },
+  {
+    id: 'arm_fat',
+    topic: 'toning arms, flabby arms, thighs, spot reduction',
+    kw: [['arm fat', 5], ['flabby', 4], ['bingo wings', 5], ['tone my arms', 5], ['thigh fat', 5], ['inner thigh', 4], ['love handles', 4], ['دهون الذراع', 5], ['ترهل', 4], ['ترهلات', 4], ['دهون الفخذ', 4], ['شد الذراع', 5], ['الجوانب', 2]],
+    answer: (c) =>
+      L(
+        c,
+        `You can't burn fat from one spot${c.hi}. That area slims when overall body fat drops, and it's often the last place to go, which is normal. Meanwhile, training the muscle underneath (rows, presses and triceps for arms; squats, lunges and hip work for legs) makes it firmer as the fat comes off. Next step: keep your deficit and your weights; check your waist and photos every 2 weeks.`,
+        `لا يمكن حرق الدهون من مكان واحد${c.hi}. هذه المنطقة تنحف حين تنخفض دهون الجسم كله، وغالبًا تكون آخر ما ينحف، وهذا طبيعي. وفي الوقت نفسه تدريب العضلة تحتها (سحب وضغط وتراي للذراع، وسكوات ولانجز وتمارين الهيبس للأرجل) يجعلها أكثر شدًا مع نزول الدهون. الخطوة التالية: ${c.g('حافظ', 'حافظي')} على العجز والأوزان، ${c.g('وراقب', 'وراقبي')} الخصر والصور كل أسبوعين.`,
+      ),
+    actions: ['progress'],
+  },
+  {
+    id: 'progressive',
+    topic: 'how heavy, when to increase weight, sets reps, progressive overload, strength stuck',
+    kw: [['how heavy', 4], ['increase the weight', 5], ['increase weight', 4], ['add weight', 4], ['progressive overload', 5], ['how many reps', 4], ['how many sets', 4], ['strength', 2], ['not getting stronger', 5], ['زود الوزن', 4], ['ازود الوزن', 4], ['امتى ازود', 4], ['كام تكرار', 4], ['كام مجموعه', 4], ['كم تكرار', 4], ['قوتي', 3], ['مش بقوى', 4]],
+    answer: (c) =>
+      L(
+        c,
+        `Pick a weight where the last 1-3 reps of each set are hard but clean${c.hi}. When you hit the top of the rep range for all sets (for example 3x10 on a 3x8-10), add the smallest step next time (1-2.5 kg). If you stall for 2-3 sessions, check sleep and food first, then drop 10% and build back. Next step: log every set in the app so you know what to beat.`,
+        `${c.g('اختر', 'اختاري')} وزنًا تكون فيه آخر 1 إلى 3 تكرارات صعبة لكن بأداء سليم${c.hi}. حين ${c.g('تصل', 'تصلي')} إلى أعلى مدى التكرارات في كل المجموعات (مثلًا 3×10 في خطة 3×8-10) ${c.g('زِد', 'زيدي')} أصغر خطوة في المرة القادمة (1 إلى 2.5 كغ). وإن ${c.g('توقفت', 'توقفتِ')} لحصتين أو ثلاث ${c.g('فراجع', 'فراجعي')} النوم والأكل أولًا، ثم ${c.g('اخفض', 'اخفضي')} الوزن 10% ${c.g('وابنِ', 'وابني')} من جديد. الخطوة التالية: ${c.g('سجّل', 'سجّلي')} كل مجموعة في التطبيق لتعرف ما ${c.g('ستتجاوزه', 'ستتجاوزينه')}.`,
+      ),
+    actions: ['today_workout'],
+  },
+  {
+    id: 'warmup',
+    topic: 'warm up, stretching before or after training',
+    kw: [['warm up', 4], ['warmup', 4], ['stretch', 4], ['mobility', 3], ['احماء', 4], ['تسخين', 4], ['اطاله', 4], ['استرتش', 4], ['مرونه', 3]],
+    answer: (c) =>
+      L(
+        c,
+        `Before training: 5 minutes of easy cardio, then 2-3 lighter ramp-up sets of your first exercise (for example 50%, 70%, 85% of your working weight)${c.hi}. Save long static stretches for after training or another time; they're good for flexibility but not needed to prevent soreness. Next step: add ramp-up sets to your first exercise today.`,
+        `قبل التمرين: 5 دقائق كارديو خفيف، ثم 2 إلى 3 مجموعات تمهيدية أخف لأول تمرين (مثلًا 50% ثم 70% ثم 85% من وزنك)${c.hi}. ${c.g('اترك', 'اتركي')} الإطالات الثابتة الطويلة لما بعد التمرين أو لوقت آخر؛ فهي مفيدة للمرونة لكنها ليست ضرورية لمنع الألم. الخطوة التالية: ${c.g('أضف', 'أضيفي')} مجموعات تمهيدية لأول تمرين اليوم.`,
+      ),
+    actions: ['today_workout'],
+  },
+  {
+    id: 'missed_workout',
+    topic: 'missed today’s workout, skipped gym, move the session',
+    kw: [['missed my workout', 5], ['missed the gym', 5], ['skipped the gym', 5], ['skipped my workout', 5], ['missed training', 5], ["couldn't go to the gym", 4], ['ما رحتش الجيم', 5], ['فاتني التمرين', 5], ['ما تمرنتش', 5], ['معرفتش اروح الجيم', 5], ['لم اتمرن', 5]],
+    answer: (c) =>
+      L(
+        c,
+        `One missed session changes nothing${c.hi}. Don't double up tomorrow. Either do it tomorrow and push the week by a day, or skip it and carry on with the next session. If you can, a 20-minute walk today keeps the habit alive. Next step: put your next session in the calendar now.`,
+        `حصة واحدة فائتة لا تغيّر شيئًا${c.hi}. لا ${c.g('تضاعف', 'تضاعفي')} التمرين غدًا. إما ${c.g('تؤديها', 'تؤدينها')} غدًا ${c.g('وتؤخّر', 'وتؤخّرين')} الأسبوع يومًا، أو ${c.g('تتجاوزها', 'تتجاوزينها')} ${c.g('وتكمل', 'وتكملين')} بالحصة التالية. وإن ${c.g('استطعت', 'استطعتِ')} فمشي 20 دقيقة اليوم يحافظ على العادة. الخطوة التالية: ${c.g('ضع', 'ضعي')} حصتك القادمة في التقويم الآن.`,
+      ),
+    actions: ['makeup', 'cardio'],
+  },
+  {
+    id: 'home_workout',
+    topic: 'train at home without equipment',
+    kw: [['at home', 4], ['home workout', 5], ['no equipment', 5], ['without gym', 4], ['في البيت', 4], ['بالبيت', 4], ['من غير جيم', 4], ['بدون اجهزه', 5], ['بدون ادوات', 5]],
+    answer: (c) =>
+      L(
+        c,
+        `Home training works well${c.hi}. A solid full-body circuit: squats or split squats, push-ups (on knees or a table if needed), glute bridges, backpack rows, and a plank. 3-4 rounds of 8-15 reps, 3 times a week. Make it harder each week with slower reps, pauses or a loaded backpack. Next step: open the workout builder and switch your plan to home.`,
+        `التمرين في البيت ينجح جيدًا${c.hi}. دائرة لكامل الجسم: Squats أو Split squats، وPush-ups (على الركبتين أو على طاولة عند الحاجة)، وGlute bridges، وسحب بالحقيبة، وPlank. من 3 إلى 4 جولات بين 8 و15 تكرارًا، ثلاث مرات أسبوعيًا. ${c.g('صعّبها', 'صعّبيها')} كل أسبوع بتكرارات أبطأ أو توقف قصير أو حقيبة أثقل. الخطوة التالية: ${c.g('افتح', 'افتحي')} منشئ التمارين ${c.g('واجعل', 'واجعلي')} خطتك منزلية.`,
+      ),
+    actions: ['build_workout'],
+  },
+  {
+    id: 'stress',
+    topic: 'stress, cortisol, mental health, work pressure, emotional eating',
+    kw: [['stress', 4], ['stressed', 4], ['anxious', 3], ['anxiety', 3], ['cortisol', 4], ['emotional eating', 5], ['depressed', 3], ['ضغط شغل', 4], ['متوتر', 4], ['متوتره', 4], ['قلق', 3], ['اكتئاب', 3], ['مضغوط', 4], ['الاكل العاطفي', 5], ['زعلان', 2]],
+    answer: (c) =>
+      L(
+        c,
+        `Stress is real and it pushes hunger and cravings up${c.hi}. Keep the basics simple during hard weeks: protein at each meal, a short walk daily, and sleep first. If you eat for comfort, pause 10 minutes and ask "hungry or stressed?"; if stressed, try a walk, a shower or a call. If low mood lasts weeks, talking to a professional really helps. Next step: a 15-minute walk today, phone in your pocket.`,
+        `الضغط حقيقي، وهو يرفع الجوع والرغبة في الأكل${c.hi}. في الأسابيع الصعبة ${c.g('بسّط', 'بسّطي')} الأساسيات: بروتين في كل وجبة، ومشي قصير يوميًا، والنوم أولًا. وإن ${c.g('أكلت', 'أكلتِ')} للتهدئة ${c.g('فتوقف', 'فتوقفي')} 10 دقائق ${c.g('واسأل', 'واسألي')}: «جوع أم ضغط؟»؛ فإن كان ضغطًا ${c.g('فجرّب', 'فجرّبي')} المشي أو الاستحمام أو مكالمة. وإن ${c.g('استمر', 'استمر')} انخفاض المزاج أسابيع فالحديث مع مختص يساعد فعلًا. الخطوة التالية: مشي 15 دقيقة اليوم.`,
+      ),
+    actions: ['cardio'],
+  },
+
+  // ───────────── more supplements ─────────────
+  {
+    id: 'vitamins',
+    topic: 'vitamins, vitamin D, omega 3, magnesium, multivitamin, iron',
+    kw: [['vitamin', 4], ['omega', 4], ['fish oil', 4], ['magnesium', 4], ['multivitamin', 4], ['zinc', 3], ['iron', 3], ['فيتامين', 4], ['اوميجا', 4], ['زيت السمك', 4], ['ماغنسيوم', 4], ['مغنيسيوم', 4], ['زنك', 3], ['حديد', 3], ['ملتي فيتامين', 4]],
+    answer: (c) =>
+      L(
+        c,
+        `Most people don't need a cabinet of pills${c.hi}. The common useful ones: vitamin D if you get little sun or a blood test shows it's low, and omega-3 if you rarely eat oily fish. Iron only if a blood test shows you're low; extra iron can harm. A balanced diet covers the rest. Next step: ask your doctor for a vitamin D and iron check before buying.`,
+        `أغلب الناس لا يحتاجون إلى خزانة من الحبوب${c.hi}. الأكثر فائدة عادة: فيتامين د إن كان تعرّضك للشمس قليلًا أو أظهر التحليل نقصه، وأوميغا 3 إن كنت ${c.g('نادرًا ما تأكل', 'نادرًا ما تأكلين')} السمك الدهني. أما الحديد فلا يؤخذ إلا إذا أظهر التحليل نقصًا، فزيادته قد تضر. والأكل المتوازن يغطي الباقي. الخطوة التالية: ${c.g('اطلب', 'اطلبي')} من طبيبك تحليل فيتامين د والحديد قبل الشراء.`,
+      ),
+    actions: ['supplements'],
+  },
+  {
+    id: 'bcaa_collagen',
+    topic: 'BCAA, glutamine, collagen, mass gainer',
+    kw: [['bcaa', 5], ['glutamine', 5], ['collagen', 5], ['mass gainer', 5], ['gainer', 4], ['بي سي ايه', 5], ['جلوتامين', 5], ['كولاجين', 5], ['ماس جينر', 5], ['جينر', 4]],
+    answer: (c) =>
+      L(
+        c,
+        `If you already hit your protein${c.d.plan?.proteinG ? ` (${c.d.plan.proteinG} g)` : ''}, BCAAs and glutamine add nothing you need${c.hi}. Collagen isn't a complete protein for muscle, although some people take it for joints. A mass gainer is just sugar and protein; a homemade shake of milk, oats, banana and peanut butter does the same for less money. Next step: spend on food first, then creatine or whey if they fit.`,
+        `إن كنت ${c.g('تصل', 'تصلين')} إلى بروتينك${c.d.plan?.proteinG ? ` (${c.d.plan.proteinG} غ)` : ''} فلا يضيف BCAA ولا الجلوتامين شيئًا ${c.g('تحتاجه', 'تحتاجينه')}${c.hi}. والكولاجين ليس بروتينًا كاملًا لبناء العضل، وإن كان البعض يأخذه للمفاصل. والماس جينر مجرد سكر وبروتين؛ ومخفوق منزلي من الحليب والشوفان والموز وزبدة الفول السوداني يؤدي الغرض بمال أقل. الخطوة التالية: ${c.g('اصرف', 'اصرفي')} على الطعام أولًا، ثم الكرياتين أو الواي إن ناسبا خطتك.`,
+      ),
+    actions: ['supplements'],
+  },
+
+  // ───────────── app & plan ─────────────
+  {
+    id: 'change_plan',
+    topic: 'change my meals or workout, edit plan, swap a food I don’t like',
+    kw: [['change my plan', 5], ['edit my plan', 5], ['change my meals', 5], ['change my workout', 5], ["don't like", 3], ['dont like', 3], ['swap a food', 4], ['replace chicken', 4], ['اغير الخطه', 5], ['اعدل الخطه', 5], ['اغير الاكل', 5], ['اغير التمرين', 5], ['مش بحب', 3], ['لا احب', 3], ['بدل الفراخ', 4]],
+    answer: (c) =>
+      L(
+        c,
+        `You can change it anytime${c.hi}. For a food you don't like, use the "or" swaps on the Food tab: same calories and protein, different food. To change the whole plan, open the meal or workout builder; your progress stays. Next step: tap the button below.`,
+        `${c.g('تستطيع', 'تستطيعين')} تغييرها في أي وقت${c.hi}. للطعام الذي لا ${c.g('تحبه', 'تحبينه')} ${c.g('استخدم', 'استخدمي')} البدائل في تبويب الأكل: السعرات والبروتين نفسها بطعام مختلف. ولتغيير الخطة كلها ${c.g('افتح', 'افتحي')} منشئ الوجبات أو التمارين، ويبقى تقدّمك محفوظًا. الخطوة التالية: ${c.g('اضغط', 'اضغطي')} الزر بالأسفل.`,
+      ),
+    actions: ['swap_food', 'build_meals'],
+  },
+  {
+    id: 'calories_how',
+    topic: 'how many calories should I eat, why is my target this number, TDEE',
+    kw: [['how many calories', 5], ['my calories', 3], ['calorie target', 5], ['tdee', 5], ['maintenance', 4], ['why is my plan', 4], ['كام سعره', 5], ['كم سعره', 5], ['سعراتي', 4], ['احتياجي', 4], ['معدل الحرق', 4]],
+    answer: (c) =>
+      L(
+        c,
+        `${c.d.plan?.kcal ? `Your plan is ${c.d.plan.kcal} kcal with ${c.d.plan.proteinG ?? '?'} g protein. ` : ''}It comes from your weight, height, age, activity and goal: an estimate of what you burn, then a moderate deficit for fat loss (aiming 0.5-1% of body weight a week) or a small surplus for muscle gain. It's a starting point: your weekly check-ins tell us if it needs a 100-200 kcal nudge. Next step: follow it for 2 full weeks before judging it.`,
+        `${c.d.plan?.kcal ? `خطتك ${c.d.plan.kcal} سعرة مع ${c.d.plan.proteinG ?? '?'} غ بروتين. ` : ''}هذا الرقم محسوب من وزنك وطولك وعمرك ونشاطك وهدفك: تقدير لما ${c.g('تحرقه', 'تحرقينه')}، ثم عجز معتدل لخسارة الدهون (0.5 إلى 1% من الوزن أسبوعيًا) أو فائض بسيط لبناء العضل. إنه نقطة بداية، والقياس الأسبوعي يخبرنا إن احتاج تعديلًا بـ100 إلى 200 سعرة. الخطوة التالية: ${c.g('التزم', 'التزمي')} به أسبوعين كاملين قبل الحكم عليه.`,
+      ),
+    actions: ['checkin'],
   },
 
   // ───────────── about BBH AI ─────────────
