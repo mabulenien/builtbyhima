@@ -9,6 +9,8 @@ import { FoodThumb } from './FoodThumb';
 import { Icon } from './Icon';
 import { NumField } from './NumField';
 import { LabelScanner } from './LabelScanner';
+import { MealScanner } from './MealScanner';
+import { type Scan, scanTotals } from '../lib/mealScan';
 import type { LabelRead } from '../lib/labelParse';
 import { Label, Txt } from './Txt';
 import { Btn, Card, Press, Row, success } from './ui';
@@ -51,6 +53,9 @@ export function AteElseSheet({ open, title, start, onClose, onSave, onClear }: {
   const b = useB();
   // a packaged food that isn't in our list: scan its Nutrition Facts, or type its numbers once
   const [scanning, setScanning] = useState(false);
+  // a photo of the plate (eating out, no label): the AI's foods and grams land in the list, ready to fix
+  const [snapping, setSnapping] = useState(false);
+  const [snapNote, setSnapNote] = useState<{ text: string; range: string } | null>(null);
   const [own, setOwn] = useState<{ name: string; kcal: number; protein: number; carbs: number; fat: number; code?: string; grams?: number; serving?: number | null } | null>(null);
   const d = useDir();
   const ar = lang === 'ar';
@@ -63,6 +68,7 @@ export function AteElseSheet({ open, title, start, onClose, onSave, onClear }: {
     setList(start);
     setNote('');
     setOwn(null);
+    setSnapNote(null);
   } else if (!open && shownFor) setShownFor(false);
 
   const find = useMemo(() => {
@@ -98,6 +104,39 @@ export function AteElseSheet({ open, title, start, onClose, onSave, onClear }: {
     setOwn({ name: '', ...r.per100, grams: r.serving ?? 100, serving: r.serving });
     showToast(b('lblRead'));
   };
+  // the meal scan came back: foods from our list keep our checked numbers; anything else is added as the person's
+  // own food with the AI's numbers per 100 g; hidden cooking oil becomes teaspoons of oil they can change
+  const onSnap = (scan: Scan) => {
+    setSnapping(false);
+    const stamp = Date.now();
+    const fresh: Food[] = [];
+    const add: Ate[] = [];
+    scan.items.forEach((it, i) => {
+      if (it.grams <= 0) return;
+      const ours = it.food_id ? foodById(it.food_id) : undefined;
+      if (ours && ours.unit !== 'pc') return add.push({ id: ours.id, qty: Math.max(5, Math.round(it.grams / 5) * 5) });
+      if (ours && it.pieces > 0) return add.push({ id: ours.id, qty: it.pieces });
+      const f: Food = { id: `my-snap-${stamp}-${i}`, en: it.name_en, ar: it.name_ar || it.name_en, unit: 'g', serving: Math.round(it.grams), kcal: Math.round(it.kcal_100), protein: Math.round(it.protein_100 * 10) / 10, carbs: Math.round(it.carbs_100 * 10) / 10, fat: Math.round(it.fat_100 * 10) / 10, cat: 'mine', alt: `${it.name_en} ${it.name_ar}` };
+      fresh.push(f);
+      add.push({ id: f.id, qty: Math.max(5, Math.round(it.grams / 5) * 5) });
+    });
+    const oilTsp = Math.round(scan.added_fat_g / 4.5);
+    if (oilTsp >= 1) add.push({ id: 'olive-oil', qty: oilTsp });
+    if (fresh.length) set({ myFoods: [...fresh, ...myFoods] });
+    setList((l) => {
+      const keep = l.filter((x) => !add.some((y) => y.id === x.id));
+      return [...keep, ...add];
+    });
+    const t = scanTotals(scan);
+    const tip = ar ? scan.retake_tip_ar : scan.retake_tip_en;
+    const why = ar ? scan.notes_ar : scan.notes_en;
+    setSnapNote({
+      text: [why, tip].filter(Boolean).join(' '),
+      range: ar ? `التقدير بين ${n(String(Math.round(t.low / 10) * 10))} و${n(String(Math.round(t.high / 10) * 10))} سعرة` : `Likely between ${Math.round(t.low / 10) * 10} and ${Math.round(t.high / 10) * 10} kcal`,
+    });
+    showToast(tr('Check the amounts and fix anything that looks off.', 'راجع الكميات وعدّل أي شيء لا يبدو صحيحاً.'));
+  };
+
   const saveOwn = () => {
     if (!own || !own.name.trim() || !own.kcal) return showToast(b('mOwnNeed'));
     const grams = own.grams && own.grams > 0 ? own.grams : 100;
@@ -126,6 +165,27 @@ export function AteElseSheet({ open, title, start, onClose, onSave, onClear }: {
             <Txt size={12} w={700} color={c.limeText}>
               {note}
             </Txt>
+          ) : null}
+
+          {snapNote && list.length ? (
+            <Card pad={12}>
+              <View style={{ gap: sc(4) }}>
+                <Row gap={6}>
+                  <Icon name="spark" size={sc(14)} color={c.limeText} />
+                  <Txt w={800} size={12.5} color={c.limeText}>
+                    {snapNote.range}
+                  </Txt>
+                </Row>
+                {snapNote.text ? (
+                  <Txt size={11.5} muted>
+                    {snapNote.text}
+                  </Txt>
+                ) : null}
+                <Txt size={11} muted>
+                  {tr('A photo can’t see hidden oil or what’s under the top layer. A kitchen scale is still the most exact.', 'الصورة لا ترى الزيت المخفي ولا ما تحت الطبقة العليا. يبقى ميزان المطبخ هو الأدق.')}
+                </Txt>
+              </View>
+            </Card>
           ) : null}
 
           {list.length ? (
@@ -210,6 +270,20 @@ export function AteElseSheet({ open, title, start, onClose, onSave, onClear }: {
               </View>
             </Card>
           ) : (
+            <>
+            <Card pad={12} dashed onPress={() => setSnapping(true)}>
+              <Row gap={10}>
+                <Icon name="cam" size={sc(20)} color={c.limeText} />
+                <View style={{ flex: 1 }}>
+                  <Txt w={800} size={13.5} color={c.limeText}>
+                    {tr('Snap your plate', 'صوّر طبقك')}
+                  </Txt>
+                  <Txt size={11} muted>
+                    {tr('Eating out? One photo and we estimate the grams, calories and macros.', 'تأكل خارج البيت؟ صورة واحدة ونقدّر الجرامات والسعرات والماكروز.')}
+                  </Txt>
+                </View>
+              </Row>
+            </Card>
             <Row gap={8}>
               <Card pad={12} dashed onPress={() => setScanning(true)} style={{ flex: 1 }}>
                 <Row gap={8}>
@@ -228,6 +302,7 @@ export function AteElseSheet({ open, title, start, onClose, onSave, onClear }: {
                 </Row>
               </Card>
             </Row>
+            </>
           )}
 
           <Finder
@@ -261,6 +336,7 @@ export function AteElseSheet({ open, title, start, onClose, onSave, onClear }: {
           />
         </Sheet>
         {scanning ? <LabelScanner onRead={onLabel} onClose={() => setScanning(false)} /> : null}
+        {snapping ? <MealScanner onDone={onSnap} onClose={() => setSnapping(false)} /> : null}
       </View>
     </Modal>
   );
