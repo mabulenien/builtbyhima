@@ -54,7 +54,7 @@ for sd in(-1,1):
         m=screenmat('sc_'+n,im,1.0);o=doorm('door_'+n,m,sd,0,h);show(o,rg)
     g=doorm('doorglass',blk,sd,.02,h);g.modifiers.new('s','SOLIDIFY').thickness=.03;show(g,[(0,20),(74,END+1)])
 eks(MC['sc_spl'],[(0,0),(.5,0),(.62,1.6),(.70,.3),(.84,1.5),(3.0,1.5),(84,1.3),(END,1.3)]);eks(MC['sc_hom'],[(74,.9),(82,.9)]);MC['sc_hol'].node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value=1.15
-isl=box('island',(0,-.0,zc+6.15),(1.55,.03,.42),blk,.2);isl.scale=(1,1,1);show(isl,[(OPEN[1]+.6,85.6)])
+isl=box('island',(0,-.0,zc+6.15),(1.55,.03,.42),blk,.2);isl.scale=(1,1,1);show(isl,[(END+5,END+6)])
 HOUSE=[(5.9,81.6)]
 # ---------- shell
 SH=[]
@@ -148,7 +148,7 @@ A=empty('Pk',(cx,cy,z+.975));plate(A,'kabsa',.40);pop(A,22.0);show(A,[(5.9,25.75
 A2=empty('Pg',(cx,cy,z+.975));plate(A2,'grilled-chicken-meal',.40);show(A2,[(25.75,81.6)])
 cl=empty('cloche',(cx,cy,z+.99));dome=mat('dome','D9DCE0',.08,1);lathe('dm',(0,0,0),[(.45,0),(.455,.012),(.44,.03),(.435,.10),(.40,.22),(.32,.33),(.20,.40),(.05,.43)],dome,cl,96);lathe('kn',(0,0,.43),[(.015,0),(.015,.03),(.035,.05),(.035,.07),(.01,.085)],dome,cl,32)
 K(cl,'location',[(0,(cx,cy,z+2.4)),(24.7,(cx,cy,z+2.4)),(25.35,(cx,cy,z+.985)),(25.85,(cx,cy,z+.985)),(26.4,(cx,cy+.1,z+2.4))]);show(cl,[(24.6,26.6)])
-mk=man('mank','kitchen');mk.location=(-.55,2.85,z);play(mk,[(0,0,'LINEAR'),(19.8,0,'LINEAR'),(30.2,83,'LINEAR')]);show(mk,[(19.0,30.35)])
+mk=man('mank','kitchen2');mk.location=(-.55,2.45,z);play(mk,[(0,0,'LINEAR'),(19.8,0,'LINEAR'),(30.2,83,'LINEAR')]);show(mk,[(19.0,30.35)])
 pb=empty('pack',(1.0,1.55,z+.975));box('pk',(0,0,.44),(.62,.22,.88),mat('pkb','F1EFE9',.6),.012,pb);pic('lbl',(0,-.1125,.44),.60,.866,mat('m_label','808080',.6,img='label'),pb)
 K(pb,'location',[(0,(1.0,1.55,z+3)),(27.0,(1.0,1.55,z+2.6)),(27.4,(1.0,1.55,z+.975))]);K(pb,'rotation_euler',[(27.0,math.radians(70)),(27.7,math.radians(-9))],idx=2);show(pb,[(27.0,81.6)])
 sb=box('scan',(1.0,1.40,z+1.8),(.86,.02,.014),mat('scanm',LIME,.4,0,20),0);K(sb,'location',[(28.4,(1.0,1.40,z+1.83)),(29.25,(1.0,1.40,z+1.0))],'LINEAR');show(sb,[(28.4,29.27)])
@@ -188,7 +188,7 @@ def soft(name,c,s,m,seed=0,sub=4,wr=.02):
     me=bpy.data.meshes.new(name);bm.to_mesh(me);bm.free();me.materials.append(m)
     for f in me.polygons:f.use_smooth=True
     o=bpy.data.objects.new(name,me);o.location=c;o.modifiers.new('s','SUBSURF').render_levels=2;return link(o)
-lin=mat('lin','EDEFF4',.95,bump=.25,bscale=300);grp(soft('pil',(-2.16,by,z+.66),(.52,.85,.26),lin,3))
+lin=mat('lin','EDEFF4',.95,bump=.25,bscale=300);grp(soft('pil',(-2.16,by,z+.62),(.52,.85,.12),lin,3))
 # duvet: drapes over the sleeping body
 nx,ny=110,80;dv=[];
 from mathutils import noise as N_
@@ -201,8 +201,8 @@ for j in range(ny+1):
 fc=[(j*(nx+1)+i,j*(nx+1)+i+1,(j+1)*(nx+1)+i+1,(j+1)*(nx+1)+i) for j in range(ny) for i in range(nx)]
 me=bpy.data.meshes.new('duv');me.from_pydata(dv,[],fc);me.materials.append(mat('duvm','3E5E9E',.95,bump=.25,bscale=260))
 for f in me.polygons:f.use_smooth=True
-du=bpy.data.objects.new('duv',me);du.location=(0,by,z+.585);du.modifiers.new('so','SOLIDIFY').thickness=.035;link(du);grp(du)
-ms=man('mans','sleep');ms.rotation_euler=(-pi/2,0,pi/2);ms.location=(-.42,by,z+.665);play(ms,[(0,0,'LINEAR'),(41,0,'LINEAR'),(41+16/4*1.0,16,'LINEAR'),(49.0,0,'LINEAR'),(53,16,'LINEAR')]);show(ms,HOUSE)
+du=bpy.data.objects.new('duv',me);du.location=(0,by,z+.675);du.modifiers.new('so','SOLIDIFY').thickness=.035;link(du);grp(du)
+ms=man('mans','sleep');ms.rotation_euler=(-pi/2,0,pi/2);ms.location=(-.42,by,z+.755);play(ms,[(0,0,'LINEAR'),(41,0,'LINEAR'),(41+16/4*1.0,16,'LINEAR'),(49.0,0,'LINEAR'),(53,16,'LINEAR')]);show(ms,HOUSE)
 sf=box('sfr',(-.95,4.19,z+1.55),(1.98,.08,1.23),blk,.02);grp(sf,pic('slp',(-.95,4.14,z+1.55),1.9,1.14,mat('m_sleep','000000',.3,0,1.1,None,'sleep')));eks(MC['m_sleep'],[(0,0),(44.6,.05),(45.2,1.3),(END,1.3)])
 nt=box('nst',(-2.62,3.65,z+.28),(.6,.5,.56),oakd,.02);grp(nt,lathe('nl',(-2.68,3.68,z+.56),[(.09,0),(.09,.02),(.015,.04),(.015,.26)],brass,None,32),lathe('nls',(-2.68,3.68,z+.80),[(.15,0),(.10,.2)],mat('nlsm','FFC98A',.6,0,3.0),None,48))
 bpy.ops.import_scene.gltf(filepath=(R+'watch-ultra-orange.glb') if os.path.exists(R+'watch-ultra-orange.glb') else '/root/promo/assets/watch-ultra-orange.glb')
@@ -222,7 +222,7 @@ mm.visible_glossy=False;mf.visible_glossy=False;grp(box('scl',(-.7,1.75,z+.06),(
 grp(box('dsp',(-.7,1.20,z+.105),(.74,.05,.19),blk,.02))
 for s_,rg in(('88.9 kg',[(5.9,53.7)]),('88.4 kg',[(53.7,54.0)]),('88.1 kg',[(54.0,81.6)])):show(text('sct',s_,(-.7,1.17,z+.105),.19,mat('lime3',LIME,.4,0,3),ext=.002),rg)
 mir=mat('mir','F2F4F5',.02,1);grp(box('mrf',(-.7,4.05,z+1.18),(1.72,.08,2.24),brass,.03),box('mrg',(-.7,4.0,z+1.18),(1.60,.03,2.12),mir,0))
-mm_=man('manm','mirror');mm_.location=(-.7,1.75,z+.125);play(mm_,[(0,0,'LINEAR'),(51.5,0,'LINEAR'),(61.8,83,'LINEAR')]);show(mm_,[(43.4,62.4)])
+mm_=man('manm','mirror');mm_.location=(-.7,1.75,z+.125);play(mm_,[(0,0,'LINEAR'),(51.5,0,'LINEAR'),(61.8,83,'LINEAR')]);show(mm_,[(43.4,64.6)])
 K(mm_,'rotation_euler',[(0,0),(54.95,0),(55.12,-pi/2),(55.45,-pi/2),(55.62,-pi),(56.3,-pi),(56.9,-2*pi+math.radians(35)),(END,-2*pi+math.radians(35))],idx=2)
 fsh=area('fsh',(-.7,.1,z+1.7),1.0,0,'FFFFFF',(-.7,1.9,z+1.1));fl(fsh,[(0,0)]+[x for t in(54.75,55.25,55.75) for x in((t-.05,0),(t,300),(t+.2,0))]+[(END,0)])
 for x in(-2.35,.95):grp(box('sbx',(x,.95,z+1.75),(.42,.10,.6),blk,.02),pic('sbp',(x,.89+.12,z+1.75),.36,.54,mat('sbpm','FFFFFF',.5,0,3.5),None,(-pi/2,0,0)),tube('sst',[(x,.98,z+1.45),(x,1.0,z)],.014,stl))
