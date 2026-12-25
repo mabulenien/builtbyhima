@@ -291,7 +291,7 @@ wd=bpy.data.worlds.new('w');S.world=wd;wd.use_nodes=True;wd.node_tree.nodes['Bac
 # the light that pours out when the doors open
 pour=area('pour',(0,1.2,4.5),4,0,'FFE9C8',(0,-10,0));fl(pour,[(0,0),(5.9,0),(7.2,1300),(9,0)])
 # ================= WALKING UP TO THE HOUSE
-w1=man('manwalk','walk');v=1.135;ST=1.1458;w1.rotation_euler=(0,0,pi);TS=4*ST;y0=-6.2-v*TS
+w1=man('manwalk','walk2');v=1.135;ST=1.1458;w1.rotation_euler=(0,0,pi);TS=4*ST;y0=-6.2-v*TS
 q=w1.modifiers.new('mc2','MESH_CACHE');q.cache_format='MDD';q.filepath=R+'c/mirror.mdd';q.time_mode='FRAME';q.play_mode='CUSTOM';q.interpolation='LINEAR';q.forward_axis='POS_Y';q.up_axis='POS_Z'
 for t_,x_ in((0,0),(TS-.10,0),(TS+.42,1)):q.factor=x_;q.keyframe_insert('factor',frame=F(t_))
 for t_,x_ in((0,0),(TS,0),(TS+6,48)):q.eval_frame=x_;q.keyframe_insert('eval_frame',frame=F(t_))
