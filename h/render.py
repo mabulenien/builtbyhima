@@ -1,8 +1,8 @@
 # Blender -b --factory-startup -P render.py -- engine samples start end step percent outdir [skipexisting is automatic]
 import bpy,sys,os,time
-D=os.path.dirname(os.path.abspath(__file__))+'/';ARG=sys.argv[sys.argv.index('--')+1:]
-exec(compile(open(D+'setup.py').read(),D+'setup.py','exec'),{'__file__':D+'setup.py'});exec(compile(open(D+'house.py').read(),D+'house.py','exec'))
-eng_,spp_,s_,e_,st_,pc_,out_=ARG[0],int(ARG[1]),int(ARG[2]),int(ARG[3]),int(ARG[4]),int(ARG[5]),D+ARG[6]
+RD_=os.path.dirname(os.path.abspath(__file__))+'/';ARG=sys.argv[sys.argv.index('--')+1:]
+exec(compile(open(RD_+'setup.py').read(),RD_+'setup.py','exec'),{'__file__':RD_+'setup.py'});exec(compile(open(RD_+'house.py').read(),RD_+'house.py','exec'))
+eng_,spp_,s_,e_,st_,pc_,out_=ARG[0],int(ARG[1]),int(ARG[2]),int(ARG[3]),int(ARG[4]),int(ARG[5]),RD_+ARG[6]
 if eng_=='cycles':
     p_=bpy.context.preferences.addons['cycles'].preferences;p_.compute_device_type='METAL';p_.get_devices()
     for d_ in p_.devices:d_.use=d_.type=='METAL'
