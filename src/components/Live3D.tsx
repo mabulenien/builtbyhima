@@ -83,6 +83,7 @@ export function Live3D({ model, height, hero, bg: bgProp, pose }: { model: strin
     if (!data) return '';
     const setup = {
       model: data.gltf,
+      id: model,
       char: data.char,
       // light room in light mode, dark room in dark mode
       look: isDark ? 'clean' : 'shaded',
@@ -97,7 +98,7 @@ export function Live3D({ model, height, hero, bg: bgProp, pose }: { model: strin
       failed: t('live.failed'),
     };
     return `${VIEWER_HEAD}<script>window.__BBH=${JSON.stringify(setup).replace(/</g, '\\u003c')};</script>${VIEWER_TAIL}`;
-  }, [data, t, isDark, lang, hero, bgProp, pose]);
+  }, [data, t, isDark, lang, hero, bgProp, pose, model]);
 
   const [reloads, setReloads] = useState(0);
   if (!html) {

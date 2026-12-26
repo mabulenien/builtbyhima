@@ -1,0 +1,13 @@
+// node scan.js part n  : every men's exercise with the new man: small pictures + lowest skin points
+const fs=require('fs');const {chromium}=require('playwright');let g=fs.readFileSync('grid.js','utf8');const a=g.indexOf('const src='),b=g.indexOf('const W=');eval(g.slice(a,b).replace('const H','var H').replace('let T','var T').replace('const src','var src'));
+const SEX=process.env.SEX||'',DIR='/home/user/builtbyhima/assets/3d/'+SEX,[part,n]=process.argv.slice(2).map(Number),only=(process.env.ONLY||'').split(',').filter(Boolean);const files=(only.length?only:fs.readdirSync(DIR).filter(f=>f.endsWith('.bbh')).map(f=>f.slice(0,-4)).sort()).filter((_,i)=>i%n===part);
+const bin='data:application/octet-stream;base64,'+fs.readFileSync(process.env.CHAR||'out/man.bin').toString('base64');const out=process.env.OUT||'/tmp/h/scan';fs.mkdirSync(out,{recursive:true});
+(async()=>{const br=await chromium.launch({args:['--use-gl=swiftshader','--enable-webgl','--ignore-gpu-blocklist']});
+for(const f of files){if(fs.existsSync(out+'/'+f+'.json'))continue;const p=await br.newPage({viewport:{width:230,height:250}});const fn='/tmp/h/s'+process.pid+'.html';const err=[];p.on('pageerror',e=>err.push(String(e)));p.on('console',m=>{if(/viewer:/.test(m.text()))err.push(m.text().slice(0,200))});
+try{fs.writeFileSync(fn,H+'<style>.play,.hint,.views{display:none!important}</style><script>window.__BBH='+JSON.stringify({model:fs.readFileSync(DIR+f+'.bbh','utf8'),id:f,char:bin,look:'shaded',views:['','','','']}).replace(/</g,'\\u003c')+';</script>'+T);
+await p.goto('file://'+fn);await p.waitForFunction(()=>window.__bbh&&window.__bbh.ready(),null,{timeout:30000,polling:50});
+const r=await p.evaluate(()=>{const I=window.__bbh.life().info,ks=[0,I.rep?I.turn:.5];const res={rep:I.rep,dur:I.dur,turn:I.turn,ims:[],k:[]};
+for(const k of ks){window.__az(30);window.__zoom(1.45,0);window.__bbh.seek(k*I.dur);window.__draw();res.ims.push(document.getElementById('view').toDataURL('image/jpeg',.85));
+const h=window.__h(),P=h.skinned(),o={},g=h.mesh.geometry.attributes;for(let i=0;i<g.bi.count;i+=2){let n=h.joints[g.bi.getX(i)];n=/Hand/.test(n)?n.slice(0,1)+'hand':/Fore/.test(n)?n.slice(0,1)+'fore':/Foot|Toe/.test(n)?n.slice(0,1)+'foot':/Leg|Thigh/.test(n)?n.slice(0,1)+'leg':'trunk';const y=P[i*3+1];if(!(n in o)||y<o[n])o[n]=y;}for(const q in o)o[q]=+o[q].toFixed(3);res.k.push(o)}return res});
+r.ims.forEach((x,i)=>fs.writeFileSync(out+'/'+f+'_'+i+'.jpg',Buffer.from(x.split(',')[1],'base64')));delete r.ims;r.err=err;fs.writeFileSync(out+'/'+f+'.json',JSON.stringify(r))}catch(e){fs.writeFileSync(out+'/'+f+'.json',JSON.stringify({err:[...err,String(e).slice(0,200)]}))}
+await p.close();}await br.close();})();

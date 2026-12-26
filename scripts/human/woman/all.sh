@@ -1,0 +1,1 @@
+cd /home/user/woman; python3 fit4.py|tail -1; (python3 weights.py >/dev/null; python3 garment.py|grep edges)& (python3 bake.py|tail -1)& python3 hair.py|tail -1; python3 shoes.py|tail -1; wait; python3 export.py|tail -1

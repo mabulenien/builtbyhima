@@ -1,0 +1,11 @@
+// node film.js part n outdir seconds "file:az:zoom:dy:which" ...   which = old | man ; 24 frames a second, one jpg each
+const fs=require('fs');const {chromium}=require('playwright');let g=fs.readFileSync('grid.js','utf8');const a=g.indexOf('const src='),b=g.indexOf('const W=');eval(g.slice(a,b).replace('const H','var H').replace('let T','var T').replace('const src','var src'));
+const [part,n,out,sec,...items]=process.argv.slice(2);const W=+(process.env.W||540),HH=+(process.env.H||720);
+(async()=>{const br=await chromium.launch({args:['--use-gl=swiftshader','--enable-webgl','--ignore-gpu-blocklist']});
+for(let i=+part;i<items.length;i+=+n){const [f,az,z,dy,who]=items[i].split(':');const S=who==='old'?'/tmp/orig/':'/home/user/builtbyhima/assets/3d/',sx=f.startsWith('f/')?'f/':'';const gl=fs.readFileSync(S+f+'.bbh','utf8');const cn=JSON.parse(gl).buffers[1].uri.replace('.json','.bin');
+const cp=who==='man'?(process.env.CHAR||'out/man.bin'):fs.existsSync(S+sx+cn)?S+sx+cn:S+cn;const p=await br.newPage({viewport:{width:W,height:HH}});const fn='/tmp/h/f'+process.pid+'.html';
+fs.writeFileSync(fn,H+'<style>.play,.hint,.views{display:none!important}</style><script>window.__BBH='+JSON.stringify({model:gl,id:f.replace('f/',''),char:'data:application/octet-stream;base64,'+fs.readFileSync(cp).toString('base64'),look:'shaded',views:['','','','']}).replace(/</g,'\\u003c')+';</script>'+T.replace('window.__draw=','window.__life=function(){return LIFE};window.__adv=function(d){draw(d)};window.__draw='));
+await p.goto('file://'+fn);await p.waitForFunction(()=>window.__bbh&&window.__bbh.ready(),null,{timeout:30000,polling:50});
+await p.evaluate(([az,z,dy,who])=>{window.__az(+az);window.__zoom(+z,+dy);if(who!=='old')window.__bbh.seek(0)},[az,z,dy,who]);
+for(let k=0;k<sec*24;k++){const d=await p.evaluate(([k,who])=>{const L=window.__life();if(who==='old'){const D=L?L.info.dur:3;window.__mx.setTime((k/24)%D)}else L.update(1/24);window.__adv(1/24);return document.getElementById('view').toDataURL('image/jpeg',.9)},[k,who]);fs.writeFileSync(`${out}/${String(i).padStart(2,'0')}_${String(k).padStart(3,'0')}.jpg`,Buffer.from(d.split(',')[1],'base64'))}
+await p.close();}await br.close();})();
