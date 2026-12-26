@@ -47,6 +47,16 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
   var sun = new THREE.DirectionalLight(0xffffff, 0.95); sun.position.set(-1.5, 6, 3); sun.castShadow = !dark; sun.shadow.mapSize.set(1024, 1024); sun.shadow.radius = 9; sun.shadow.bias = -0.0005;
   sun.shadow.camera.left = -3; sun.shadow.camera.right = 3; sun.shadow.camera.top = 3; sun.shadow.camera.bottom = -3; sun.shadow.camera.near = 0.5; sun.shadow.camera.far = 15; scene.add(sun);
   var floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: 0.16 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; floor.visible = !dark; scene.add(floor);
+  // Studio light for the new body: a soft bright room is reflected in the skin, the sun is lower so muscles model, and he shades himself.
+  function studio() {
+    var S = new THREE.Scene(), box = new THREE.BoxGeometry(1, 1, 1), geoS = box; S.add(new THREE.Mesh(new THREE.BoxGeometry(12, 8, 12), new THREE.MeshBasicMaterial({ color: dark ? 0x26282c : 0x8f8e8c, side: THREE.BackSide })));
+    function panel(x, y, z, w, h, d, c, k) { var m = new THREE.Mesh(geoS, new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) })); m.position.set(x, y, z); m.scale.set(w, h, d); S.add(m); }
+    panel(0, 3.9, 0, 9, 0.1, 9, 0xffffff, dark ? 1.6 : 1.9); panel(-5.8, 0.6, 2, 0.1, 4, 5, 0xfffaf2, dark ? 1.7 : 2.0); panel(5.8, 0.4, -3, 0.1, 5, 3, 0xe9f0ff, 1.5); panel(0, -3.9, 0, 12, 0.1, 12, 0xcfc6bc, dark ? 0.25 : 0.55);
+    var g = new THREE.PMREMGenerator(renderer), e = g.fromScene(S, 0.05).texture; g.dispose(); scene.environment = e;
+    hemi.intensity = dark ? 0.10 : 0.06; sun.intensity = dark ? 1.05 : 1.25; sun.color.set(0xfff6ea); sun.position.set(-2.6, 5.2, 3.6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 5; sun.shadow.normalBias = 0.032; sun.shadow.bias = -0.0004;
+    sun.shadow.camera.left = sun.shadow.camera.bottom = -1.9; sun.shadow.camera.right = sun.shadow.camera.top = 1.9; sun.shadow.camera.updateProjectionMatrix(); key.intensity = 0.10;
+    renderer.toneMappingExposure = 0.88;
+  }
   var key = new THREE.DirectionalLight(0xffffff, 0.25); key.position.set(-2.5, 4, 3); camera.add(key); camera.add(key.target); key.target.position.set(0, 0, -6); scene.add(camera);
 
   function setAzimuth(deg, animate) {
@@ -173,12 +183,64 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
         if (n1.length() > p.sin) { p.sin = n1.length(); p.hinge.copy(n1).normalize().applyQuaternion(p.up.getWorldQuaternion(q).invert()); }
       });
     }
+    // standing on both feet: the feet stay where they are while the hips carry the weight from one leg to the other
+    function still(k) { return P.every(function (q) { return q[k].distanceTo(P[0][k]) < 0.012; }); }
+    var tall = P.some(function (q) { return q[4].y - Math.max(q[2].y, q[3].y) > 0.72; }), stand = !hanging && tall && still(2) && still(3) && Math.abs(P[0][2].y - P[0][3].y) < 0.05, legs = [];
+    if (stand) {
+      legs = ['Left', 'Right'].map(function (n) { return { root: null, up: bones[n + 'UpLeg'], lo: bones[n + 'Leg'], end: bones[n + 'Foot'], at: new V(), pos: new V(), rot: new Q(), hinge: new V(), sin: 0 }; });
+      for (i = 0; i <= N; i++) {
+        mixer.setTime(Math.min(dur * i / N, dur - 1e-4)); root.updateMatrixWorld(true);
+        legs.forEach(function (p) {
+          wp(p.lo, P2); x.setFromMatrixPosition(p.up.matrixWorld).sub(P2).normalize(); y.setFromMatrixPosition(p.end.matrixWorld).sub(P2).normalize(); n1.crossVectors(x, y);
+          if (n1.length() > p.sin) { p.sin = n1.length(); p.hinge.copy(n1).normalize().applyQuaternion(p.up.getWorldQuaternion(q).invert()); }
+        });
+      }
+      if (legs[0].sin < 0.02 || legs[1].sin < 0.02) stand = false;
+    }
+    // Some exercise files let an elbow or a knee snap to the side and back within a frame or two. The path of every elbow and knee
+    // round the line from its shoulder to its hand (hip to foot) is read once and evened out; hands and feet stay exactly in place.
+    var paths = pins.map(function (p) { return { up: p.up, lo: p.lo, end: p.end, hinge: p.hinge }; }), FR = Math.max(2, Math.round(dur * 24));
+    ['Left', 'Right'].forEach(function (n) { paths.push({ up: bones[n + 'UpLeg'], lo: bones[n + 'Leg'], end: bones[n + 'Foot'], hinge: new V(), sin: 0 }); });
+    [0, 1].forEach(function (pass) {
+      for (var k = 0; k <= FR; k++) {
+        mixer.setTime(Math.min(dur * k / FR, dur - 1e-4)); root.updateMatrixWorld(true);
+        paths.forEach(function (p) {
+          wp(p.up, P1); wp(p.lo, P2); wp(p.end, P3);
+          if (!pass) { if (p.sin === undefined) return; x.copy(P1).sub(P2).normalize(); y.copy(P3).sub(P2).normalize(); n1.crossVectors(x, y); if (n1.length() > p.sin) { p.sin = n1.length(); p.hinge.copy(n1).normalize().applyQuaternion(p.up.getWorldQuaternion(q).invert()); } return; }
+          x.copy(P3).sub(P1).normalize(); z.copy(p.hinge).applyQuaternion(p.up.getWorldQuaternion(q)); z.addScaledVector(x, -z.dot(x)).normalize();
+          (p.r = p.r || []).push(P1.distanceTo(P3) / (P1.distanceTo(P2) + P2.distanceTo(P3)));
+          if (!k) { p.ax = x.clone(); p.ref = z.clone(); p.a = [0]; return; }
+          p.ref.applyQuaternion(q.setFromUnitVectors(p.ax, x)); p.ref.addScaledVector(x, -p.ref.dot(x)).normalize(); p.ax.copy(x);
+          var g = Math.atan2(n1.crossVectors(p.ref, z).dot(x), p.ref.dot(z)), l = p.a[k - 1]; p.a.push(g + 2 * Math.PI * Math.round((l - g) / (2 * Math.PI)));
+        });
+      }
+    });
+    paths.forEach(function (p) {
+      var ring = Math.abs(p.a[FR] - p.a[0]) < 0.3, at_ = function (a, k) { return a[ring ? ((k % FR) + FR) % FR : Math.max(0, Math.min(FR, k))]; }, m = p.a.map(function (_, k) { var w = []; for (var j = -4; j <= 4; j++) w.push(at_(p.a, k + j)); return w.sort(function (a, b) { return a - b; })[4]; });
+      p.d = m.map(function (_, k) { var t = 0, w = 0; for (var j = -6; j <= 6; j++) { var g = Math.exp(-j * j / 8); t += g * at_(m, k + j); w += g; } return t / w - p.a[k]; });
+      p.e = p.r.map(function (l, k) { var t = 0, w = 0; for (var j = -7; j <= 7; j++) { var g = Math.exp(-j * j / 10); t += g * at_(p.r, k + j); w += g; } return Math.max(-0.014, Math.min(0.014, (t / w - l) * ease(Math.max(0, Math.min(1, (l - 0.9) / 0.07))))); });
+    });
+    function calm(ct) {
+      var f = Math.min(FR - 1e-6, ct / dur * FR), k = Math.floor(f);
+      pins.forEach(function (p, i) { var e = paths[i].e; p.give = e[k] + (e[k + 1] - e[k]) * (f - k); });
+      paths.forEach(function (p) {
+        var d = p.d[k] + (p.d[k + 1] - p.d[k]) * (f - k); if (Math.abs(d) < 0.002) return;
+        p.end.getWorldQuaternion(qe); x.copy(wp(p.end, P3)).sub(wp(p.up, P1)).normalize(); turnBone(p.up, x, d);
+        p.end.parent.getWorldQuaternion(qp); p.end.quaternion.copy(qp.invert().multiply(qe)); p.end.updateMatrixWorld(true);
+      });
+    }
+    var qe = new Q(), hipP = new V(), tired = 0, reps = 0, SET = 6;
+    function carry(b, move) { b.parent.updateMatrixWorld(true); hipP.setFromMatrixPosition(b.matrixWorld).add(move); b.position.copy(b.parent.worldToLocal(hipP)); b.updateMatrixWorld(true); }
     function put(p) {
       wp(p.up, P1); wp(p.lo, P2); wp(p.end, P3);
       var l1 = P1.distanceTo(P2), l2 = P2.distanceTo(P3), reach = p.at.distanceTo(p.pos) / (l1 + l2);
       if (p.root) {   // a straight arm has no slack: the shoulder joint stays where the file has it, a bent one lets it move
         var w = ease(Math.max(0, Math.min(1, (reach - 0.86) / 0.1)));
-        wp(p.root, z); x.copy(P1).sub(z); y.copy(P1).lerp(p.at, w).sub(z); swing(p.root, x, y);
+        wp(p.root, z); x.copy(P1).sub(z); y.copy(P1).lerp(p.at, w);
+        if (window.__soft) {   // a long arm stays a hair short of locked: the shoulder gives a few millimetres, so the elbow never snaps through
+          var r0 = y.distanceTo(p.pos) / (l1 + l2), r1 = r0 + (p.give || 0); if (r1 > 0.989) r1 = 0.989 + 0.005 * (1 - Math.exp(-(r1 - 0.989) / 0.005)); y.lerp(p.pos, 1 - r1 / r0);
+        }
+        y.sub(z); swing(p.root, x, y);
         wp(p.up, P1); wp(p.lo, P2); wp(p.end, P3);
       }
       // two-bone reach: set the elbow/knee angle, then point the limb at its hand/foot
@@ -190,6 +252,28 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
       wp(p.end, P3); swing(p.up, x.copy(P3).sub(P1), y.copy(p.pos).sub(P1));
       p.end.parent.getWorldQuaternion(qp); p.end.quaternion.copy(qp.invert().multiply(p.rot)); p.end.updateMatrixWorld(true);
     }
+    // A closed hand can roll round a bar. The files bend some wrists far past what a lifter would do, so the hand turns about the
+    // bar it holds, the elbow follows, and the wrist ends firm. Open palms on the floor or a bench are left alone.
+    var WRIST = { frontsquat: 62, jumprope: 40 }, grips = pins.map(function (p) {
+      var s = p.end.name.replace('Hand', ''), f = ['Index', 'Middle', 'Ring', 'Pinky'].map(function (k) { return [1, 2, 3].map(function (n) { return bones[s + 'Hand' + k + n]; }); });
+      return f.every(function (a) { return a[0] && a[1] && a[2]; }) ? { f: f, c: new V(), ax: new V(), mid: bones[s + 'HandMiddle1'] } : null;
+    });
+    function firm(p, g) {
+      if (!window.__soft || !g || window.__nofirm) return; var c = [], bent = 0, k;
+      for (k = 0; k < 4; k++) {   // the bar runs through the middle of the ring each finger makes
+        var a = wp(g.f[k][0], new V()), b = wp(g.f[k][1], new V()), d = wp(g.f[k][2], new V()), ab = b.clone().sub(a), bd = d.clone().sub(b); bent += ab.angleTo(bd);
+        var n = ab.clone().cross(bd); if (n.length() < 1e-7) return; n.normalize(); var i1 = n.clone().cross(ab).normalize(), i2 = n.clone().cross(bd).normalize(), h = i1.add(i2).normalize();
+        c.push(b.addScaledVector(h, 0.021));
+      }
+      if (bent / 4 < 0.75) return;
+      g.c.copy(c[0]).add(c[1]).add(c[2]).add(c[3]).multiplyScalar(0.25); g.ax.copy(c[3]).sub(c[0]).normalize();
+      var lim = (WRIST[id] || 24) * D, room = 12 * D, w = ease(Math.max(0, Math.min(1, (bent / 4 - 0.75) / 0.3))), tot = 0;
+      for (k = 0; k < 4; k++) {
+        wp(p.lo, P2); wp(p.end, P3); wp(g.mid, P1); x.copy(P3).sub(P2); y.copy(P1).sub(P3); x.addScaledVector(g.ax, -x.dot(g.ax)); y.addScaledVector(g.ax, -y.dot(g.ax));
+        var an = x.angleTo(y); if (k === 0 && an <= lim) return; var want = an <= lim ? an : lim + room * (1 - Math.exp(-(an - lim) / room)), sg = z.crossVectors(y, x).dot(g.ax) < 0 ? -1 : 1, st = (an - want) * sg * w * 0.8;
+        q.setFromAxisAngle(g.ax, st); p.pos.sub(g.c).applyQuaternion(q).add(g.c); p.rot.premultiply(q); tot += st; put(p);
+      }
+    }
     // three.js only rewrites a channel when its value changes, so the file's own pose is put back before every frame
     var clean = Object.keys(bones).map(function (n) { return { b: bones[n], q: bones[n].quaternion.clone(), p: bones[n].position.clone() }; });
     function filePose(ct) {
@@ -198,14 +282,23 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
       clean.forEach(function (k) { k.q.copy(k.b.quaternion); k.p.copy(k.b.position); });
       root.updateMatrixWorld(true);
     }
-    function clipTime() {
+    function clipTime() {   // no hard corners in time: the body arrives at the top and the bottom, it does not stop dead
+      if (!window.__soft) return clipAt(u); var s = 0, w = 0;
+      for (var k = -4; k <= 4; k++) { var g = Math.exp(-k * k / 6), v = u + k * 0.032; s += g * (v <= 0 ? 0 : v >= len ? dur : clipAt(v)); w += g; }
+      var m = s / w, e = Math.min(u, len - u) / 0.13; e = ease(Math.max(0, Math.min(1, e))); return m * e + clipAt(u) * (1 - e);
+    }
+    function clipAt(u) {
+      if (window.__soft && lift) {   // the lift slows where it is hardest, more so when he is tired; the lowering stays under control
+        var stick = 0.22 + 0.3 * tired, grind = function (x) { return x + stick * Math.sin(2 * Math.PI * x) / (2 * Math.PI); }, k = lift === 1 ? grind : function (x) { return x; }, m = lift === -1 ? grind : function (x) { return x; };
+        if (u < a) return A * k(u / a || 0); if (u < a + hold) return A + (u - a); return C + (dur - C) * m(Math.min(1, (u - a - hold) / c) || 0);
+      }
       if (u < a) return A * (u / a || 0);
       if (u < a + hold) return A + (u - a);
       return C + (dur - C) * ((u - a - hold) / c || 0);
     }
     var state = { lift: 0, breath: 0.5, work: 0.5 };
     function apply(dt) {
-      var ct = Math.min(rep ? clipTime() : u, dur - 1e-4); filePose(ct);
+      var ct = Math.min(rep ? clipTime() : u, dur - 1e-4); filePose(ct); if (window.__soft) calm(ct);
       // breath and effort follow the rep: in on the way down, out (and a harder grip) on the lift; a calm breath otherwise
       if (lift) {
         var pA = Math.min(1, u / a), pC = Math.max(0, Math.min(1, (u - a - hold) / c)), out = lift === 1 ? pA : pC, inn = lift === 1 ? pC : pA;
@@ -216,6 +309,13 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
       wp(bones.headfront, F).sub(wp(bones.Head, y)); F.addScaledVector(up, -F.dot(up)).normalize();
       R.crossVectors(F, up).normalize();             // his right-hand side; + angle about R = lean back
       pins.forEach(keep);
+      if (window.__soft && stand) {
+        legs.forEach(keep); var side1 = noise(11, 0.42);
+        ax.copy(R).setY(0).normalize().multiplyScalar(0.0075 * side1 + 0.004 * effort * tired * noise(13, 2.3)); z.crossVectors(ax.clone().normalize(), y.set(0, 1, 0)).multiplyScalar(0.004 * noise(12, 0.5)); ax.add(z); ax.y = -0.0035 - 0.0015 * Math.abs(side1);
+        carry(bones.Hips, ax); turnBone(bones.Hips, F, side1 * 0.9 * D); turnBone(bones.Spine02, F, -side1 * 1.3 * D);
+        turnBone(bones.Spine02, R, effort * (0.9 + 1.6 * tired) * D);   // the body leans into the hardest part
+        legs.forEach(put);
+      }
 
       if (hanging) {   // the legs trail behind the pull and swing a little, like a real hanging body
         var hy = wp(bones.Hips, x).y;
@@ -237,7 +337,7 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
       });
       turnBone(bones.neck, R, (-br * 1.6 * lying + noise(3, 0.7) * 0.9 - effort * 1.2) * D);
       turnBone(bones.Head, up, noise(4, 0.5) * 1.6 * D); turnBone(bones.Head, F, noise(5, 0.6) * 0.8 * D);
-      pins.forEach(put);
+      pins.forEach(put); pins.forEach(function (p, k) { firm(p, grips[k]); });
 
       // fingers: the grip tightens on the lift, and each finger keeps its own tiny movement (flat hands on the floor stay flat)
       fingers.forEach(function (f) {
@@ -252,7 +352,7 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
       info: { rep: rep, lift: lift, len: len, dur: dur, turn: turn / N, hanging: hanging },
       update: function (dt) {
         dt *= mixer.timeScale || 1; t += dt; u += dt * rate; var L = rep ? len : dur;
-        if (u >= L) { u -= L * Math.floor(u / L); rate = rep ? 0.95 + 0.1 * Math.random() : 1; }   // no two reps take exactly the same time
+        if (u >= L) { u -= L * Math.floor(u / L); rate = rep ? 0.95 + 0.1 * Math.random() : 1; if (window.__soft && lift) { reps = (reps + 1) % SET; tired = reps / (SET - 1); rate = 1.05 - 0.17 * tired + 0.05 * Math.random(); } }   // no two reps take exactly the same time
         apply(dt);
       },
       seek: function (ct) {   // ct = time in the exercise file
@@ -274,7 +374,7 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
   }
   function makeHuman(buf, root) {
     var hl = new DataView(buf).getUint32(4, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, hl))), base = 8 + hl;
-    var V = THREE.Vector3, Q = THREE.Quaternion, M4 = THREE.Matrix4, TY = { i2: Int16Array, i1: Int8Array, u1: Uint8Array, u4: Uint32Array };
+    var V = THREE.Vector3, Q = THREE.Quaternion, M4 = THREE.Matrix4, TY = { i2: Int16Array, i1: Int8Array, u1: Uint8Array, u2: Uint16Array, u4: Uint32Array };
     var geo = new THREE.BufferGeometry(), names = { position: 3, normal: 3, col: 3 };
     H.at.forEach(function (a) {
       var arr = new TY[a.t](buf, base + a.o, a.c);
@@ -287,7 +387,9 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
     for (i = 0; i < nj; i++) { bq.push(new THREE.Vector4(0, 0, 0, 1)); bt.push(new THREE.Vector4(0, 0, 0, 0)); }
     for (i = 0; i < nm; i++) mus.push(0);
     var U = { bq: { value: bq }, bt: { value: bt }, mus: { value: mus } };
-    var HEAD = 'attribute vec4 bi, bw, fi, f0, f1, f2; uniform vec4 bq[' + nj + ']; uniform vec4 bt[' + nj + ']; uniform float mus[' + nm + '];\n' +
+    var soft = H.cage ? makeSoft() : null;
+    if (soft) { U.sP = { value: soft.pos }; U.sN = { value: soft.nor }; }
+    var HEAD = (soft ? 'attribute vec4 ck, cw; uniform highp sampler2D sP, sN;\nvec3 sget(highp sampler2D s, float i) { return texture2D(s, vec2((mod(i, 128.0) + 0.5) / 128.0, (floor(i / 128.0) + 0.5) / ' + soft.rows + '.0)).xyz; }\n' : '') + 'attribute vec4 bi, bw, fi, f0, f1, f2; uniform vec4 bq[' + nj + ']; uniform vec4 bt[' + nj + ']; uniform float mus[' + nm + '];\n' +
       'void human(out vec3 p, out vec3 n, out mat3 m, out vec3 e) {\n' +
       ' vec4 fx = f0 * mus[int(fi.x)] + f1 * mus[int(fi.y)] + f2 * mus[int(fi.z)];\n' +
       ' vec3 nr = normalize(normal); vec3 v = position * ' + H.half.toFixed(6) + ' + vec3(' + H.mid.map(function (x) { return x.toFixed(6); }).join(',') + ') + nr * fx.w * ' + H.amt.toFixed(6) + ';\n' +
@@ -299,7 +401,10 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
       ' float l = 1.0 / length(q); q *= l; t *= l;\n' +
       ' p = v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v) + 2.0 * (q.w * t.xyz - t.w * q.xyz + cross(q.xyz, t.xyz));\n' +
       ' m = mat3(1.0 - 2.0 * (q.y * q.y + q.z * q.z), 2.0 * (q.x * q.y + q.w * q.z), 2.0 * (q.x * q.z - q.w * q.y), 2.0 * (q.x * q.y - q.w * q.z), 1.0 - 2.0 * (q.x * q.x + q.z * q.z), 2.0 * (q.y * q.z + q.w * q.x), 2.0 * (q.x * q.z + q.w * q.y), 2.0 * (q.y * q.z - q.w * q.x), 1.0 - 2.0 * (q.x * q.x + q.y * q.y));\n' +
-      ' n = m * nr; e = fx.xyz * ' + H.gr.toFixed(4) + ';\n}\n';
+      ' n = m * nr; e = fx.xyz * ' + H.gr.toFixed(4) + ';\n' + (soft ?
+      ' if (cw.x > 0.0) {\n  p += sget(sP, ck.x) * cw.x + sget(sP, ck.y) * cw.y + sget(sP, ck.z) * cw.z + sget(sP, ck.w) * cw.w;\n' +
+      '  vec3 n2 = normalize(n + sget(sN, ck.x) * cw.x + sget(sN, ck.y) * cw.y + sget(sN, ck.z) * cw.z + sget(sN, ck.w) * cw.w), k = cross(n, n2); float c = 1.0 / (1.0 + max(dot(n, n2), -0.5));\n' +
+      '  m = mat3(1.0 - c * (k.y * k.y + k.z * k.z), c * k.x * k.y + k.z, c * k.x * k.z - k.y, c * k.x * k.y - k.z, 1.0 - c * (k.x * k.x + k.z * k.z), c * k.y * k.z + k.x, c * k.x * k.z + k.y, c * k.y * k.z - k.x, 1.0 - c * (k.x * k.x + k.y * k.y)) * m; n = n2;\n }\n' : '') + '}\n';
     // the carved detail lies in a picture of directions, turned with the skin under it; a second picture darkens the grooves
     var pics = {};
     ['normal', 'shade', 'cloth', 'clothShade'].forEach(function (k) {
@@ -310,22 +415,87 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
     var VARY = 'varying mat3 vTurn; varying vec3 vSwell, vPic;\n';
     function patch(mat, lit) {
       mat.onBeforeCompile = function (sh) {
+        if (soft) { sh.uniforms.sP = U.sP; sh.uniforms.sN = U.sN; }
         sh.uniforms.bq = U.bq; sh.uniforms.bt = U.bt; sh.uniforms.mus = U.mus;
         var vs = sh.vertexShader.replace('#include <common>', '#include <common>\n' + HEAD);
         if (lit) {
           vs = VARY + 'attribute vec4 nuv;\n' + vs.replace('#include <beginnormal_vertex>', 'vec3 hp, objectNormal; human(hp, objectNormal, vTurn, vSwell); vPic = nuv.xyz;').replace('#include <begin_vertex>', 'vec3 transformed = hp;');
           sh.uniforms.pN = { value: pics.normal }; sh.uniforms.pS = { value: pics.shade }; sh.uniforms.cN = { value: pics.cloth }; sh.uniforms.cS = { value: pics.clothShade };
           sh.fragmentShader = VARY + 'uniform sampler2D pN, pS, cN, cS;\n' + sh.fragmentShader
-            .replace('#include <color_fragment>', '#include <color_fragment>\n float gs = min(1.05, (vPic.z < 0.0 ? texture2D(cS, vPic.xy).g : texture2D(pS, vPic.xy).g) * 1.05); diffuseColor.rgb *= mix(1.0, gs * gs, abs(vPic.z));')
+            .replace('#include <color_fragment>', '#include <color_fragment>\n float gs = min(1.05, (vPic.z < 0.0 ? texture2D(cS, vPic.xy).g : texture2D(pS, vPic.xy).g) * 1.05); diffuseColor.rgb *= mix(1.0, ' + (soft ? 'pow(gs, vPic.z < 0.0 ? 2.0 : 3.0)' : 'gs * gs') + ', abs(vPic.z));')
             .replace('#include <normal_fragment_maps>', 'vec3 dn = (vPic.z < 0.0 ? texture2D(cN, vPic.xy).xyz : texture2D(pN, vPic.xy).xyz) * 2.0 - 1.0; dn = normalize(vTurn * normalize(normalize(dn) - vSwell)); normal = normalize(mix(normal, normalize((viewMatrix * vec4(dn, 0.0)).xyz), abs(vPic.z)));');
         } else vs = vs.replace('#include <begin_vertex>', 'vec3 transformed, hn, he; mat3 hm; human(transformed, hn, hm, he);');
+        if (lit && soft) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n float rimv = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0); reflectedLight.indirectDiffuse += diffuseColor.rgb * rimv * 0.16;\n reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.72, 0.58) * 0.035;');
         sh.vertexShader = vs;
       };
       return mat;
     }
     var mesh = new THREE.Mesh(geo, patch(new THREE.MeshStandardMaterial({ vertexColors: true, color: 0xffffff, roughness: 0.62, metalness: 0 }), true));
     mesh.customDepthMaterial = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), false);
-    mesh.frustumCulled = false; mesh.castShadow = !dark; mesh.name = 'human';
+    mesh.frustumCulled = false; mesh.castShadow = !dark || !!soft; mesh.receiveShadow = !!soft; mesh.name = 'human'; if (soft) { mesh.material.roughness = 0.56; mesh.material.envMapIntensity = 0.52; studio(); }
+
+    // --- the soft skin: a light cage of the body (4,000 points) is bent with the bones, evened out like flesh over a joint, and
+    // given its own shape back. What that changes is handed to the full skin, so armpits, waist, hips and elbows cannot crease,
+    // pinch or hollow in any pose.
+    function makeSoft() {
+      var c = {}; H.cage.forEach(function (a) { c[a.n] = new ({ f4: Float32Array, u1: Uint8Array, u2: Uint16Array }[a.t])(buf, base + a.o, a.c); });
+      var n = c.cs.length, F = c.ct, rows = Math.ceil(n / 128), P0 = c.cp, i, k;
+      var nb = []; for (i = 0; i < n; i++) nb.push([]);
+      for (i = 0; i < F.length; i += 3) for (k = 0; k < 3; k++) { var a = F[i + k], b = F[i + (k + 1) % 3]; if (nb[a].indexOf(b) < 0) nb[a].push(b); if (nb[b].indexOf(a) < 0) nb[b].push(a); }
+      var st = new Uint32Array(n + 1), ls = []; for (i = 0; i < n; i++) { st[i] = ls.length; ls.push.apply(ls, nb[i]); } st[n] = ls.length; ls = new Uint16Array(ls);
+      var P = new Float32Array(n * 3), A = new Float32Array(n * 3), C = new Float32Array(n * 3), N1 = new Float32Array(n * 3), N2 = new Float32Array(n * 3), D = new Float32Array(n * 3);
+      var oP = new Float32Array(rows * 128 * 4), oN = new Float32Array(rows * 128 * 4);
+      function tex(d) { var t = new THREE.DataTexture(d, 128, rows, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; return t; }
+      var L0 = new Float32Array(n);
+      function normals(X, N) {
+        N.fill(0);
+        for (var i = 0; i < F.length; i += 3) {
+          var a = F[i] * 3, b = F[i + 1] * 3, c = F[i + 2] * 3, x1 = X[b] - X[a], y1 = X[b + 1] - X[a + 1], z1 = X[b + 2] - X[a + 2], x2 = X[c] - X[a], y2 = X[c + 1] - X[a + 1], z2 = X[c + 2] - X[a + 2];
+          var x = y1 * z2 - z1 * y2, y = z1 * x2 - x1 * z2, z = x1 * y2 - y1 * x2;
+          N[a] += x; N[a + 1] += y; N[a + 2] += z; N[b] += x; N[b + 1] += y; N[b + 2] += z; N[c] += x; N[c + 1] += y; N[c + 2] += z;
+        }
+        for (i = 0; i < N.length; i += 3) { var l = 1 / (Math.hypot(N[i], N[i + 1], N[i + 2]) || 1); N[i] *= l; N[i + 1] *= l; N[i + 2] *= l; }
+      }
+      function even(X) {   // X -> A, evened out
+        A.set(X);
+        for (var r = 0; r < ROUNDS; r++) {
+          for (var i = 0, j = 0; i < n; i++, j += 3) {
+            var s = st[i], e = st[i + 1], x = 0, y = 0, z = 0; if (!c.cs[i] || e === s) { C[j] = A[j]; C[j + 1] = A[j + 1]; C[j + 2] = A[j + 2]; continue; }
+            for (var k = s; k < e; k++) { var q = ls[k] * 3; x += A[q]; y += A[q + 1]; z += A[q + 2]; }
+            var w = 0.6 / (e - s); C[j] = A[j] * 0.4 + x * w; C[j + 1] = A[j + 1] * 0.4 + y * w; C[j + 2] = A[j + 2] * 0.4 + z * w;
+          }
+          var t = A; A = C; C = t;
+        }
+      }
+      function local(put) {   // shape of the skin seen from the evened surface: put=false learns it at rest, true gives it back
+        normals(A, N2);
+        for (var i = 0, j = 0; i < n; i++, j += 3) {
+          if (!c.cs[i]) continue; var q = ls[st[i]] * 3, nx = N2[j], ny = N2[j + 1], nz = N2[j + 2], tx = A[q] - A[j], ty = A[q + 1] - A[j + 1], tz = A[q + 2] - A[j + 2], d = tx * nx + ty * ny + tz * nz;
+          tx -= d * nx; ty -= d * ny; tz -= d * nz; d = 1 / (Math.hypot(tx, ty, tz) || 1); tx *= d; ty *= d; tz *= d;
+          var bx = ny * tz - nz * ty, by = nz * tx - nx * tz, bz = nx * ty - ny * tx;
+          // flesh that is pushed together lies flatter, it does not crumple
+          var ln = 0, e0 = st[i], e1 = st[i + 1]; for (var h = e0; h < e1; h++) { var g = ls[h] * 3; ln += Math.hypot(A[g] - A[j], A[g + 1] - A[j + 1], A[g + 2] - A[j + 2]); } ln /= e1 - e0;
+          if (put) { var f = Math.min(1, ln / L0[i] * 1.12); f *= f; var u = D[j] * f, v = D[j + 1] * f, w = D[j + 2] * f; C[j] = A[j] + nx * u + tx * v + bx * w; C[j + 1] = A[j + 1] + ny * u + ty * v + by * w; C[j + 2] = A[j + 2] + nz * u + tz * v + bz * w; }
+          else { L0[i] = ln || 1; var x = P0[j] - A[j], y = P0[j + 1] - A[j + 1], z = P0[j + 2] - A[j + 2]; D[j] = x * nx + y * ny + z * nz; D[j + 1] = x * tx + y * ty + z * tz; D[j + 2] = x * bx + y * by + z * bz; }
+        }
+      }
+      var ROUNDS = window.__rounds || 18; even(P0); local(false);
+      var pos = tex(oP), nor = tex(oN);
+      return { rows: rows, pos: pos, nor: nor, P: P, get out() { return A; }, P0: P0, update: function () {
+        for (var i = 0, j = 0; i < n; i++, j += 3) {
+          var o = i * 4, a = bq[c.cbi[o]], x = 0, y = 0, z = 0, w = 0, tx = 0, ty = 0, tz = 0, tw = 0;
+          for (var k = 0; k < 4; k++) { var g = c.cbw[o + k] / 255; if (!g) continue; var b = bq[c.cbi[o + k]], t = bt[c.cbi[o + k]]; if (a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0) g = -g; x += b.x * g; y += b.y * g; z += b.z * g; w += b.w * g; tx += t.x * g; ty += t.y * g; tz += t.z * g; tw += t.w * g; }
+          var l = 1 / Math.sqrt(x * x + y * y + z * z + w * w); x *= l; y *= l; z *= l; w *= l; tx *= l; ty *= l; tz *= l; tw *= l;
+          var vx = P0[j], vy = P0[j + 1], vz = P0[j + 2], cx = y * vz - z * vy + w * vx, cy = z * vx - x * vz + w * vy, cz = x * vy - y * vx + w * vz;
+          P[j] = vx + 2 * (y * cz - z * cy + w * tx - tw * x + y * tz - z * ty); P[j + 1] = vy + 2 * (z * cx - x * cz + w * ty - tw * y + z * tx - x * tz); P[j + 2] = vz + 2 * (x * cy - y * cx + w * tz - tw * z + x * ty - y * tx);
+        }
+        even(P); local(true); normals(P, N1);
+        for (i = 0, j = 0; i < n; i++, j += 3) { g = c.cs[i] / 255; o = i * 4; for (k = 0; k < 3; k++) { var dd = g ? (C[j + k] - P[j + k]) * g : 0; oP[o + k] = dd; A[j + k] = P[j + k] + dd; } }
+        normals(A, N2);
+        for (i = 0, j = 0; i < n; i++, j += 3) { o = i * 4; oN[o] = N2[j] - N1[j]; oN[o + 1] = N2[j + 1] - N1[j + 1]; oN[o + 2] = N2[j + 2] - N1[j + 2]; }
+        pos.needsUpdate = nor.needsUpdate = true;
+      } };
+    }
 
     // --- bones: the skin was made with the arms lifted a little, so the shoulder never has to bend far from its rest
     var inv = [], R = new M4(), T = new M4(), J = {};
@@ -350,6 +520,19 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
       rel.copy(dq[a]).invert().multiply(dq[b]); var d = rel.x * ax.x + rel.y * ax.y + rel.z * ax.z, r = 2 * Math.atan2(d, rel.w);
       w1.x = 2 * Math.acos(Math.min(1, Math.hypot(d, rel.w))); return r > Math.PI ? r - 2 * Math.PI : r <= -Math.PI ? r + 2 * Math.PI : r;
     }
+    // The turn of a limb is measured from the middle of its range (arm out and a little forward, thigh half lifted), never from the
+    // hanging arm: overhead the two ends of the range meet and the old measure made the whole shoulder spin.
+    var ra = new Q(), rb = new Q(), rd = new V(), rm = new V();
+    function free(ax, mid, d, out) { rb.setFromUnitVectors(mid, d); return out.setFromUnitVectors(ax, mid).premultiply(rb); }
+    function twistMid(a, b, ax, mid) {
+      rel.copy(dq[a]).invert().multiply(dq[b]).normalize(); rd.copy(ax).applyQuaternion(rel); free(ax, mid, rd, ra);
+      ra.invert().multiply(rel); var t = 2 * Math.atan2(ra.x * ax.x + ra.y * ax.y + ra.z * ax.z, ra.w); return t > Math.PI ? t - 2 * Math.PI : t <= -Math.PI ? t + 2 * Math.PI : t;
+    }
+    function halfMid(k, a, b, ax, mid, pivot, on, tw0) {   // half way along the path the limb really took; rd = its direction
+      rel.copy(dq[a]).invert().multiply(dq[b]).normalize(); rd.copy(ax).applyQuaternion(rel);
+      var op = (1 - rd.dot(ax)) / 2; rm.copy(ax).add(rd).addScaledVector(mid, 0.9 * op * op).normalize(); free(ax, mid, rm, ra);
+      dq[k].copy(dq[a]).multiply(ra).multiply(tw.setFromAxisAngle(ax, tw0)).normalize(); dt[k].copy(pivot).applyQuaternion(dq[on]).add(dt[on]).sub(w2.copy(pivot).applyQuaternion(dq[k])); put(k);
+    }
     function helper(k, src, pivot, ax, ang) {   // the same bone, turned about its own length
       dq[k].copy(dq[src]).multiply(tw.setFromAxisAngle(ax, ang));
       dt[k].copy(pivot).applyQuaternion(dq[src]).add(dt[src]).sub(w2.copy(pivot).applyQuaternion(dq[k])); put(k);
@@ -361,6 +544,7 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
     var sides = ['Left', 'Right'].map(function (s) {
       return { s: s, S: at[s + 'Shoulder'], A: at[s + 'Arm'], F: at[s + 'ForeArm'], H: at[s + 'Hand'], T: at[s + 'UpLeg'], up: new V(0, 1, 0), out: new V(s === 'Left' ? 1 : -1, 0, 0), fa: dir(s + 'ForeArm', s + 'Hand'), aa: dir(s + 'Arm', s + 'ForeArm'), ta: dir(s + 'UpLeg', s + 'Leg'), h: ['Fore0', 'Fore1', 'Fore2', 'Arm0', 'Thigh0', 'ArmH', 'ThighH'].map(function (k) { return at[s + k]; }) };
     });
+    sides.forEach(function (o) { var g = o.out.x; o.am = new V(g * 0.86, 0.05, 0.5).normalize(); o.tm = new V(g * 0.12, -0.72, 0.69).normalize(); });
     function clamp(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
     function smooth(x) { x = clamp(x); return x * x * (3 - 2 * x); }
     function scapula(o) {   // the shoulder blade and collarbone rise with a lifted arm; the exercise files keep them low
@@ -369,12 +553,29 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
       pos.copy(J[o.s + 'Shoulder']).applyQuaternion(dq[o.S]).add(dt[o.S]); dq[o.S].premultiply(tw.setFromAxisAngle(w1, SCAP * h));
       dt[o.S].copy(pos).sub(w2.copy(J[o.s + 'Shoulder']).applyQuaternion(dq[o.S])); put(o.S);
     }
+    function glide(o) {
+      w1.copy(o.aa).applyQuaternion(dq[o.A]); w1.applyQuaternion(rel.copy(dq[at.Spine]).invert());   // the arm as the chest sees it
+      var rise = smooth((w1.y + 0.55) / 1.45), out = Math.sqrt(Math.max(0, 1 - w1.y * w1.y)), fwd = out * w1.z, g = o.out.x;
+      var a = SCAP2 * rise, b = fwd > 0 ? 0.16 * fwd : 0.24 * fwd; o.rise = rise; o.fwd = fwd;
+      pos.copy(J[o.s + 'Shoulder']).applyQuaternion(dq[o.S]).add(dt[o.S]);
+      tw.setFromAxisAngle(w2.set(0, 0, 1), g * a).multiply(rel.setFromAxisAngle(w2.set(0, 1, 0), -g * b));   // in the chest's own frame
+      rel.copy(dq[at.Spine]).invert(); dq[o.S].premultiply(rel).premultiply(tw).premultiply(dq[at.Spine]).normalize();
+      dt[o.S].copy(pos).sub(w2.copy(J[o.s + 'Shoulder']).applyQuaternion(dq[o.S])); put(o.S);
+    }
+    var LIFTS = window.__lifts || 0.045, SCAP2 = window.__scap2 || 0.34;
     var SCAP = window.__scap || 0.24;
     function skin() {
       for (var k = 0; k < nb; k++) { var b = bones[H.joints[k]]; if (!b) continue; W.multiplyMatrices(b.matrixWorld, inv[k]).decompose(dt[k], dq[k], scl); put(k); }
       sides.forEach(function (o) {
         var tF = twist(o.A, o.F, o.fa), tH = twist(o.F, o.H, o.fa), e = J[o.s + 'ForeArm'];
         helper(o.h[0], o.F, e, o.fa, -tF); helper(o.h[1], o.F, e, o.fa, (tH - tF) / 2); helper(o.h[2], o.F, e, o.fa, tH);
+        if (soft) {
+          glide(o); var tm = twistMid(o.S, o.A, o.aa, o.am), th = twistMid(at.Hips, o.T, o.ta, o.tm); o.tw = tm;
+          helper(o.h[3], o.A, J[o.s + 'Arm'], o.aa, -tm * 0.75); helper(o.h[4], o.T, J[o.s + 'UpLeg'], o.ta, -th * 0.8);
+          halfMid(o.h[5], o.S, o.A, o.aa, o.am, J[o.s + 'Arm'], o.A, tm * 0.12); halfMid(o.h[6], at.Hips, o.T, o.ta, o.tm, J[o.s + 'UpLeg'], o.T, th * 0.1);
+          // overhead the ball of the shoulder climbs with the blade: the top of the arm slides up along itself, the elbow stays
+          w1.copy(o.aa).applyQuaternion(dq[o.A]).multiplyScalar(LIFTS * o.rise * o.rise); dt[o.h[3]].add(w1); put(o.h[3]); dt[o.h[5]].add(w1); put(o.h[5]); return;
+        }
         scapula(o);
         var tA = twist(o.S, o.A, o.aa), f = 1 - smooth((w1.x - 2.2) / 0.6); helper(o.h[3], o.A, J[o.s + 'Arm'], o.aa, -tA * 0.7 * f);
         var tT = twist(at.Hips, o.T, o.ta); f = 1 - smooth((w1.x - 2.2) / 0.6); helper(o.h[4], o.T, J[o.s + 'UpLeg'], o.ta, -tT * 0.8 * f);
@@ -470,6 +671,11 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
         set('quad' + sd, 0.15 + 0.85 * w('quad') + 0.35 * hold); set('ham' + sd, 0.1 + 0.8 * w('ham')); set('calf' + sd, 0.12 + 0.9 * w('calf') + 0.25 * hold);
       });
       var core = Math.min(1, (load ? load.abs * e : 0) + 0.7 * hold + 0.35 * e + 0.25 * exhale);
+      if (soft) {
+        var hip = Math.max(now[0].hip, now[1].hip), fold = smooth((hip - 0.35) / 1.5), ov = 0.5 * (sides[0].rise + sides[1].rise);
+        ['Left', 'Right'].forEach(function (sd, k) { var i = H.ch.indexOf('lat' + sd); mus[i] = Math.min(1.15, mus[i] + (0.55 * sides[k].rise) * kk); });
+        set('abs', core * (1 - 0.5 * fold)); set('chest', Math.max(s.breath, 0.55 * ov)); set('belly', 0.45 * s.breath - 0.15 * core + 0.75 * fold + 0.35 * ov); set('neck', 0.3 + 0.8 * e * (s.lift ? 1 : 0.3)); return;
+      }
       set('abs', core); set('chest', s.breath); set('belly', 0.8 * s.breath - 0.55 * core); set('neck', 0.3 + 0.8 * e * (s.lift ? 1 : 0.3));
     }
     function skinned() {   // the same skinning on the processor, for the checks
@@ -486,7 +692,7 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
       }
       return P;
     }
-    return { mesh: mesh, mus: mus, ch: H.ch, joints: H.joints, skinned: skinned, ready: function () { return ready > 3; }, learn: learn, update: function (s, dtm) { root.updateMatrixWorld(true); skin(); if (tail) pony(dtm); flex(s, dtm); } };
+    return { mesh: mesh, soft: soft, mus: mus, ch: H.ch, joints: H.joints, skinned: skinned, ready: function () { return ready > 3; }, learn: learn, update: function (s, dtm) { root.updateMatrixWorld(true); skin(); if (soft) soft.update(); if (tail) pony(dtm); flex(s, dtm); } };
   }
 
   var LIFE = null, HUMAN = null, humanFile = null;
@@ -514,10 +720,12 @@ body.hero canvas{opacity:0;transition:opacity .45s ease}body.hero.in canvas{opac
     if (B.pose) { startPose(gltf.scene); }
     else if (gltf.animations && gltf.animations.length) { mixer = new THREE.AnimationMixer(gltf.scene); mixer.clipAction(gltf.animations[0]).play(); mixer.timeScale = B.hero ? 0.6 : 1; try { LIFE = makeLife(gltf.scene, gltf.animations[0], B.id); } catch (e) { LIFE = null; } mixer.setTime(0); }
     if (humanFile) {
-      HUMAN = makeHuman(humanFile, gltf.scene); humanFile = null; scene.add(HUMAN.mesh);
+      HUMAN = makeHuman(humanFile, gltf.scene); window.__soft = !!HUMAN.soft; humanFile = null; scene.add(HUMAN.mesh);
       if (LIFE && LIFE.info.rep) { HUMAN.learn(function (k) { LIFE.seek(k * LIFE.info.turn * LIFE.info.dur); }, LIFE.info); LIFE.seek(0); }
     }
+    if (HUMAN && HUMAN.soft) meshes.forEach(function (o) { o.receiveShadow = true; o.castShadow = true; if (o.material) o.material.envMapIntensity = 0.7; });
     fitCamera(gltf);
+    if (HUMAN && HUMAN.soft) { sun.target.position.copy(CENTER); sun.position.add(CENTER).sub(new THREE.Vector3(0, 0.9, 0)); scene.add(sun.target); }
     statusEl.hidden = true; requestAnimationFrame(function () { document.body.classList.add('in'); });
   }
   try {
