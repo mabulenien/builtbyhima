@@ -111,7 +111,14 @@ np.savez('out/bv.npz',bv=bv,tb=tb);cav=np.clip(det/.003,-1,1);cav=np.where(cav<0
 hand=np.minimum(grp('LeftHand','RightHand'),1);cav=np.clip(cav,-.42,.05)
 cav=cav*np.minimum(hand,1)*.6
 part((Yr+(YB-Y))[bv],NR[bv],Y[bv],W1[bv],tb,(SK*(1+cav)[:,None])[bv],M[:,bv],G[:,bv],UVB)
-V=C['V'];Tc=C['T'];tr=cKDTree(Y);dd,ii=tr.query(V,k=6);q=1/(dd+.004)**2;q/=q.sum(1,keepdims=True)
+V=C['V'].copy();Tc=C['T'];
+# the legs of the shorts: a little longer and looser towards the hem, so they stay on the thighs when he sits deep
+V0_=V.copy();lo_=V[:,1].min();dn_=np.clip((.862-V[:,1])/(.862-lo_),0,1);LONG,LOOSE=.036,.0065
+for sg_ in(1,-1):
+    m_=V[:,0]*sg_>0;k_=J['LeftUpLeg' if sg_>0 else 'RightUpLeg'];q_=J['LeftLeg' if sg_>0 else 'RightLeg'];ax_=unit(q_-k_);t_=((V[m_]-k_)@ax_)[:,None];r_=V[m_]-k_-t_*ax_
+    r_[:,1]=0;in_=np.clip(-unit(r_)[:,0]*sg_,0,1)[:,None]                        # the inside of the thigh stays close, the two legs must not meet
+    V[m_]+=ax_*(LONG*dn_[m_]**1.3)[:,None]+unit(r_)*(LOOSE*dn_[m_]**1.2)[:,None]*(1-.8*in_)
+tr=cKDTree(Y);dd,ii=tr.query(V,k=6);q=1/(dd+.004)**2;q/=q.sum(1,keepdims=True)
 bel=CH.index('belly');Ms=np.zeros((len(CH),len(V)));Ms[bel]=(M[bel][ii]*q).sum(1);Gs=np.zeros((len(CH),len(V),3));Gs[bel]=np.einsum('nk,nkj->nj',q,G[bel][ii])
 CW=C['W'].copy();zb=sm(V[:,1],1.0,1.05)
 for n_ in('LeftUpLeg','RightUpLeg'):
@@ -120,6 +127,13 @@ SKW=np.einsum('nk,nkj->nj',q,W1[ii]).copy()
 for n_ in('LeftUpLeg','RightUpLeg'):
     j_=names.index(n_);SKW[:,names.index('Hips')]+=SKW[:,j_];SKW[:,j_]=0
 zc=sm(V[:,1],1.02,1.07)[:,None]*.9;CW=CW*(1-zc)+SKW*zc
+# between the legs the two halves share one smooth pull, so the cloth never tears into teeth when the legs open
+import scipy.sparse as sp_
+_,kk_=np.unique(np.round(V*20000).astype(int),axis=0,return_inverse=True);kk_=kk_.ravel();nk=kk_.max()+1;ek=np.concatenate([kk_[Tc[:,[0,1]]],kk_[Tc[:,[1,2]]],kk_[Tc[:,[2,0]]]]);Mk=sp_.coo_matrix((np.ones(len(ek)),(ek[:,0],ek[:,1])),(nk,nk));Mk=((Mk+Mk.T)>0).astype(float).tocsr();Mk=sp_.diags(1/np.maximum(np.asarray(Mk.sum(1)).ravel(),1))@Mk
+c_=np.bincount(kk_);Wk=np.stack([np.bincount(kk_,CW[:,j])/c_ for j in range(CW.shape[1])],1);Pk=np.stack([np.bincount(kk_,V[:,j])/c_ for j in range(3)],1);cy=.872
+near=np.exp(-(np.linalg.norm((Pk-[0,cy,0])*[1,1,.0],axis=1)/.085)**4)[:,None]
+for _ in range(150):Wk=Wk+.6*near*(Mk@Wk-Wk)
+CW=Wk[kk_];calmV=np.clip(1.15*np.exp(-(np.linalg.norm(V[:,:2]-[0,.868],axis=1)/.085)**4),0,1)
 part(V,C['N'],V,CW,Tc,np.tile(OR,(len(V),1)),Ms,Gs,np.concatenate([C['UV'],np.where(C['inn'],0,-1.)[:,None]],1))      # -1: the cloth picture
 SV=C['SV'];SW=np.zeros((len(SV),len(names)));np.add.at(SW,(np.arange(len(SV))[:,None],C['SJ'].astype(int)),C['SW']);dd,ii=tr.query(SV,k=4);q=1/(dd+.002);q/=q.sum(1,keepdims=True);SB=np.einsum('nk,nkj->nj',q,W1[ii]);k=C['Sw'][:,None];SW=SW*(1-k)+SB*k
 lum=C['SC'].mean(1);lum=np.clip(lum/np.median(lum),.72,1.08);part(SV,C['SN'],SV,SW,C['ST'],(SK*1.02)[None]*lum[:,None])
@@ -153,7 +167,8 @@ def top4(R):                                        # rows of cage weights -> th
 B4=top4(S1);R1=S1
 def near(P_,k=6):
     dd,ii=tr.query(P_,k=k);q=1/(dd+.004)**2;q/=q.sum(1,keepdims=True);M_=sp.csr_matrix((q.ravel(),(np.repeat(np.arange(len(P_)),k),ii.ravel())),(len(P_),n1));return top4(M_@R1)
-soft4=[(B4[0][bv],B4[1][bv]),near(V),(np.zeros((len(SV),4),int),np.zeros((len(SV),4))),near(pts,4)]
+nearV=near(V);nearV=(nearV[0],nearV[1]*(1-calmV)[:,None])                # between the legs the cloth does not listen to the skin points, left and right would pull it apart
+soft4=[(B4[0][bv],B4[1][bv]),nearV,(np.zeros((len(SV),4),int),np.zeros((len(SV),4))),near(pts,4)]
 # ---- pack --------------------------------------------------------------------------------------------------------
 P=[];N=[];I=[];Wt=[];Col=[];Tt=[];FX=[[],[],[]];FI=[];UVA=[];CK=[];CW=[];base=0
 for pi_,p in enumerate(parts):
@@ -170,7 +185,7 @@ blk('position',np.round(pad((P-mid)/half)*32767).astype('<i2'),4,1);blk('normal'
 wq=np.round(Wt*255);wq[:,0]+=255-wq.sum(1);blk('bw',wq.astype('u1'),4,1);blk('col',np.round(pad(Col)*255).astype('u1'),4,1);blk('fi',FI.astype('u1'),4,0)
 blk('nuv',np.round(pad(np.concatenate(UVA))*32767).astype('<i2'),4,1)
 for c in range(3):blk('f%d'%c,np.round(np.clip(FX[c]/[GR,GR,GR,AMT],-1,1)*127).astype('i1'),4,1)
-blk('ck',np.concatenate(CK).astype('<u2'),4,0);cw_=np.round(np.concatenate(CW)*255);cw_[:,0]+=np.where(cw_.sum(1)>0,255-cw_.sum(1),0);blk('cw',cw_.astype('u1'),4,1)
+blk('ck',np.concatenate(CK).astype('<u2'),4,0);cw_=np.round(np.concatenate(CW)*255);cw_[:,0]+=np.where(abs(np.concatenate(CW).sum(1)-1)<1e-3,255-cw_.sum(1),0);blk('cw',cw_.astype('u1'),4,1)
 blk('index',Tt.astype('<u4').ravel(),1,0)
 ncage=len(blocks);blk('cp',CP[ci_].astype('<f4'),3,0);blk('cbi',cbi.astype('u1'),4,0);cq=np.round(cbw*255);cq[:,0]+=255-cq.sum(1);blk('cbw',cq.astype('u1'),4,0);blk('cs',np.round(stren[ci_]*255).astype('u1'),1,0);blk('ct',Tk.astype('<u2').ravel(),1,0)
 off=0;at=[];body=b''
